@@ -1,0 +1,59 @@
+import SupervisorDashboard from './pages/SupervisorDashboard';
+import OfficerDashboard from './pages/OfficerDashboard';
+import AdminAllTasks from './pages/AdminAllTasks';
+import CreateTask from './pages/CreateTask';
+import TaskDetail from './pages/TaskDetail';
+import EvidenceUpload from './pages/EvidenceUpload';
+
+const routes = [
+  {
+    path: '/supervisor',
+    element: <SupervisorDashboard />,
+    roles: ['Supervisor'],
+    nav: { label: 'My Tasks' },
+  },
+  {
+    path: '/supervisor/:id',
+    element: <TaskDetail basePath="/supervisor" backTo="/supervisor" backLabel="My tasks" />,
+    roles: ['Supervisor'],
+  },
+  {
+    path: '/supervisor/:id/evidence',
+    element: <EvidenceUpload />,
+    roles: ['Supervisor'],
+  },
+  {
+    path: '/officer',
+    element: <OfficerDashboard />,
+    roles: ['Officer'],
+    nav: { label: 'My Jurisdiction' },
+  },
+  {
+    path: '/officer/tasks/new',
+    element: <CreateTask />,
+    roles: ['Officer'],
+  },
+  {
+    path: '/officer/tasks/:id',
+    element: <TaskDetail basePath="/officer/tasks" backTo="/officer" backLabel="My jurisdiction" />,
+    roles: ['Officer'],
+  },
+  {
+    path: '/admin/tasks',
+    element: <AdminAllTasks />,
+    roles: ['Admin'],
+    nav: { label: 'All Tasks' },
+  },
+  {
+    path: '/admin/tasks/new',
+    element: <CreateTask />,
+    roles: ['Admin'],
+  },
+  {
+    path: '/admin/tasks/:id',
+    element: <TaskDetail basePath="/admin/tasks" backTo="/admin/tasks" backLabel="All tasks" />,
+    roles: ['Admin'],
+  },
+];
+
+export default routes;
