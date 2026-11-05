@@ -35,12 +35,11 @@ Thumbs.db
 coverage/
 .cache/
 
-# coordination artefacts (must never land in the main repo)
+# coordination artefacts (must never land in the main repo once the folders
+# have been copied to the repo root; they are committed only on the
+# pre-merge delivery branch)
 member-a/
 member-b/
 member-c/
 member-d/
 MERGE_GUIDE.md
-
-# sandbox-only preview harness (never part of the deliverable)
-.sandbox-preview-mock/
