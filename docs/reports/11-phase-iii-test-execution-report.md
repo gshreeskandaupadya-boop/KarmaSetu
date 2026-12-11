@@ -81,7 +81,7 @@ The test gate is NOT GREEN. No test was removed or changed to skip in this incre
 
 ## Current execution results — 2026-12-11 UTC
 
-**Code head:** branch `arena/6a9ce037-y-is-this-project`, application commit `8fc798e`, report head `2a82236`, tested by CI run [48819960147](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48819960147) (PR #12).
+**Code head:** branch `arena/6a9ce037-y-is-this-project`, application commit `8fc798e`, report head `b68ca80`, tested by CI run [48820460114](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48820460114) (PR #12).
 
 | Check | Result | Evidence / limits |
 |---|---|---|
@@ -94,4 +94,4 @@ The test gate is NOT GREEN. No test was removed or changed to skip in this incre
 | Dependency audits | PASS | Server production and client audits passed in CI. |
 | Full lifecycle acceptance | NOT RUN | No single complete Officer→Worker→evidence→validation→issue/SLA/escalation→corrective action/rework/verification/closure journey yet. |
 
-**Debug history:** CI `48817848262` caught the corrective-action seed creation bug; fixed in `2fb9fc0`. CI `48818084577` exposed the Vite dev React preamble violating CSP. Diagnostic capture was added; run `48818973407` confirmed CSP blocked inline preamble. E2E now serves the production build, and run `48819960147` passed all gates. Earlier failures remain historical facts, superseded by the later passing run; no failure is hidden or counted as a pass. Overall acceptance remains NOT ACCEPTED.
+**Debug history:** CI `48817848262` caught the corrective-action seed creation bug; fixed in `2fb9fc0`. CI `48818084577` exposed the Vite dev React preamble violating CSP. Diagnostic capture was added; run `48818973407` confirmed CSP blocked inline preamble. E2E now serves the production build, and run `48820460114` passed all gates. Earlier failures remain historical facts, superseded by the later passing run; no failure is hidden or counted as a pass. Overall acceptance remains NOT ACCEPTED.
