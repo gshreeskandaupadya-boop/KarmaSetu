@@ -478,7 +478,7 @@ async function seed() {
       slaDueAt: new Date(now + 3 * DAY),
     },
   ]);
-  const correctiveActionDocs = await CorrectiveAction.create({
+  const correctiveActionDocs = await CorrectiveAction.create([{
     issue: issueDocs[4]._id,
     assignedTo: demoWorker._id,
     assignedBy: officerRam._id,
@@ -486,7 +486,7 @@ async function seed() {
     deadline: new Date(now + 2 * DAY),
     status: 'pending',
     history: [{ status: 'pending', at: new Date(now), by: officerRam._id, note: 'Synthetic demonstration assignment' }],
-  });
+  }]);
 
   /* ------------------------------------------------------------------ */
   /* Audit log — use the same production append-only writer              */

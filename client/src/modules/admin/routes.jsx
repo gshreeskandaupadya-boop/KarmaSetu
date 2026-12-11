@@ -1,6 +1,7 @@
 import WorkflowAdmin from './pages/WorkflowAdmin';
 import UserAdmin from './pages/UserAdmin';
 import SchemeAdmin from './pages/SchemeAdmin';
+import PermissionMatrixAdmin from './pages/PermissionMatrixAdmin';
 
 const routes = [
   {
