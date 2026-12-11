@@ -64,8 +64,13 @@ before(async (context) => {
     stages: [
       { key: 'assignment', label: 'Assigned', order: 0, permittedRoles: ['Officer', 'Admin'] },
       { key: 'execution', label: 'Execution', order: 1, permittedRoles: ['Worker', 'Supervisor'] },
+      { key: 'closure', label: 'Closure', order: 2, permittedRoles: ['Officer', 'Admin'] },
+      { key: 'complete', label: 'Complete', order: 3, permittedRoles: ['Officer', 'Admin'] },
     ],
-    transitions: [{ from: 'assignment', to: 'execution', permittedRoles: ['Worker', 'Supervisor'] }],
+    transitions: [
+      { from: 'assignment', to: 'execution', permittedRoles: ['Worker', 'Supervisor'] },
+      { from: 'closure', to: 'complete', permittedRoles: ['Officer', 'Admin'] },
+    ],
     issueTransitions: [{ from: 'new', to: 'open', permittedRoles: ['Worker', 'Supervisor', 'Officer', 'Admin'] }],
     evidenceRequirements: { photo: false, geoTag: false, timestamp: true, remarks: false },
     escalationRules: [],
@@ -173,4 +178,50 @@ test('scheme deactivation is blocked while an active workflow or open assignment
   assert.equal(response.status, 409);
   const unchanged = await Scheme.findById(scheme._id).lean();
   assert.equal(unchanged.isActive, true);
+});
+
+test('final task transition follows the pinned workflow and persists closed status', { skip: !canRun }, async () => {
+  const closingTask = await Task.create({
+    title: 'Task ready for closure', scheme: scheme._id,
+    worksite: { name: 'Closure Site', lat: 12.9, lng: 77.6 },
+    jurisdiction: worker.jurisdiction, assignedTo: worker._id, assignedBy: admin._id,
+    status: 'validated', currentStage: { key: 'closure', label: 'Closure' }, workflow: task.workflow, workflowVersion: 1,
+  });
+  const forbidden = await request(app).patch(`/api/tasks/${closingTask._id}/advance`)
+    .set('Authorization', `Bearer ${token}`).send({ to: 'complete' });
+  assert.equal(forbidden.status, 403);
+
+  const invalid = await request(app).patch(`/api/tasks/${closingTask._id}/advance`)
+    .set('Authorization', `Bearer ${adminToken}`).send({ to: 'execution' });
+  assert.equal(invalid.status, 422);
+
+  const closed = await request(app).patch(`/api/tasks/${closingTask._id}/advance`)
+    .set('Authorization', `Bearer ${adminToken}`).send({ to: 'complete' });
+  assert.equal(closed.status, 200, closed.text);
+  assert.equal(closed.body.data.status, 'closed');
+  assert.equal(closed.body.data.currentStage.key, 'complete');
+  const persisted = await Task.findById(closingTask._id).lean();
+  assert.equal(persisted.status, 'closed');
+  assert.equal(persisted.statusHistory.at(-1).status, 'closed');
+});
+
+test('password change validates the current secret and revokes active sessions', { skip: !canRun }, async () => {
+  const newPassword = 'KarmaSetu-Changed-Password-2026!';
+  const changed = await request(app).post('/api/auth/change-password')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ currentPassword: 'KarmaSetu-Integration-Password!', newPassword });
+  assert.equal(changed.status, 200, changed.text);
+
+  const revoked = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+  assert.equal(revoked.status, 401);
+
+  const login = await request(app).post('/api/auth/login').send({ email: worker.email, password: newPassword });
+  assert.equal(login.status, 200, login.text);
+  const profile = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${login.body.data.token}`);
+  assert.equal(profile.status, 200, profile.text);
+
+  const wrongCurrent = await request(app).post('/api/auth/change-password')
+    .set('Authorization', `Bearer ${login.body.data.token}`)
+    .send({ currentPassword: 'incorrect-current-password', newPassword: 'Another-Strong-Password-2026!' });
+  assert.equal(wrongCurrent.status, 401);
 });

@@ -267,6 +267,13 @@ const verifyCorrectiveAction = asyncHandler(async (req, res) => {
   const { decision, note = '' } = req.body || {};
   if (!['verified', 'rework'].includes(decision)) return fail(res, 422, 'Decision must be verified or rework');
   if (decision === 'rework' && !String(note).trim()) return fail(res, 422, 'A reason is required when requesting rework');
+  if (decision === 'verified' && found.task.status === 'closed') return fail(res, 409, 'The task is already closed');
+  const pinnedWorkflow = decision === 'verified' && found.task.workflow
+    ? await WorkflowDefinition.findOne({ _id: found.task.workflow, version: found.task.workflowVersion }).lean()
+    : null;
+  const finalStage = pinnedWorkflow?.stages?.slice().sort((a, b) => a.order - b.order).at(-1);
+  if (decision === 'verified' && !pinnedWorkflow) return fail(res, 409, 'The task workflow version is unavailable');
+  if (decision === 'verified' && !finalStage) return fail(res, 409, 'The task workflow has no final stage');
   const actionStatus = decision === 'verified' ? 'verified' : 'rejected';
   const verificationNote = String(note).trim().slice(0, 2000);
   try {
@@ -284,6 +291,14 @@ const verifyCorrectiveAction = asyncHandler(async (req, res) => {
   );
   if (!updatedAction) return fail(res, 409, 'Corrective action has already been decided');
   await found.issue.save();
+  if (decision === 'verified') {
+    const previousStatus = found.task.status;
+    found.task.status = 'closed';
+    found.task.currentStage = { key: finalStage.key, label: finalStage.label };
+    found.task.statusHistory.push({ status: 'closed', stageKey: finalStage.key, by: req.user._id, note: `Closed after corrective action ${decision}` });
+    await found.task.save();
+    await logAudit('task.close.corrective_action', 'Task', found.task._id, { from: previousStatus, to: 'closed', issue: String(found.issue._id), correctiveAction: String(action._id), stage: finalStage.key }, req.user);
+  }
   await logAudit(decision === 'verified' ? 'issue.close' : 'corrective_action.rework', 'Issue', found.issue._id, { correctiveAction: String(action._id), note: verificationNote, closedBy: decision === 'verified' ? String(req.user._id) : '' }, req.user);
   if (decision === 'verified') await notifyUser(found.issue.raisedBy, { type: 'closure', title: 'Issue closed after verification', message: found.issue.referenceNumber, entityType: 'Issue', entityId: found.issue._id, dedupeKey: `issue-closed:${found.issue._id}` });
   else await notifyUser(action.assignedTo, { type: 'corrective_action', title: 'Rework requested', message: verificationNote, entityType: 'Issue', entityId: found.issue._id, dedupeKey: `rework:${action._id}:${updatedAction.updatedAt.getTime()}` });

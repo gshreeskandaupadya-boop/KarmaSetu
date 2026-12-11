@@ -52,6 +52,16 @@ export default function TaskDetail({ basePath = '/officer/tasks', backTo = '/off
     finally { setBusy(false); }
   };
 
+  const advanceLifecycle = async (destination) => {
+    setBusy(true);
+    try {
+      await api.patch(`/tasks/${id}/advance`, { to: destination.key });
+      success(destination.key === 'complete' ? 'Task closed' : `Task advanced to ${destination.label}`);
+      await load();
+    } catch (err) { toastError(err.message); }
+    finally { setBusy(false); }
+  };
+
   const startWork = async () => {
     setBusy(true);
     try {
@@ -125,6 +135,12 @@ export default function TaskDetail({ basePath = '/officer/tasks', backTo = '/off
   const canStart = ['Supervisor', 'Worker'].includes(user?.role) && isAssignee && task.status === 'assigned';
   const canUpload = ['Supervisor', 'Worker'].includes(user?.role) && isAssignee && task.status === 'in_progress';
   const mustStartFirst = ['Supervisor', 'Worker'].includes(user?.role) && isAssignee && task.status === 'assigned';
+  const lifecycleDestinations = task.status === 'validated' && ['Supervisor', 'Officer', 'Admin'].includes(user?.role)
+    ? (workflow?.transitions || []).filter((transition) => transition.from === task.currentStage?.key
+      && (!transition.permittedRoles?.length || transition.permittedRoles.includes(user.role))
+      && workflow?.stages?.some((stage) => stage.key === transition.to && (!stage.permittedRoles?.length || stage.permittedRoles.includes(user.role))))
+      .map((transition) => workflow.stages.find((stage) => stage.key === transition.to))
+    : [];
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
@@ -175,6 +191,11 @@ export default function TaskDetail({ basePath = '/officer/tasks', backTo = '/off
                     Start the task to enable evidence upload
                   </span>
                 )}
+                {lifecycleDestinations.map((destination) => (
+                  <button key={destination.key} type="button" className="btn-secondary" disabled={busy} onClick={() => advanceLifecycle(destination)}>
+                    {busy ? 'Saving…' : `Advance to ${destination.label}`}
+                  </button>
+                ))}
               </div>
             </div>
             <div className="card-body space-y-4">
