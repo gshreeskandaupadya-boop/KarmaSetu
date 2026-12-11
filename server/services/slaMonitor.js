@@ -2,17 +2,66 @@ const Task = require('../models/Task');
 const Issue = require('../models/Issue');
 const { appendAudit } = require('./auditChain');
 const { notifyUser, notifyRoleInScope } = require('./notificationService');
+const SlaMonitorLease = require('../models/SlaMonitorLease');
+const { randomUUID } = require('node:crypto');
 
 let timer = null;
 let running = false;
+const LEASE_NAME = 'sla-monitor';
+const LEASE_MS = 10 * 60 * 1000;
+
+async function acquireLease(now = new Date(), owner = randomUUID()) {
+  const expiresAt = new Date(now.getTime() + LEASE_MS);
+  const claimed = await SlaMonitorLease.updateOne(
+    { name: LEASE_NAME, expiresAt: { $lte: now } },
+    { $set: { owner, expiresAt } },
+    { timestamps: false }
+  );
+  if (claimed.modifiedCount === 1) return owner;
+  try {
+    await SlaMonitorLease.create({ name: LEASE_NAME, owner, expiresAt });
+    return owner;
+  } catch (error) {
+    if (error?.code === 11000) return null;
+    throw error;
+  }
+}
+
+async function renewLease(owner) {
+  const now = new Date();
+  const update = await SlaMonitorLease.updateOne(
+    { name: LEASE_NAME, owner, expiresAt: { $gt: now } },
+    { $set: { expiresAt: new Date(now.getTime() + LEASE_MS) } },
+    { timestamps: false }
+  );
+  return update.modifiedCount === 1;
+}
+
+async function releaseLease(owner) {
+  if (owner) await SlaMonitorLease.deleteOne({ name: LEASE_NAME, owner });
+}
 
 async function processOverdue(now = new Date()) {
-  if (running) return { skipped: true };
+  if (running) return { skipped: true, reason: 'local monitor is already running' };
   running = true;
+  let leaseOwner;
+  let heartbeat;
+  let leaseLost = false;
   const result = { tasks: 0, issues: 0 };
   try {
+    leaseOwner = await acquireLease(now);
+    if (!leaseOwner) return { skipped: true, reason: 'another monitor instance holds the lease' };
+    heartbeat = setInterval(() => {
+      renewLease(leaseOwner).then((renewed) => { if (!renewed) leaseLost = true; }).catch((error) => {
+        leaseLost = true;
+        console.error('[karmasetu] SLA monitor lease renewal failed:', error.message);
+      });
+    }, 60_000);
+    heartbeat.unref?.();
+    const assertLease = () => { if (leaseLost) throw new Error('SLA monitor lease was lost; stopping this scan'); };
     const overdueTasks = await Task.find({ deadline: { $lte: now }, status: { $in: ['assigned', 'in_progress'] } }).populate('scheme', 'code').limit(500).lean();
     for (const task of overdueTasks) {
+      assertLease();
       const dedupeKey = `sla-task:${task._id}:${task.deadline?.toISOString() || ''}`;
       await notifyUser(task.assignedTo, { type: 'sla_overdue', title: 'Task deadline overdue', message: task.title, entityType: 'Task', entityId: task._id, dedupeKey });
       await notifyUser(task.assignedBy, { type: 'sla_overdue', title: 'Assigned task is overdue', message: task.title, entityType: 'Task', entityId: task._id, dedupeKey: `${dedupeKey}:assigner` });
@@ -20,6 +69,7 @@ async function processOverdue(now = new Date()) {
     }
     const overdueIssues = await Issue.find({ status: { $in: ['open', 'escalated', 'corrective_action', 'verification'] }, slaDueAt: { $lte: now }, overdueNotifiedAt: null }).populate({ path: 'task', populate: [{ path: 'scheme', select: 'code' }, { path: 'assignedBy', select: '_id' }] }).limit(500);
     for (const issue of overdueIssues) {
+      assertLease();
       if (!issue.task) continue;
       issue.overdueNotifiedAt = now;
       issue.escalatedAt = now;
@@ -31,7 +81,11 @@ async function processOverdue(now = new Date()) {
       result.issues += 1;
     }
     return result;
-  } finally { running = false; }
+  } finally {
+    if (heartbeat) clearInterval(heartbeat);
+    try { await releaseLease(leaseOwner); }
+    finally { running = false; }
+  }
 }
 
 function startSlaMonitor({ intervalMs = 60000 } = {}) {

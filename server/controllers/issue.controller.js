@@ -6,7 +6,7 @@ const Evidence = require('../models/Evidence');
 const CorrectiveAction = require('../models/CorrectiveAction');
 const WorkflowDefinition = require('../models/WorkflowDefinition');
 const { ok, created, fail, asyncHandler } = require('../utils/response');
-const { canAccessTask, taskScopeFilter } = require('../middleware/scope');
+const { canAccessTask, taskScopeFilter, sameJurisdiction, schemeIds } = require('../middleware/scope');
 const { logAudit } = require('../utils/audit');
 const { notifyUser, notifyRoleInScope } = require('../services/notificationService');
 const { resolveNextTransition, resolveIssueTransition } = require('../services/workflowEngine');
@@ -24,6 +24,14 @@ async function loadScopedIssue(id, user) {
   return { issue, task };
 }
 
+function isEligibleIssueAssignee(user, task, actor) {
+  if (!user?.isActive || !['Officer', 'Admin'].includes(user.role)) return false;
+  if (user.role === 'Admin') return actor?.role === 'Admin';
+  const grantedSchemes = schemeIds(user).map(String);
+  const taskScheme = String(task.scheme?._id || task.scheme || '');
+  return grantedSchemes.includes(taskScheme) && sameJurisdiction(user, task.jurisdiction || {});
+}
+
 async function transitionIssue(issue, task, status, actor, note = '') {
   const workflowId = issue.workflow || task.workflow;
   const version = issue.workflowVersion || task.workflowVersion;
@@ -36,17 +44,41 @@ async function transitionIssue(issue, task, status, actor, note = '') {
   issue.timeline.push({ status, by: actor._id, note: String(note || '').slice(0, 1000) });
 }
 
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const listIssues = asyncHandler(async (req, res) => {
-  const filter = {};
-  const taskIds = await Task.find(scopedTaskQuery(req.user)).distinct('_id');
-  filter.task = { $in: taskIds };
-  if (req.query.status) filter.status = req.query.status;
-  if (req.query.severity) filter.severity = req.query.severity;
-  if (req.query.type) filter.type = req.query.type;
+  const taskFilter = scopedTaskQuery(req.user);
+  const taskIds = await Task.find(taskFilter).distinct('_id');
+  const filter = { task: { $in: taskIds } };
+  if (req.query.status) {
+    if (!Issue.ISSUE_STATUS.includes(req.query.status)) return fail(res, 422, 'Unknown issue status');
+    filter.status = req.query.status;
+  }
+  if (req.query.severity) {
+    if (!Issue.ISSUE_SEVERITIES.includes(req.query.severity)) return fail(res, 422, 'Unknown issue severity');
+    filter.severity = req.query.severity;
+  }
+  if (req.query.type) {
+    if (!Issue.ISSUE_TYPES.includes(req.query.type)) return fail(res, 422, 'Unknown issue category');
+    filter.type = req.query.type;
+  }
+
+  const query = String(req.query.q || '').trim().slice(0, 100);
+  if (query) {
+    const pattern = new RegExp(escapeRegex(query), 'i');
+    const matchingTaskIds = await Task.find({ ...taskFilter, title: pattern }).distinct('_id');
+    filter.$or = [
+      { referenceNumber: pattern },
+      { description: pattern },
+      { type: pattern },
+      { task: { $in: matchingTaskIds } },
+    ];
+  }
+
   const page = Math.min(Math.max(Number.parseInt(req.query.page, 10) || 1, 1), 100000);
   const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 200);
   const [items, total] = await Promise.all([
-    Issue.find(filter).populate({ path: 'task', select: 'title scheme worksite jurisdiction assignedTo status', populate: [{ path: 'scheme', select: 'code name' }, { path: 'assignedTo', select: 'name role' }] }).populate('raisedBy', 'name role').populate('routedTo', 'name role').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Issue.find(filter).populate({ path: 'task', select: 'title scheme worksite jurisdiction assignedTo status', populate: [{ path: 'scheme', select: 'code name' }, { path: 'assignedTo', select: 'name role' }] }).populate('raisedBy', 'name role').populate('routedTo', 'name role').sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     Issue.countDocuments(filter),
   ]);
   return ok(res, { items, pagination: { page, limit, total, pages: Math.ceil(total / limit) } }, 'Issues');
@@ -55,11 +87,50 @@ const listIssues = asyncHandler(async (req, res) => {
 const getIssue = asyncHandler(async (req, res) => {
   const found = await loadScopedIssue(req.params.id, req.user);
   if (found.error) return fail(res, ...found.error);
-  const [task, actions] = await Promise.all([
+  const [task, actions, issue] = await Promise.all([
     Task.findById(found.task._id).populate('scheme', 'code name').populate('assignedTo', 'name role jurisdiction').lean(),
     CorrectiveAction.find({ issue: found.issue._id }).populate('assignedTo', 'name role').sort({ createdAt: -1 }).lean(),
+    Issue.findById(found.issue._id).populate('routedTo', 'name role').populate('raisedBy', 'name role').lean(),
   ]);
-  return ok(res, { issue: found.issue, task, correctiveActions: actions }, 'Issue detail');
+  return ok(res, { issue, task, correctiveActions: actions }, 'Issue detail');
+});
+
+const getIssueAssignees = asyncHandler(async (req, res) => {
+  const found = await loadScopedIssue(req.params.id, req.user);
+  if (found.error) return fail(res, ...found.error);
+  if (!['Officer', 'Admin'].includes(req.user.role)) return fail(res, 403, 'Only an officer or administrator may assign issues');
+  const candidates = await User.find({ isActive: true, role: { $in: ['Officer', 'Admin'] } })
+    .select('name role isActive schemes jurisdiction')
+    .sort({ name: 1 })
+    .limit(500)
+    .lean();
+  const eligible = candidates.filter((user) => isEligibleIssueAssignee(user, found.task, req.user))
+    .map(({ _id, name, role }) => ({ _id, name, role }));
+  return ok(res, eligible, 'Eligible issue assignees');
+});
+
+const assignIssue = asyncHandler(async (req, res) => {
+  const found = await loadScopedIssue(req.params.id, req.user);
+  if (found.error) return fail(res, ...found.error);
+  if (!['Officer', 'Admin'].includes(req.user.role)) return fail(res, 403, 'Only an officer or administrator may assign issues');
+  if (found.issue.status === 'closed') return fail(res, 409, 'Closed issues cannot be reassigned');
+  const recipientId = String(req.body?.assigneeId || '');
+  if (!mongoose.isValidObjectId(recipientId)) return fail(res, 422, 'A valid assigneeId is required');
+  const recipient = await User.findById(recipientId).select('name role isActive schemes jurisdiction');
+  if (!isEligibleIssueAssignee(recipient, found.task, req.user)) return fail(res, 422, 'Assignee must be active and authorized for the issue scheme and jurisdiction');
+  const previousRecipient = found.issue.routedTo;
+  if (String(previousRecipient || '') === String(recipient._id)) return fail(res, 409, 'Issue is already assigned to this user');
+  found.issue.routedTo = recipient._id;
+  found.issue.routedToRole = recipient.role;
+  found.issue.timeline.push({ status: found.issue.status, by: req.user._id, note: `Assigned to ${recipient.name}` });
+  await found.issue.save();
+  await logAudit('issue.assign', 'Issue', found.issue._id, { from: previousRecipient ? String(previousRecipient) : '', to: String(recipient._id), role: recipient.role }, req.user);
+  const assignmentKey = `issue-assignment:${found.issue._id}:${found.issue.updatedAt?.getTime() || Date.now()}`;
+  await notifyUser(recipient._id, { type: 'issue', title: 'Issue assigned to you', message: found.issue.referenceNumber || found.issue.description, entityType: 'Issue', entityId: found.issue._id, link: `/issues/${found.issue._id}`, dedupeKey: assignmentKey });
+  if (previousRecipient && String(previousRecipient) !== String(recipient._id)) {
+    await notifyUser(previousRecipient, { type: 'issue', title: 'Issue reassigned', message: found.issue.referenceNumber || found.issue.description, entityType: 'Issue', entityId: found.issue._id, link: `/issues/${found.issue._id}`, dedupeKey: `${assignmentKey}:previous` });
+  }
+  return ok(res, { issue: found.issue, assignee: { _id: recipient._id, name: recipient.name, role: recipient.role } }, 'Issue assigned');
 });
 
 const createIssue = asyncHandler(async (req, res) => {
@@ -314,4 +385,4 @@ const getIssueSummary = asyncHandler(async (req, res) => {
   return ok(res, rows, 'Issue summary');
 });
 
-module.exports = { listIssues, getIssue, getIssueSummary, createIssue, decideEvidence, flagEvidenceDiscrepancy, escalateIssue, createCorrectiveAction, submitCorrectiveAction, verifyCorrectiveAction };
+module.exports = { listIssues, getIssue, getIssueSummary, getIssueAssignees, assignIssue, createIssue, decideEvidence, flagEvidenceDiscrepancy, escalateIssue, createCorrectiveAction, submitCorrectiveAction, verifyCorrectiveAction };

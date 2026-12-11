@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import api from '../../../api/axios';
 import Loader from '../../../components/Loader';
 import { useToast } from '../../../components/Toast';
+import { useAuth } from '../../../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 
 const blank = { name: '', email: '', password: '', role: 'Officer', schemes: [], district: '', block: '', gramPanchayat: '' };
 
@@ -9,10 +11,14 @@ export default function UserAdmin() {
   const [users, setUsers] = useState([]);
   const [schemes, setSchemes] = useState([]);
   const [draft, setDraft] = useState(blank);
+  const [editing, setEditing] = useState(null);
+  const [editDraft, setEditDraft] = useState(null);
   const [resetPasswords, setResetPasswords] = useState({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const { success, error: toastError } = useToast();
+  const { user: currentUser, logout, refreshUser } = useAuth();
+  const navigate = useNavigate();
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -33,6 +39,41 @@ export default function UserAdmin() {
     } catch (err) { toastError(err.message); }
     finally { setBusy(false); }
   };
+  const beginEdit = (user) => {
+    setEditing(user);
+    setEditDraft({
+      name: user.name || '', email: user.email || '', role: user.role,
+      schemes: (user.schemeIds || []).map(String),
+      district: user.jurisdiction?.district || '', block: user.jurisdiction?.block || '',
+      gramPanchayat: user.jurisdiction?.gramPanchayat || '',
+    });
+  };
+  const saveEdit = async (event) => {
+    event.preventDefault();
+    if (!editing || !editDraft) return;
+    setBusy(true);
+    try {
+      const { data } = await api.patch(`/users/${editing.id}`, {
+        name: editDraft.name, email: editDraft.email, role: editDraft.role,
+        schemes: editDraft.schemes,
+        jurisdiction: { district: editDraft.district, block: editDraft.block, gramPanchayat: editDraft.gramPanchayat },
+      });
+      setEditing(null);
+      setEditDraft(null);
+      success(data.message || 'User updated');
+      if (String(currentUser?.id || currentUser?._id) === String(editing.id)) {
+        if (data.message?.includes('sessions were revoked')) {
+          await logout();
+          navigate('/login', { replace: true });
+          return;
+        }
+        await refreshUser();
+      }
+      await load();
+    } catch (err) { toastError(err.message); }
+    finally { setBusy(false); }
+  };
+
   const setActive = async (user, isActive) => {
     setBusy(true);
     try { await api.patch(`/users/${user.id}/status`, { isActive }); success(isActive ? 'Account activated' : 'Account deactivated'); await load(); }
@@ -58,6 +99,16 @@ export default function UserAdmin() {
       <fieldset className="md:col-span-2"><legend className="mb-2 text-xs font-semibold">Scheme access (choose at least one)</legend><div className="flex flex-wrap gap-3">{schemes.map((scheme) => <label className="flex items-center gap-2 text-xs" key={scheme._id}><input type="checkbox" checked={draft.schemes.includes(scheme._id)} onChange={(e) => setDraft({ ...draft, schemes: e.target.checked ? [...draft.schemes, scheme._id] : draft.schemes.filter((id) => id !== scheme._id) })} />{scheme.code}</label>)}</div></fieldset>
       <label className="text-xs font-semibold">District<input className="input mt-1" value={draft.district} onChange={(e) => setDraft({ ...draft, district: e.target.value })} /></label><label className="text-xs font-semibold">Block<input className="input mt-1" value={draft.block} onChange={(e) => setDraft({ ...draft, block: e.target.value })} /></label><label className="text-xs font-semibold">Gram Panchayat<input className="input mt-1" value={draft.gramPanchayat} onChange={(e) => setDraft({ ...draft, gramPanchayat: e.target.value })} /></label><div className="flex items-end"><button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Create account'}</button></div>
     </form></section>
-    <section className="card overflow-hidden"><div className="card-header"><h2 className="font-semibold">Accounts</h2><button className="btn-secondary" onClick={load}>Refresh</button></div><div className="overflow-x-auto"><table className="table-base"><thead><tr><th>Name / email</th><th>Role</th><th>Jurisdiction</th><th>Scheme access</th><th>Status</th><th>Account actions</th></tr></thead><tbody>{users.length ? users.map((user) => <tr key={user.id}><td><p className="font-semibold">{user.name}</p><p className="text-xs text-slate-500">{user.email}</p></td><td>{user.role}</td><td className="text-xs">{[user.jurisdiction?.district, user.jurisdiction?.block, user.jurisdiction?.gramPanchayat].filter(Boolean).join(' / ') || 'All'}</td><td className="text-xs">{(user.schemeIds || []).length} scheme(s)</td><td>{user.isActive ? 'Active' : 'Inactive'}</td><td><div className="flex min-w-64 flex-wrap gap-2"><button className="btn-secondary" disabled={busy} onClick={() => setActive(user, !user.isActive)}>{user.isActive ? 'Deactivate' : 'Activate'}</button><input className="input min-w-40" type="password" minLength={12} placeholder="New password" aria-label={`New password for ${user.name}`} value={resetPasswords[user.id] || ''} onChange={(e) => setResetPasswords((prev) => ({ ...prev, [user.id]: e.target.value }))} /><button className="btn-secondary" disabled={busy} onClick={() => reset(user)}>Reset</button></div></td></tr>) : <tr><td colSpan="6" className="py-8 text-center text-slate-500">No accounts found.</td></tr>}</tbody></table></div></section>
+    {editing && editDraft && <section className="card mb-6"><div className="card-header"><h2 className="font-semibold">Edit {editing.name}</h2><button type="button" className="btn-secondary" onClick={() => { setEditing(null); setEditDraft(null); }}>Cancel</button></div><form className="card-body grid gap-3 md:grid-cols-2" onSubmit={saveEdit}>
+      <label className="text-xs font-semibold">Full name<input className="input mt-1" required maxLength={120} value={editDraft.name} onChange={(e) => setEditDraft({ ...editDraft, name: e.target.value })} /></label>
+      <label className="text-xs font-semibold">Login email<input className="input mt-1" type="email" required value={editDraft.email} onChange={(e) => setEditDraft({ ...editDraft, email: e.target.value })} /></label>
+      <label className="text-xs font-semibold">Role<select className="input mt-1" value={editDraft.role} onChange={(e) => setEditDraft({ ...editDraft, role: e.target.value })}>{['Officer', 'Supervisor', 'Worker', 'Admin'].map((role) => <option key={role}>{role}</option>)}</select></label>
+      <fieldset className="md:col-span-2"><legend className="mb-2 text-xs font-semibold">Scheme access {editDraft.role === 'Admin' ? '(administrators have system-wide access)' : '(at least one required)'}</legend><div className="flex flex-wrap gap-3">{schemes.map((scheme) => <label className="flex items-center gap-2 text-xs" key={scheme._id}><input type="checkbox" checked={editDraft.schemes.includes(String(scheme._id))} onChange={(e) => setEditDraft({ ...editDraft, schemes: e.target.checked ? [...editDraft.schemes, String(scheme._id)] : editDraft.schemes.filter((id) => id !== String(scheme._id)) })} />{scheme.code}</label>)}</div></fieldset>
+      <label className="text-xs font-semibold">District<input className="input mt-1" value={editDraft.district} disabled={editDraft.role === 'Admin'} onChange={(e) => setEditDraft({ ...editDraft, district: e.target.value })} /></label>
+      <label className="text-xs font-semibold">Block<input className="input mt-1" value={editDraft.block} disabled={editDraft.role === 'Admin'} onChange={(e) => setEditDraft({ ...editDraft, block: e.target.value })} /></label>
+      <label className="text-xs font-semibold">Gram Panchayat<input className="input mt-1" value={editDraft.gramPanchayat} disabled={editDraft.role === 'Admin'} onChange={(e) => setEditDraft({ ...editDraft, gramPanchayat: e.target.value })} /></label>
+      <div className="flex items-end gap-2"><button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save user changes'}</button><button type="button" className="btn-secondary" disabled={busy} onClick={() => { setEditing(null); setEditDraft(null); }}>Cancel</button></div>
+    </form></section>}
+    <section className="card overflow-hidden"><div className="card-header"><h2 className="font-semibold">Accounts</h2><button className="btn-secondary" onClick={load}>Refresh</button></div><div className="overflow-x-auto"><table className="table-base"><thead><tr><th>Name / email</th><th>Role</th><th>Jurisdiction</th><th>Scheme access</th><th>Status</th><th>Account actions</th></tr></thead><tbody>{users.length ? users.map((user) => <tr key={user.id}><td><p className="font-semibold">{user.name}</p><p className="text-xs text-slate-500">{user.email}</p></td><td>{user.role}</td><td className="text-xs">{[user.jurisdiction?.district, user.jurisdiction?.block, user.jurisdiction?.gramPanchayat].filter(Boolean).join(' / ') || 'All'}</td><td className="text-xs">{(user.schemeIds || []).length} scheme(s)</td><td>{user.isActive ? 'Active' : 'Inactive'}</td><td><div className="flex min-w-64 flex-wrap gap-2"><button className="btn-secondary" disabled={busy} onClick={() => beginEdit(user)}>Edit</button><button className="btn-secondary" disabled={busy} onClick={() => setActive(user, !user.isActive)}>{user.isActive ? 'Deactivate' : 'Activate'}</button><input className="input min-w-40" type="password" minLength={12} placeholder="New password" aria-label={`New password for ${user.name}`} value={resetPasswords[user.id] || ''} onChange={(e) => setResetPasswords((prev) => ({ ...prev, [user.id]: e.target.value }))} /><button className="btn-secondary" disabled={busy} onClick={() => reset(user)}>Reset</button></div></td></tr>) : <tr><td colSpan="6" className="py-8 text-center text-slate-500">No accounts found.</td></tr>}</tbody></table></div></section>
   </div>;
 }

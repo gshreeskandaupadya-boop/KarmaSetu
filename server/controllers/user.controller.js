@@ -71,6 +71,108 @@ const createUser = asyncHandler(async (req, res) => {
   return created(res, publicShape(doc, true), 'User created');
 });
 
+const updateOwnProfile = asyncHandler(async (req, res) => {
+  const body = req.body || {};
+  const unknown = Object.keys(body).filter((key) => key !== 'name');
+  if (unknown.length) return fail(res, 422, `Profile fields cannot be changed here: ${unknown.join(', ')}`);
+  const name = String(body.name || '').trim();
+  if (!name || name.length > 120) return fail(res, 422, 'Name must contain 1–120 characters');
+  const user = await User.findById(req.user._id);
+  if (!user || !user.isActive) return fail(res, 404, 'Active user not found');
+  if (user.name === name) return fail(res, 422, 'Profile has no changes');
+  const previousName = user.name;
+  user.name = name;
+  await user.save();
+  await logAudit('user.profile.update', 'User', user._id, { changedFields: ['name'], fromName: previousName, toName: name }, req.user);
+  return ok(res, user.toSafeJSON(), 'Profile updated');
+});
+
+const updateAdminUser = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'User not found');
+  const body = req.body || {};
+  const allowed = new Set(['name', 'email', 'role', 'schemes', 'jurisdiction']);
+  const unknown = Object.keys(body).filter((key) => !allowed.has(key));
+  if (unknown.length) return fail(res, 422, `Fields cannot be edited: ${unknown.join(', ')}`);
+  if (!Object.keys(body).length) return fail(res, 422, 'At least one user field must be provided');
+  const user = await User.findById(req.params.id);
+  if (!user) return fail(res, 404, 'User not found');
+
+  const changes = [];
+  if (body.name !== undefined) {
+    const name = String(body.name || '').trim();
+    if (!name || name.length > 120) return fail(res, 422, 'Name must contain 1–120 characters');
+    if (name !== user.name) { user.name = name; changes.push('name'); }
+  }
+  if (body.email !== undefined) {
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(res, 422, 'A valid email address is required');
+    if (email !== user.email) {
+      if (await User.exists({ email, _id: { $ne: user._id } })) return fail(res, 409, 'Email address is already in use');
+      user.email = email;
+      changes.push('email');
+    }
+  }
+
+  const role = body.role === undefined ? user.role : body.role;
+  if (!User.APP_ROLES.includes(role)) return fail(res, 422, 'Unknown role');
+  if (role !== user.role) {
+    if (user.role === 'Admin' && user.isActive && role !== 'Admin') {
+      const remaining = await User.countDocuments({ role: 'Admin', isActive: true, _id: { $ne: user._id } });
+      if (!remaining) return fail(res, 409, 'The last active administrator cannot be demoted');
+    }
+    user.role = role;
+    changes.push('role');
+  }
+
+  if (body.schemes !== undefined) {
+    if (!Array.isArray(body.schemes)) return fail(res, 422, 'schemes must be an array');
+    if (body.schemes.some((id) => !mongoose.isValidObjectId(id))) return fail(res, 422, 'Invalid scheme assignment');
+    const uniqueIds = [...new Set(body.schemes.map(String))];
+    const activeSchemes = uniqueIds.length ? await Scheme.find({ _id: { $in: uniqueIds }, isActive: true }).select('_id').lean() : [];
+    if (activeSchemes.length !== uniqueIds.length) return fail(res, 422, 'One or more selected schemes are invalid or inactive');
+    if (role !== 'Admin' && !activeSchemes.length) return fail(res, 422, 'Non-administrator accounts require at least one scheme');
+    const schemeChange = uniqueIds.slice().sort().join(',') !== user.schemes.map(String).sort().join(',');
+    if (schemeChange) { user.schemes = activeSchemes.map((item) => item._id); changes.push('schemes'); }
+  }
+
+  if (body.jurisdiction !== undefined) {
+    if (!body.jurisdiction || typeof body.jurisdiction !== 'object' || Array.isArray(body.jurisdiction)) return fail(res, 422, 'jurisdiction must be an object');
+    const allowedJurisdiction = new Set(['district', 'block', 'gramPanchayat']);
+    if (Object.keys(body.jurisdiction).some((key) => !allowedJurisdiction.has(key))) return fail(res, 422, 'Unknown jurisdiction field');
+    const normalized = {};
+    for (const key of allowedJurisdiction) {
+      const value = body.jurisdiction[key] === undefined ? user.jurisdiction?.[key] || '' : body.jurisdiction[key];
+      if (typeof value !== 'string' || value.trim().length > 120) return fail(res, 422, `jurisdiction.${key} must be text up to 120 characters`);
+      normalized[key] = value.trim();
+    }
+    if (role !== 'Admin' && !normalized.district) return fail(res, 422, 'District jurisdiction is required for non-administrator accounts');
+    if (JSON.stringify(normalized) !== JSON.stringify({ district: user.jurisdiction?.district || '', block: user.jurisdiction?.block || '', gramPanchayat: user.jurisdiction?.gramPanchayat || '' })) {
+      user.jurisdiction = role === 'Admin' ? {} : normalized;
+      changes.push('jurisdiction');
+    }
+  }
+
+  if (role === 'Admin') {
+    if (user.jurisdiction?.district || user.jurisdiction?.block || user.jurisdiction?.gramPanchayat) {
+      user.jurisdiction = {};
+      if (!changes.includes('jurisdiction')) changes.push('jurisdiction');
+    }
+  } else if (!user.jurisdiction?.district) {
+    return fail(res, 422, 'District jurisdiction is required for non-administrator accounts');
+  } else if (!user.schemes.length) {
+    return fail(res, 422, 'Non-administrator accounts require at least one scheme');
+  }
+
+  if (!changes.length) return fail(res, 422, 'User has no changes');
+  try { await user.save(); }
+  catch (err) { if (err.code === 11000) return fail(res, 409, 'Email address is already in use'); throw err; }
+  const accessChanged = changes.some((field) => ['email', 'role', 'schemes', 'jurisdiction'].includes(field));
+  if (accessChanged) await Session.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  await logAudit('user.admin.update', 'User', user._id, { changedFields: changes, role: user.role, sessionsRevoked: accessChanged }, req.user);
+  const populated = await User.findById(user._id).populate('schemes', 'code name').lean();
+  return ok(res, publicShape(populated, true), accessChanged ? 'User updated; active sessions were revoked' : 'User updated');
+});
+
 const setUserStatus = asyncHandler(async (req, res) => {
   const { isActive } = req.body || {};
   if (typeof isActive !== 'boolean') return fail(res, 422, 'isActive must be a boolean');
@@ -107,4 +209,4 @@ const getMySummary = asyncHandler(async (req, res) => {
   return ok(res, { byStatus, total: counted.reduce((sum, row) => sum + row.count, 0) });
 });
 
-module.exports = { listUsers, getUserById, getMySummary, createUser, setUserStatus, resetUserPassword };
+module.exports = { listUsers, getUserById, getMySummary, createUser, updateOwnProfile, updateAdminUser, setUserStatus, resetUserPassword };

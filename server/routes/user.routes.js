@@ -1,15 +1,17 @@
 const express = require('express');
 const { authenticate } = require('../middleware/auth');
 const { requireRole } = require('../middleware/role');
-const { listUsers, getUserById, getMySummary, createUser, setUserStatus, resetUserPassword } = require('../controllers/user.controller');
+const { listUsers, getUserById, getMySummary, createUser, updateOwnProfile, updateAdminUser, setUserStatus, resetUserPassword } = require('../controllers/user.controller');
 
 const router = express.Router();
 
 router.use(authenticate);
 
 router.get('/me/summary', getMySummary);
+router.patch('/me/profile', updateOwnProfile);
 router.get('/', requireRole('Admin', 'Officer', 'Supervisor'), listUsers);
 router.post('/', requireRole('Admin'), createUser);
+router.patch('/:id', requireRole('Admin'), updateAdminUser);
 router.patch('/:id/status', requireRole('Admin'), setUserStatus);
 router.patch('/:id/password', requireRole('Admin'), resetUserPassword);
 router.get('/:id', requireRole('Admin', 'Officer'), getUserById);

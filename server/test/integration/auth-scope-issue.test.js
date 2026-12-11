@@ -14,15 +14,20 @@ let User;
 let Task;
 let WorkflowDefinition;
 let Evidence;
+let Issue;
+let LoginAttemptBucket;
 let worker;
 let otherWorker;
 let admin;
+let officer;
+let foreignOfficer;
 let scheme;
 let task;
 let evidence;
 let token;
 let otherToken;
 let adminToken;
+let officerToken;
 
 before(async (context) => {
   if (!canRun) {
@@ -43,6 +48,8 @@ before(async (context) => {
   Task = require('../../models/Task');
   WorkflowDefinition = require('../../models/WorkflowDefinition');
   Evidence = require('../../models/Evidence');
+  Issue = require('../../models/Issue');
+  LoginAttemptBucket = require('../../models/LoginAttemptBucket');
   await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
   if (!/_test$/i.test(mongoose.connection.name)) throw new Error('Connected database is not a _test database');
   await Promise.all(Object.values(mongoose.connection.collections).map((collection) => collection.deleteMany({})));
@@ -57,6 +64,10 @@ before(async (context) => {
     { name: 'Worker Two', email: 'worker.two@example.test', passwordHash: generatedHash, role: 'Worker', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'South', gramPanchayat: 'GP-2' } },
   ]);
   admin = await User.create({ name: 'Test Admin', email: 'admin@example.test', passwordHash: generatedHash, role: 'Admin', schemes: [] });
+  [officer, foreignOfficer] = await User.create([
+    { name: 'Scoped Officer', email: 'officer.scoped@example.test', passwordHash: generatedHash, role: 'Officer', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' } },
+    { name: 'Foreign Officer', email: 'officer.foreign@example.test', passwordHash: generatedHash, role: 'Officer', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'South', gramPanchayat: 'GP-2' } },
+  ]);
   const workflow = await WorkflowDefinition.create({
     scheme: scheme._id,
     name: 'Integration test workflow',
@@ -90,6 +101,7 @@ before(async (context) => {
   token = await login(worker.email);
   otherToken = await login(otherWorker.email);
   adminToken = await login(admin.email);
+  officerToken = await login(officer.email);
 }, { timeout: 60000 });
 
 after(async () => {
@@ -141,6 +153,91 @@ test('Worker can report an issue for own assignment but cannot use another task 
     taskId: String(foreign._id), type: 'other', severity: 'low', description: 'Should not be accepted',
   });
   assert.equal(denied.status, 403);
+});
+
+test('issue search and pagination stay within the caller task scope', { skip: !canRun }, async () => {
+  await Issue.create([0, 1, 2].map((index) => ({
+    task: task._id, workflow: task.workflow, workflowVersion: task.workflowVersion,
+    raisedBy: worker._id, referenceNumber: `KS-TEST-SEARCH-${index}`,
+    type: 'quality', severity: 'low', description: `scope-marker [literal]+ ${index}`, status: 'open',
+  })));
+  const foreignTask = await Task.findOne({ assignedTo: otherWorker._id });
+  await Issue.create({
+    task: foreignTask._id, workflow: foreignTask.workflow, workflowVersion: foreignTask.workflowVersion,
+    raisedBy: otherWorker._id, referenceNumber: 'KS-TEST-FOREIGN-SEARCH',
+    type: 'quality', severity: 'low', description: 'scope-marker private foreign issue', status: 'open',
+  });
+
+  const firstPage = await request(app).get('/api/issues').query({ q: 'scope-marker', page: 1, limit: 1 }).set('Authorization', `Bearer ${token}`);
+  assert.equal(firstPage.status, 200, firstPage.text);
+  assert.equal(firstPage.body.data.pagination.total, 3);
+  assert.equal(firstPage.body.data.pagination.pages, 3);
+  assert.equal(firstPage.body.data.items.length, 1);
+
+  const secondPage = await request(app).get('/api/issues').query({ q: 'scope-marker', page: 2, limit: 1 }).set('Authorization', `Bearer ${token}`);
+  assert.equal(secondPage.status, 200, secondPage.text);
+  assert.notEqual(firstPage.body.data.items[0]._id, secondPage.body.data.items[0]._id);
+
+  const literalSearch = await request(app).get('/api/issues').query({ q: '[literal]+' }).set('Authorization', `Bearer ${token}`);
+  assert.equal(literalSearch.status, 200, literalSearch.text);
+  assert.equal(literalSearch.body.data.pagination.total, 3);
+
+  const invalidStatus = await request(app).get('/api/issues').query({ status: 'not-a-real-status' }).set('Authorization', `Bearer ${token}`);
+  assert.equal(invalidStatus.status, 422);
+});
+
+test('SLA and escalation exports include only records in the worker task scope', { skip: !canRun }, async () => {
+  const otherTask = await Task.findOne({ assignedTo: otherWorker._id });
+  const due = new Date(Date.now() - 60 * 60 * 1000);
+  await Issue.create([
+    { task: task._id, raisedBy: worker._id, referenceNumber: 'KS-TEST-SLA-OWN', type: 'sla_breach', severity: 'high', description: 'Own SLA report fixture', status: 'escalated', slaDueAt: due, escalatedAt: new Date(due.getTime() + 10 * 60 * 1000) },
+    { task: otherTask._id, raisedBy: otherWorker._id, referenceNumber: 'KS-TEST-SLA-FOREIGN', type: 'sla_breach', severity: 'high', description: 'Foreign SLA report fixture', status: 'escalated', slaDueAt: due, escalatedAt: new Date(due.getTime() + 10 * 60 * 1000) },
+  ]);
+  for (const report of ['sla', 'escalations']) {
+    const response = await request(app).get(`/api/reports/${report}.csv`).set('Authorization', `Bearer ${token}`);
+    assert.equal(response.status, 200, response.text);
+    assert.match(response.headers['content-type'], /text\/csv/);
+    assert.match(response.text, /KS-TEST-SLA-OWN/);
+    assert.doesNotMatch(response.text, /KS-TEST-SLA-FOREIGN/);
+  }
+});
+
+test('issue assignment is limited to active staff in the task scheme and jurisdiction', { skip: !canRun }, async () => {
+  const issue = await Issue.create({
+    task: task._id, workflow: task.workflow, workflowVersion: task.workflowVersion,
+    raisedBy: worker._id, referenceNumber: 'KS-TEST-ASSIGNMENT', type: 'quality', severity: 'high',
+    description: 'Assignment scope integration fixture', status: 'open',
+    timeline: [{ status: 'open', by: worker._id, note: 'Test issue opened' }],
+  });
+  const forbidden = await request(app).get(`/api/issues/${issue._id}/assignees`).set('Authorization', `Bearer ${token}`);
+  assert.equal(forbidden.status, 403);
+
+  const scopedCandidates = await request(app).get(`/api/issues/${issue._id}/assignees`).set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(scopedCandidates.status, 200, scopedCandidates.text);
+  const scopedIds = scopedCandidates.body.data.map((user) => String(user._id));
+  assert.ok(scopedIds.includes(String(officer._id)));
+  assert.equal(scopedIds.includes(String(foreignOfficer._id)), false);
+  assert.equal(scopedIds.includes(String(admin._id)), false);
+
+  const candidates = await request(app).get(`/api/issues/${issue._id}/assignees`).set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(candidates.status, 200, candidates.text);
+  const candidateIds = candidates.body.data.map((user) => String(user._id));
+  assert.ok(candidateIds.includes(String(officer._id)));
+  assert.ok(candidateIds.includes(String(admin._id)));
+  assert.equal(candidateIds.includes(String(foreignOfficer._id)), false);
+
+  const invalidScope = await request(app).post(`/api/issues/${issue._id}/assign`).set('Authorization', `Bearer ${adminToken}`).send({ assigneeId: foreignOfficer._id });
+  assert.equal(invalidScope.status, 422);
+
+  const assigned = await request(app).post(`/api/issues/${issue._id}/assign`).set('Authorization', `Bearer ${adminToken}`).send({ assigneeId: officer._id });
+  assert.equal(assigned.status, 200, assigned.text);
+  assert.equal(String(assigned.body.data.issue.routedTo), String(officer._id));
+  assert.equal(assigned.body.data.issue.routedToRole, 'Officer');
+  const persisted = await Issue.findById(issue._id).lean();
+  assert.equal(String(persisted.routedTo), String(officer._id));
+  assert.equal(persisted.timeline.at(-1).status, 'open');
+  const audit = await require('../../models/AuditLog').findOne({ action: 'issue.assign', entityId: String(issue._id) }).lean();
+  assert.ok(audit);
 });
 
 test('evidence discrepancy flag is role-gated, auditable, and cannot be duplicated', { skip: !canRun }, async () => {
@@ -205,6 +302,22 @@ test('final task transition follows the pinned workflow and persists closed stat
   assert.equal(persisted.statusHistory.at(-1).status, 'closed');
 });
 
+test('shared login failure throttle blocks repeated failures across requests', { skip: !canRun }, async () => {
+  await LoginAttemptBucket.deleteMany({});
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const response = await request(app).post('/api/auth/login').send({ email: 'unknown@example.test', password: 'wrong-password' });
+    assert.equal(response.status, 401, response.text);
+  }
+  const bucket = await LoginAttemptBucket.findOne({}).lean();
+  assert.equal(bucket.failures, 8);
+  assert.match(bucket.key, /^[a-f0-9]{64}$/);
+  assert.equal(bucket.key.includes('127.0.0.1'), false);
+
+  const blocked = await request(app).post('/api/auth/login').send({ email: worker.email, password: 'KarmaSetu-Integration-Password!' });
+  assert.equal(blocked.status, 429, blocked.text);
+  assert.ok(Number(blocked.headers['retry-after']) > 0);
+});
+
 test('password change validates the current secret and revokes active sessions', { skip: !canRun }, async () => {
   const newPassword = 'KarmaSetu-Changed-Password-2026!';
   const changed = await request(app).post('/api/auth/change-password')
@@ -217,6 +330,7 @@ test('password change validates the current secret and revokes active sessions',
 
   const login = await request(app).post('/api/auth/login').send({ email: worker.email, password: newPassword });
   assert.equal(login.status, 200, login.text);
+  token = login.body.data.token;
   const profile = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${login.body.data.token}`);
   assert.equal(profile.status, 200, profile.text);
 
@@ -224,4 +338,57 @@ test('password change validates the current secret and revokes active sessions',
     .set('Authorization', `Bearer ${login.body.data.token}`)
     .send({ currentPassword: 'incorrect-current-password', newPassword: 'Another-Strong-Password-2026!' });
   assert.equal(wrongCurrent.status, 401);
+});
+
+test('user can update only their own display name', { skip: !canRun }, async () => {
+  const denied = await request(app).patch('/api/users/me/profile').set('Authorization', `Bearer ${token}`).send({ name: 'Worker One Updated', role: 'Admin' });
+  assert.equal(denied.status, 422);
+  const updated = await request(app).patch('/api/users/me/profile').set('Authorization', `Bearer ${token}`).send({ name: 'Worker One Updated' });
+  assert.equal(updated.status, 200, updated.text);
+  assert.equal(updated.body.data.name, 'Worker One Updated');
+  assert.equal(updated.body.data.role, 'Worker');
+  const current = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+  assert.equal(current.status, 200, current.text);
+  assert.equal(current.body.data.name, 'Worker One Updated');
+  const audit = await require('../../models/AuditLog').findOne({ action: 'user.profile.update', entityId: String(worker._id) }).lean();
+  assert.ok(audit);
+});
+
+test('SLA monitor lease serializes replicas and permits safe expiry takeover', { skip: !canRun }, async () => {
+  const { acquireLease, releaseLease } = require('../../services/slaMonitor');
+  const now = new Date();
+  const first = await acquireLease(now, 'integration-worker-1');
+  assert.equal(first, 'integration-worker-1');
+  const concurrent = await acquireLease(now, 'integration-worker-2');
+  assert.equal(concurrent, null);
+  await releaseLease('integration-worker-1');
+  const next = await acquireLease(now, 'integration-worker-2');
+  assert.equal(next, 'integration-worker-2');
+  const takeover = await acquireLease(new Date(now.getTime() + 11 * 60 * 1000), 'integration-worker-3');
+  assert.equal(takeover, 'integration-worker-3');
+  // A stale owner must never delete the lease acquired by a replacement.
+  await releaseLease('integration-worker-2');
+  const stillHeld = await require('../../models/SlaMonitorLease').findOne({ name: 'sla-monitor' }).lean();
+  assert.equal(stillHeld.owner, 'integration-worker-3');
+  await releaseLease('integration-worker-3');
+});
+
+test('Admin can edit scoped user details; non-admin edits and last-admin demotion are rejected', { skip: !canRun }, async () => {
+  const forbidden = await request(app).patch(`/api/users/${foreignOfficer._id}`).set('Authorization', `Bearer ${officerToken}`).send({ name: 'Unauthorized edit' });
+  assert.equal(forbidden.status, 403);
+
+  const lastAdmin = await request(app).patch(`/api/users/${admin._id}`).set('Authorization', `Bearer ${adminToken}`).send({ role: 'Officer', schemes: [scheme._id], jurisdiction: admin.jurisdiction });
+  assert.equal(lastAdmin.status, 409);
+
+  const update = await request(app).patch(`/api/users/${foreignOfficer._id}`).set('Authorization', `Bearer ${adminToken}`).send({ name: 'Edited Foreign Officer', email: 'officer.edited@example.test', role: 'Supervisor' });
+  assert.equal(update.status, 200, update.text);
+  assert.equal(update.body.data.name, 'Edited Foreign Officer');
+  assert.equal(update.body.data.email, 'officer.edited@example.test');
+  assert.equal(update.body.data.role, 'Supervisor');
+  const saved = await User.findById(foreignOfficer._id).lean();
+  assert.equal(saved.name, 'Edited Foreign Officer');
+  assert.equal(saved.email, 'officer.edited@example.test');
+  assert.equal(saved.role, 'Supervisor');
+  const audit = await require('../../models/AuditLog').findOne({ action: 'user.admin.update', entityId: String(foreignOfficer._id) }).lean();
+  assert.ok(audit);
 });

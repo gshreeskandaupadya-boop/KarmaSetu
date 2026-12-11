@@ -5,6 +5,7 @@ const { signToken, registerSession } = require('../middleware/auth');
 const Session = require('../models/Session');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { logAudit } = require('../utils/audit');
+const { recordFailedLogin } = require('../middleware/loginRateLimit');
 
 const loginRules = [
   body('email').isEmail().withMessage('A valid email is required').normalizeEmail(),
@@ -23,10 +24,18 @@ const login = asyncHandler(async (req, res) => {
     .populate('schemes', 'code name');
 
   // Same message for unknown email and wrong password (no account enumeration).
-  if (!user || !user.isActive) return fail(res, 401, 'Invalid email or password');
+  if (!user || !user.isActive) {
+    try { await recordFailedLogin(req); }
+    catch { return fail(res, 503, 'Login service is temporarily unavailable'); }
+    return fail(res, 401, 'Invalid email or password');
+  }
 
   const matches = await bcrypt.compare(password, user.passwordHash);
-  if (!matches) return fail(res, 401, 'Invalid email or password');
+  if (!matches) {
+    try { await recordFailedLogin(req); }
+    catch { return fail(res, 503, 'Login service is temporarily unavailable'); }
+    return fail(res, 401, 'Invalid email or password');
+  }
 
   const token = signToken(user);
   await registerSession(token, user, req);

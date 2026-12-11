@@ -1,0 +1,45 @@
+# Phase III Test Execution Report
+
+**Status:** Partial local verification; full test campaign not complete.  
+**Date:** 2026-12-11 (UTC)  
+**Branch/commit:** `arena/0ff56e71-y-is-this-project` / `81449dc`.
+
+## Local results
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Server syntax (`npm --prefix server run check`) | PASS | All server JavaScript files passed `node --check`. |
+| Server tests (`npm --prefix server test`) | 13 PASS, 0 FAIL, 17 SKIP | 30 discovered tests; 17 MongoDB integration cases were skipped because `KARMASETU_TEST_MONGO_URI` was not set. Skips are not passes. |
+| Client production build | PASS | Vite transformed 141 modules and emitted production bundles. |
+| Server app load | PASS | Express application required successfully. |
+| Server dependency audit (`--omit=dev`) | PASS | 0 vulnerabilities reported. |
+| Client dependency audit | PASS | 0 vulnerabilities reported. |
+| `git diff --check` | PASS | No whitespace errors in the checked workspace state. |
+| Browser/E2E/accessibility/load tests | NOT RUN | Playwright/browser harness and representative performance dataset were unavailable/not run. |
+
+The latest local test run includes unit tests for scoped report columns and formatting. Database-backed assertions for report scope, account editing, issue routing, rate limiting, and distributed SLA lease behavior have not run locally.
+
+## GitHub Actions evidence and unresolved failure
+
+- Historical run [48769599805](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48769599805) succeeded on merged commit `1f2c274` before this continuation. It does not validate the current branch changes.
+- PR run [48779419591](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48779419591) failed at `npm --prefix server test` on commit `0b18f5b`.
+- PR run [48779718281](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48779718281) failed at `npm --prefix server test` on commit `998ac4f`.
+- PR run [48779909859](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48779909859) failed at `npm --prefix server test` on commit `81449dc`, which included the email-regex correction and SLA/report additions.
+- Actions metadata confirmed the failing step, but not the individual assertion. Retrieval of failed logs returned EOF from the Actions log receiver. These failures are unresolved; no root cause is asserted. The email-regex correction and regression assertion were added in `998ac4f`; subsequent runs still failed, so that correction is not established as the cause or resolution.
+- Current documentation commit `0357827` has no successful current-head CI evidence. A workflow-dispatch attempt was denied with HTTP 403 `Resource not accessible by integration`. The CI workflow now prints the complete server test log to the step summary and uploads it as an artifact, to make the next failure diagnosable; this workflow change itself awaits CI validation.
+
+## Test defects, product defects, and external constraints
+
+- **Product issue identified and fixed locally:** Admin email validation used an over-escaped regular expression. A database integration assertion now exercises an email change. The fix is unverified in MongoDB CI.
+- **Product behavior not yet verified:** the integration assertions for profile changes, Admin edits, role/session effects, scoped exports, and distributed lease handling.
+- **Environment constraint:** no local MongoDB service or Docker daemon was available, and `KARMASETU_TEST_MONGO_URI` was unset; integration tests therefore skipped.
+- **External/authorization constraint:** workflow dispatch returned HTTP 403. The CI integration must be run on an authorized PR event or by restoring the required repository integration capability.
+- **No tests were removed or weakened.**
+
+## Required next test campaign
+
+1. Obtain successful CI execution on the latest branch commit using isolated MongoDB 7 and inspect complete logs.
+2. Fix any failing assertions or product defects without changing expected behavior merely to make tests pass.
+3. Run scope-negative and positive tests for role/scheme/jurisdiction access, issue lifecycle, profile/Admin editing, reports, and SLA lease takeover.
+4. Run browser journeys for Officer → Worker → evidence → review → issue/SLA/escalation → corrective action/rework → authorized closure → audit/notification/dashboard/report.
+5. Add accessibility and performance evidence, then rerun all gates and record exact run IDs/commit SHA.

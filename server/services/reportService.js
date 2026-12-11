@@ -29,7 +29,7 @@ async function reportRows(type, req) {
     if (req.query.action) filter.action = String(req.query.action).slice(0, 100);
     return AuditLog.find(filter).sort({ sequence: 1 }).limit(10000).populate('actor', 'name role').lean();
   }
-  if (!['tasks', 'issues'].includes(type)) throw Object.assign(new Error('Report type must be tasks, issues, or audit'), { status: 422 });
+  if (!['tasks', 'issues', 'sla', 'escalations'].includes(type)) throw Object.assign(new Error('Report type must be tasks, issues, sla, escalations, or audit'), { status: 422 });
   const taskFilter = { ...taskScopeFilter(req.user) };
   if (req.query.scheme) {
     if (req.user.role !== 'Admin' && !schemeIds(req.user).map(String).includes(String(req.query.scheme))) throw Object.assign(new Error('You are not assigned to this scheme'), { status: 403 });
@@ -56,7 +56,7 @@ async function reportRows(type, req) {
     if (!Issue.ISSUE_STATUS.includes(String(req.query.status))) throw Object.assign(new Error('Unknown issue status filter'), { status: 422 });
     issueFilter.status = String(req.query.status);
   }
-  if (dates) issueFilter.createdAt = dates;
+  if (dates) issueFilter[type === 'sla' ? 'slaDueAt' : type === 'escalations' ? 'escalatedAt' : 'createdAt'] = dates;
   const issues = await Issue.find(issueFilter).populate('task', 'title scheme jurisdiction').populate('raisedBy', 'name role').populate('routedTo', 'name role').sort({ createdAt: -1 }).limit(10000).lean();
   return issues;
 }
@@ -108,6 +108,12 @@ function columnsFor(type) {
   ];
   if (type === 'issues') return [
     { label: 'Reference', value: (row) => row.referenceNumber }, { label: 'Type', value: (row) => row.type }, { label: 'Severity', value: (row) => row.severity }, { label: 'Status', value: (row) => row.status }, { label: 'Task', value: (row) => row.task?.title }, { label: 'Raised by', value: (row) => row.raisedBy?.name }, { label: 'SLA due', value: (row) => row.slaDueAt?.toISOString?.() || '' }, { label: 'Created', value: (row) => row.createdAt?.toISOString?.() || '' },
+  ];
+  if (type === 'sla') return [
+    { label: 'Reference', value: (row) => row.referenceNumber }, { label: 'Task', value: (row) => row.task?.title }, { label: 'Severity', value: (row) => row.severity }, { label: 'Status', value: (row) => row.status }, { label: 'SLA due', value: (row) => row.slaDueAt?.toISOString?.() || '' }, { label: 'Escalated at', value: (row) => row.escalatedAt?.toISOString?.() || '' }, { label: 'Closed at', value: (row) => row.closedAt?.toISOString?.() || '' }, { label: 'Routed role', value: (row) => row.routedToRole },
+  ];
+  if (type === 'escalations') return [
+    { label: 'Reference', value: (row) => row.referenceNumber }, { label: 'Task', value: (row) => row.task?.title }, { label: 'Status', value: (row) => row.status }, { label: 'Severity', value: (row) => row.severity }, { label: 'Escalated at', value: (row) => row.escalatedAt?.toISOString?.() || '' }, { label: 'Overdue notified at', value: (row) => row.overdueNotifiedAt?.toISOString?.() || '' }, { label: 'SLA due', value: (row) => row.slaDueAt?.toISOString?.() || '' }, { label: 'Assigned user', value: (row) => row.routedTo?.name }, { label: 'Routed role', value: (row) => row.routedToRole },
   ];
   return [
     { label: 'Sequence', value: (row) => row.sequence }, { label: 'Timestamp', value: (row) => row.timestamp?.toISOString?.() || '' }, { label: 'Actor', value: (row) => row.actor?.name || row.actorName }, { label: 'Action', value: (row) => row.action }, { label: 'Entity type', value: (row) => row.entityType }, { label: 'Entity ID', value: (row) => row.entityId }, { label: 'Previous hash', value: (row) => row.prevHash }, { label: 'Hash', value: (row) => row.hash },
