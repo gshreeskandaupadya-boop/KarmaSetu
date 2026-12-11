@@ -186,6 +186,22 @@ test('issue search and pagination stay within the caller task scope', { skip: !c
   assert.equal(invalidStatus.status, 422);
 });
 
+test('SLA and escalation exports include only records in the worker task scope', { skip: !canRun }, async () => {
+  const otherTask = await Task.findOne({ assignedTo: otherWorker._id });
+  const due = new Date(Date.now() - 60 * 60 * 1000);
+  await Issue.create([
+    { task: task._id, raisedBy: worker._id, referenceNumber: 'KS-TEST-SLA-OWN', type: 'sla_breach', severity: 'high', description: 'Own SLA report fixture', status: 'escalated', slaDueAt: due, escalatedAt: new Date(due.getTime() + 10 * 60 * 1000) },
+    { task: otherTask._id, raisedBy: otherWorker._id, referenceNumber: 'KS-TEST-SLA-FOREIGN', type: 'sla_breach', severity: 'high', description: 'Foreign SLA report fixture', status: 'escalated', slaDueAt: due, escalatedAt: new Date(due.getTime() + 10 * 60 * 1000) },
+  ]);
+  for (const report of ['sla', 'escalations']) {
+    const response = await request(app).get(`/api/reports/${report}.csv`).set('Authorization', `Bearer ${token}`);
+    assert.equal(response.status, 200, response.text);
+    assert.match(response.headers['content-type'], /text\/csv/);
+    assert.match(response.text, /KS-TEST-SLA-OWN/);
+    assert.doesNotMatch(response.text, /KS-TEST-SLA-FOREIGN/);
+  }
+});
+
 test('issue assignment is limited to active staff in the task scheme and jurisdiction', { skip: !canRun }, async () => {
   const issue = await Issue.create({
     task: task._id, workflow: task.workflow, workflowVersion: task.workflowVersion,

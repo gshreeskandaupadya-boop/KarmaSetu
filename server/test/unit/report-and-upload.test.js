@@ -21,8 +21,10 @@ test('PDF output starts with a valid PDF header and includes report content', ()
   assert.ok(pdf.includes(Buffer.from('KarmaSetu task report')));
 });
 
-test('report columns are defined for tasks, issues, and audit', () => {
-  for (const type of ['tasks', 'issues', 'audit']) assert.ok(columnsFor(type).length >= 6);
+test('report columns are defined for tasks, issues, SLA, escalations, and audit', () => {
+  for (const type of ['tasks', 'issues', 'sla', 'escalations', 'audit']) assert.ok(columnsFor(type).length >= 6);
+  assert.ok(columnsFor('sla').some((column) => column.label === 'SLA due'));
+  assert.ok(columnsFor('escalations').some((column) => column.label === 'Escalated at'));
 });
 
 test('server file signature validation distinguishes genuine JPEG/PNG headers', async () => {

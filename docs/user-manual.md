@@ -27,7 +27,7 @@
 - **Users & Access** creates and edits accounts, maps roles/schemes/jurisdiction, enables/disables accounts and resets passwords. Access changes revoke active sessions. Do not send initial/reset passwords over insecure channels.
 - **Workflow Config** versions and activates configured workflow JSON. Existing work stays on its pinned definition. Invalid definitions are rejected by the server.
 - **Audit Trail** runs server-side sequence/link/hash checks. A valid hash chain is evidence of integrity only if the trusted chain head is protected independently.
-- **Reports** exports scoped task/issue data. Audit export is Admin only.
+- **Reports** exports scoped task/issue data, SLA performance, and escalation history in CSV or PDF. SLA exports use due-date filters; escalation exports use escalation timestamps. Audit export is Admin only. Every non-audit export remains bounded to the caller's server-authorized task scope.
 
 ## Issue and grievance lifecycle
 
