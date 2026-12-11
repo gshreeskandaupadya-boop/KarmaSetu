@@ -49,16 +49,16 @@ The work in this branch is a partial implementation increment, not the completed
 Until those exit conditions are met, the project must not be represented as fully accepted or production-ready.
 
 
-## Current acceptance addendum — 2026-12-11 UTC
+## Historical acceptance addendum — 2026-12-11 UTC (superseded by the latest acceptance update below)
 
-**Current branch/HEAD:** `arena/680777ce-y-is-this-project` / `e02ab0212eaf63d50e3ddb969543c83b0c7c1fe5`. The report 08 execution inventory appended after this report contains all 461 feature IDs, allowed current statuses, original classifications/priorities, evidence anchors, readiness, and remaining work.
+**Historical branch/HEAD:** `arena/680777ce-y-is-this-project` / `e02ab0212eaf63d50e3ddb969543c83b0c7c1fe5`. The report 08 execution inventory appended after this report contains all 461 feature IDs, allowed current statuses, original classifications/priorities, evidence anchors, readiness, and remaining work.
 
 **Decision remains NOT ACCEPTED.** Permission matrix paths (RBAC-08, RBAC-09, ADMIN-03) were implemented in this increment, but its database test was skipped locally. Current local evidence is 15 unit tests passed, 18 DB tests skipped, server syntax passed, and client build passed. Latest main CI run 48784954697 failed in server tests; log retrieval returned EOF and the underlying failure remains unknown. No actual browser/database demonstration was performed.
 
 **Display readiness:** 0 of 461 READY TO DISPLAY; 461 NOT READY TO DISPLAY. Required next work: obtain inspectable CI logs and green server tests; run all DB tests on isolated `_test` MongoDB; verify permission matrix role/scope behavior; add and execute browser/offline workflow tests; create and exercise the safe synthetic demo environment; then reassess each audit row. Production acceptance remains separate and unestablished.
 
 
-## Current continuation update — 2026-12-11 UTC
+## Historical continuation update — 2026-12-11 UTC (superseded by the latest acceptance update below)
 
 **Decision remains NOT ACCEPTED.** Active branch/HEAD is `arena/4fa67783-y-is-this-project` / `26c1991` (application code `b1d4038471b314c762e26905adcc1ffd5b8a59e0`); PR #11 remains open. Current inventory: 461 original entries, COMPLETED 9, PENDING 449, BLOCKED 3; display readiness 0 READY / 461 NOT READY. Exact IDs and all row-level remaining work are in report 08.
 
@@ -67,7 +67,7 @@ The CI failures from run `48814472398` were root-caused from its failure annotat
 
 ## Current acceptance update — 2026-12-11 UTC (supersedes older snapshot)
 
-**Decision remains NOT ACCEPTED.** Current branch is `arena/6a9ce037-y-is-this-project`, code evidence commit `8fc798e`, PR #12. Current CI run [48819289018](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48819289018) passed server syntax, the MongoDB-backed server suite, production client build, live Chromium permission-matrix browser test, and dependency audits. The CI suite also executed the safe-seed integration test against a disposable `_demo` database and verified fixture links/counts, password secrecy and refusal conditions.
+**Decision remains NOT ACCEPTED.** Current branch is `arena/6a9ce037-y-is-this-project`, tested application commit `8fc798e`, report head at run `2a82236`, PR #12. Latest CI run [48819960147](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48819960147) passed server syntax, the MongoDB-backed server suite, production client build, live Chromium permission-matrix browser test, and dependency audits. The CI suite also executed the safe-seed integration test against a disposable `_demo` database and verified fixture links/counts, password secrecy and refusal conditions.
 
 Permission-specific acceptance: RBAC-08/RBAC-09/ADMIN-03 are narrowly verified and feature-level READY TO DISPLAY for the demonstrated synthetic fixture journey. Overall display readiness is only 3/461 feature IDs; 458/461 are NOT READY TO DISPLAY. See report 08 for all 461 rows and exact pending/blocked lists; report 09 for actionable tracker status (26 NOT STARTED / 75 IN PROGRESS / 299 IMPLEMENTED / 10 INTEGRATED / 4 VERIFIED / 3 BLOCKED = 417).
 

@@ -45,7 +45,7 @@ The latest local test run includes unit tests for scoped report columns and form
 5. Add accessibility and performance evidence, then rerun all gates and record exact run IDs/commit SHA.
 
 
-## Current execution addendum — 2026-12-11 UTC
+## Historical execution addendum — 2026-12-11 UTC (superseded by the latest results below)
 
 **Current branch/HEAD:** `arena/680777ce-y-is-this-project` / `e02ab0212eaf63d50e3ddb969543c83b0c7c1fe5`. The prior historical CI narrative above is superseded for current status by run [48784954697](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48784954697), which failed during `Run server tests`; client build and audits were skipped. `gh run view --log-failed` and artifact download both returned EOF, so the exact failing assertion/setup issue is still UNKNOWN.
 
@@ -63,7 +63,7 @@ The latest local test run includes unit tests for scoped report columns and form
 The test gate is NOT GREEN. No test was removed or changed to skip in this increment; current local skips are environment-gated DB integration cases.
 
 
-## Current continuation update — 2026-12-11 UTC
+## Historical continuation update — 2026-12-11 UTC (superseded by the latest results below)
 
 **Current branch/HEAD:** `arena/4fa67783-y-is-this-project` / `26c1991` (application code `b1d4038471b314c762e26905adcc1ffd5b8a59e0`).
 
@@ -81,7 +81,7 @@ The test gate is NOT GREEN. No test was removed or changed to skip in this incre
 
 ## Current execution results — 2026-12-11 UTC
 
-**Code head:** branch `arena/6a9ce037-y-is-this-project`, tested by CI run [48819289018](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48819289018) (PR #12).
+**Code head:** branch `arena/6a9ce037-y-is-this-project`, application commit `8fc798e`, report head `2a82236`, tested by CI run [48819960147](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48819960147) (PR #12).
 
 | Check | Result | Evidence / limits |
 |---|---|---|
@@ -94,4 +94,4 @@ The test gate is NOT GREEN. No test was removed or changed to skip in this incre
 | Dependency audits | PASS | Server production and client audits passed in CI. |
 | Full lifecycle acceptance | NOT RUN | No single complete Officer→Worker→evidence→validation→issue/SLA/escalation→corrective action/rework/verification/closure journey yet. |
 
-**Debug history:** CI `48817848262` caught the corrective-action seed creation bug; fixed in `2fb9fc0`. CI `48818084577` exposed the Vite dev React preamble violating CSP. Diagnostic capture was added; run `48818973407` confirmed CSP blocked inline preamble. E2E now serves the production build, and run `48819289018` passed all gates. Earlier failures remain historical facts, superseded by the later passing run; no failure is hidden or counted as a pass. Overall acceptance remains NOT ACCEPTED.
+**Debug history:** CI `48817848262` caught the corrective-action seed creation bug; fixed in `2fb9fc0`. CI `48818084577` exposed the Vite dev React preamble violating CSP. Diagnostic capture was added; run `48818973407` confirmed CSP blocked inline preamble. E2E now serves the production build, and run `48819960147` passed all gates. Earlier failures remain historical facts, superseded by the later passing run; no failure is hidden or counted as a pass. Overall acceptance remains NOT ACCEPTED.
