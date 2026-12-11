@@ -63,7 +63,15 @@ async function waitForHttp(child, url, name, output) {
 }
 
 async function login(page, role) {
+  page.on('pageerror', (error) => console.error(`[browser pageerror] ${error.stack || error.message}`));
+  page.on('console', (message) => { if (message.type() === 'error') console.error(`[browser console] ${message.text()}`); });
   await page.goto(`${webBase}/login`);
+  try {
+    await page.locator('#email').waitFor({ state: 'visible', timeout: 10000 });
+  } catch (error) {
+    console.error(`[login diagnostic] url=${page.url()} title=${await page.title()} body=${(await page.locator('body').innerText()).slice(0, 2000)}`);
+    throw error;
+  }
   await page.getByLabel('Email').fill(accounts[role].email);
   await page.getByLabel('Password').fill(accounts[role].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
