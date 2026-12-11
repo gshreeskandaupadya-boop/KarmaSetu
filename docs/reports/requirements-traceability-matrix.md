@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | M1.1 | JWT login, bcrypt, token expiry, uniform auth errors | A; none | IMPLEMENTED | Unit only; DB auth blocked |
 | M1.2 | Live profile/session revalidation, logout/revocation | A; M1.1 | IMPLEMENTED | `Session` model; DB integration BLOCKED |
-| M1.3 | Admin user create, activation/deactivation, role/scheme/jurisdiction assignment | A; M2 | IMPLEMENTED (email provider/reset flow not included) | Syntax/build only; DB authorization BLOCKED |
+| M1.3 | Admin user create/edit, activation/deactivation, role/scheme/jurisdiction assignment | A; M2 | INTEGRATED (Admin edits account name/email/role/schemes/jurisdiction through validated API/UI; access changes revoke sessions; no email-ownership verification provider) | Positive/negative user-edit DB assertions added for scope denial, last-Admin demotion and persisted update; current MongoDB CI pending |
 | M1.4 | User password change, admin reset, session invalidation | A; M1.1 | IMPLEMENTED (self-service password-change form now integrated at `/account/security`; email self-reset remains unconfigured) | MongoDB integration assertion added for change/current-password validation, old-session revocation, and new-password login; local DB unavailable, current-branch CI pending |
 | M1.5 | Failed login throttling | A; M1.1 | INTEGRATED (MongoDB fixed-window buckets, unique index/TTL, HMAC-keyed IP identity; fail closed on shared-store failure) | HMAC-window unit test passes; DB test for eight failures/429 and hashed key added, awaiting MongoDB CI; multi-instance behavior not yet load-tested |
 | M2.1 | Controlled role set includes Admin/Officer/Supervisor/Worker | A; M1 | IMPLEMENTED | Unit checks Worker scope; end-to-end BLOCKED |
@@ -65,7 +65,7 @@
 |---|---|---|---|
 | T01 | Invalid login / account enumeration | IN PROGRESS | Generic unknown-email/wrong-password 401 passed in prior MongoDB CI; new shared Mongo login-throttle test for eight failures/429 added but current branch CI pending |
 | T02 | Expired/tampered/wrong-audience/revoked JWT | IN PROGRESS | Code checks/session; no integration test |
-| T03 | Unauthorized role | IN PROGRESS | Unauthenticated/invalid bearer and scheme-admin role denial cases passed in CI run 48739902648; full endpoint role matrix not tested |
+| T03 | Unauthorized role | IN PROGRESS | Prior CI covers authentication/scheme role denial; new profile-field allowlist, Admin-only user edit, and last-active-Admin guard assertions added; current MongoDB CI pending, full endpoint matrix incomplete |
 | T04 | Cross-jurisdiction and cross-scheme IDOR | IN PROGRESS | Worker task-list/foreign-task detail API assertions passed in CI run 48739403599; cross-scheme and broader endpoint matrix remain outstanding |
 | T05 | Missing task fields / invalid coordinates | IN PROGRESS | Controller validation; integration tests blocked |
 | T06 | Invalid image / spoofed MIME / >5 MiB | IN PROGRESS | Magic-byte test passes; multipart/size integration blocked |

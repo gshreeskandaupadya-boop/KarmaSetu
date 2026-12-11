@@ -314,6 +314,7 @@ test('password change validates the current secret and revokes active sessions',
 
   const login = await request(app).post('/api/auth/login').send({ email: worker.email, password: newPassword });
   assert.equal(login.status, 200, login.text);
+  token = login.body.data.token;
   const profile = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${login.body.data.token}`);
   assert.equal(profile.status, 200, profile.text);
 
@@ -321,4 +322,36 @@ test('password change validates the current secret and revokes active sessions',
     .set('Authorization', `Bearer ${login.body.data.token}`)
     .send({ currentPassword: 'incorrect-current-password', newPassword: 'Another-Strong-Password-2026!' });
   assert.equal(wrongCurrent.status, 401);
+});
+
+test('user can update only their own display name', { skip: !canRun }, async () => {
+  const denied = await request(app).patch('/api/users/me/profile').set('Authorization', `Bearer ${token}`).send({ name: 'Worker One Updated', role: 'Admin' });
+  assert.equal(denied.status, 422);
+  const updated = await request(app).patch('/api/users/me/profile').set('Authorization', `Bearer ${token}`).send({ name: 'Worker One Updated' });
+  assert.equal(updated.status, 200, updated.text);
+  assert.equal(updated.body.data.name, 'Worker One Updated');
+  assert.equal(updated.body.data.role, 'Worker');
+  const current = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+  assert.equal(current.status, 200, current.text);
+  assert.equal(current.body.data.name, 'Worker One Updated');
+  const audit = await require('../../models/AuditLog').findOne({ action: 'user.profile.update', entityId: String(worker._id) }).lean();
+  assert.ok(audit);
+});
+
+test('Admin can edit scoped user details; non-admin edits and last-admin demotion are rejected', { skip: !canRun }, async () => {
+  const forbidden = await request(app).patch(`/api/users/${foreignOfficer._id}`).set('Authorization', `Bearer ${officerToken}`).send({ name: 'Unauthorized edit' });
+  assert.equal(forbidden.status, 403);
+
+  const lastAdmin = await request(app).patch(`/api/users/${admin._id}`).set('Authorization', `Bearer ${adminToken}`).send({ role: 'Officer', schemes: [scheme._id], jurisdiction: admin.jurisdiction });
+  assert.equal(lastAdmin.status, 409);
+
+  const update = await request(app).patch(`/api/users/${foreignOfficer._id}`).set('Authorization', `Bearer ${adminToken}`).send({ name: 'Edited Foreign Officer', role: 'Supervisor' });
+  assert.equal(update.status, 200, update.text);
+  assert.equal(update.body.data.name, 'Edited Foreign Officer');
+  assert.equal(update.body.data.role, 'Supervisor');
+  const saved = await User.findById(foreignOfficer._id).lean();
+  assert.equal(saved.name, 'Edited Foreign Officer');
+  assert.equal(saved.role, 'Supervisor');
+  const audit = await require('../../models/AuditLog').findOne({ action: 'user.admin.update', entityId: String(foreignOfficer._id) }).lean();
+  assert.ok(audit);
 });

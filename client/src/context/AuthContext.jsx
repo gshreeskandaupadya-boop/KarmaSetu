@@ -31,6 +31,13 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    const { data } = await api.get('/auth/me');
+    localStorage.setItem(USER_KEY, JSON.stringify(data.data));
+    setUser(data.data);
+    return data.data;
+  }, []);
+
   const login = useCallback(async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
     const { token, user: loggedInUser } = data.data;
@@ -89,10 +96,11 @@ export function AuthProvider({ children }) {
       loading,
       login,
       logout,
+      refreshUser,
       isAuthenticated: Boolean(user),
       hasRole: (...roles) => Boolean(user && roles.flat().includes(user.role)),
     }),
-    [user, loading, login, logout]
+    [user, loading, login, logout, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

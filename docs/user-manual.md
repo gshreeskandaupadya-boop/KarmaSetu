@@ -5,7 +5,7 @@
 1. Open the configured client URL and sign in with your assigned email/password.
 2. Your permissions come from the active server account; changing browser state or URL does not grant access.
 3. Use **Log out** on shared devices. The app revokes the server session and removes local cached evidence/task data.
-4. Administrators may reset accounts; users may change their password using `POST /api/auth/change-password` (the current UI for self-service password change is pending).
+4. Use **My profile** to update your display name and **Account security** to change your password. Login email, role, scheme and jurisdiction changes are restricted to administrators; access changes revoke active sessions.
 
 ## Officer
 
@@ -24,7 +24,7 @@
 
 ## Administrator
 
-- **Users & Access** creates accounts, maps roles/schemes/jurisdiction, enables/disables accounts and resets passwords. Do not send initial/reset passwords over insecure channels.
+- **Users & Access** creates and edits accounts, maps roles/schemes/jurisdiction, enables/disables accounts and resets passwords. Access changes revoke active sessions. Do not send initial/reset passwords over insecure channels.
 - **Workflow Config** versions and activates configured workflow JSON. Existing work stays on its pinned definition. Invalid definitions are rejected by the server.
 - **Audit Trail** runs server-side sequence/link/hash checks. A valid hash chain is evidence of integrity only if the trusted chain head is protected independently.
 - **Reports** exports scoped task/issue data. Audit export is Admin only.
@@ -32,10 +32,12 @@
 ## Issue and grievance lifecycle
 
 1. Register an issue against an authorized task with category, severity and description.
-2. Escalate with a reason when permitted by that task's pinned workflow.
-3. Assign corrective action to an in-scope user.
-4. Assigned person uploads corrective evidence and submits progress.
-5. Officer/Admin verifies. Only successful verification closes the issue; request rework to return it to corrective action.
-6. Use the issue's history and audit entry to review decisions.
+2. Search the scoped issue register and navigate its pages; results remain restricted to tasks visible to your role.
+3. Officers/Admins may route an issue to an active reviewer who shares the task scheme and jurisdiction; reassignment is written to issue history and audit and notifies the involved users.
+4. Escalate with a reason when permitted by that task's pinned workflow.
+5. Assign corrective action to an in-scope user.
+6. Assigned person uploads corrective evidence and submits progress.
+7. Officer/Admin verifies. Only successful verification closes the issue; request rework to return it to corrective action.
+8. Use the issue's history and audit entry to review decisions.
 
 Email notifications and live integration with NMMS/e-Shram/scheme MIS are not available. References are informational/simulated only.
