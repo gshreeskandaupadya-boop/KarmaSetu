@@ -40,3 +40,8 @@ The authoritative audit contains 461 unique entries and 417 actionable checklist
 ## Current execution addendum — 2026-12-11 UTC
 
 This report's header commit/branch records the prior Phase III increment. Current execution is on `arena/680777ce-y-is-this-project` at `e02ab0212eaf63d50e3ddb969543c83b0c7c1fe5`. Added the RBAC-08/09 and ADMIN-03 permission-matrix server/API/Admin UI paths, with unit and MongoDB integration tests. Current client build PASS (Vite 141 modules); server syntax PASS; app smoke PASS (`/api/health` 200, unauthenticated `/api/tasks` 401, 12 routers); local server tests report 15 PASS / 0 FAIL / 18 SKIP. The integration assertion is skipped locally. The safe demo seed now enforces `_demo` plus local `DEMO_PASSWORD` and includes Worker/corrective-action fixtures, but it was not executed without MongoDB. Latest main Actions run 48784954697 failed at server tests, so Phase III remains incomplete and acceptance is not claimed.
+
+
+## Current continuation update — 2026-12-11 UTC
+
+Active branch is `arena/4fa67783-y-is-this-project`, HEAD `b1d4038471b314c762e26905adcc1ffd5b8a59e0`; PR #11 remains open. Server syntax and the 15 non-Mongo unit tests pass locally; 18 MongoDB integration tests skip locally because no local service/URI is configured. Client production build passes on this HEAD (141 modules). CI run `48814794486` succeeded on predecessor `9aeb81b46d334bb2e6a1bf188d863e64f36a115e`, including MongoDB 7 server test step, client build and dependency audits. The newer client-only login correction removes static demo secrets and supplies Worker landing; it is built locally but awaits current-HEAD CI. Phase III remains incomplete; browser demo, seed execution, and full lifecycle are not verified.

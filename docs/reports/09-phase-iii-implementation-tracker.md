@@ -501,3 +501,14 @@ The initial implementation status is not the audit category: it is the explicit 
 **Additional demo-environment increment:** `server/seed/seedPolicy.js` now requires an empty `_demo` database and unique 12–128 character `DEMO_PASSWORD`; `.env.demo.example` configures `karmasetu_demo`. `server/seed/seed.js` creates a synthetic Worker account/assigned task and a pending corrective action, and checks all existing collections rather than only selected models. `docs/demo-script.md`, `docs/deployment.md`, `docs/api-reference.md`, and README were reconciled for the new matrix and safe demo setup. Seed unit policy tests pass; no live seed/browser run was possible.
 
 **Current local verification:** server syntax PASS; unit tests PASS 15; DB integration tests SKIPPED 18; client production build PASS (141 modules). No browser/database demo. Do not treat implementation state as accepted completion.
+
+
+## Current continuation update — 2026-12-11 UTC
+
+**Active branch/HEAD:** `arena/4fa67783-y-is-this-project` / `b1d4038471b314c762e26905adcc1ffd5b8a59e0`; based on `8d16911ad39c6d139aad78b2121228622fde0d1a`. PR #11 remains open. The historical tracker body above is preserved; its previous-branch snapshots are superseded by the current inventory in report 08.
+
+**Evidence delta:** CI run `48814472398` surfaced four server test failures (permission-matrix upsert result, missing SLA lease helper exports, throttle fixture bleed-through producing profile 401 and password-login 429). Commit `9aeb81b` corrected those faults and the integration run `48814794486` passed with MongoDB 7 and all 33 tests eligible (15 unit + 18 MongoDB integration; no integration skips under the configured CI URI). Local server syntax and 15 unit tests pass; 18 MongoDB tests still skip locally. Client build passes (141 modules). Commit `b1d4038` removes hard-coded seeded demo credentials from the client and routes Worker login to `/worker`; it has local build evidence only, not yet a current-HEAD CI run.
+
+**Master inventory status:** 461 original entries; COMPLETED 9 (`AUTH-01, AUD-07, AUD-08, REP-17, EXT-08, EXT-09, EXT-10, TEST-01, SEC-20`), PENDING 449, BLOCKED 3 (`SCH-16, AUD-20, SEC-12`). No ID or priority was removed. Display readiness remains 0 READY / 461 NOT READY because no browser acceptance was performed. The exact full list of pending IDs is recorded in report 08’s complete inventory table. Do not treat the green CI as full-feature acceptance.
+
+**Next IDs/execution sequence:** prioritize RBAC-08/RBAC-09/ADMIN-03 verification (DB persistence, explicit route-role gate and scope-negative tests, then browser UI); then end-to-end TASK/EVID/ISS/SLA/CA/WF lifecycle tests; then isolated `_demo` seed and four-role browser exercise; then continue the remaining pending IDs and update this tracker with the actual test identifiers and commit-specific outputs. Keep production and overall acceptance NOT ACCEPTED.

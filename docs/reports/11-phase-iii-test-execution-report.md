@@ -61,3 +61,19 @@ The latest local test run includes unit tests for scoped report columns and form
 | Current CI gate | FAILED | Run 48784954697 failed in server tests; cause unknown due log retrieval EOF. |
 
 The test gate is NOT GREEN. No test was removed or changed to skip in this increment; current local skips are environment-gated DB integration cases.
+
+
+## Current continuation update — 2026-12-11 UTC
+
+**Current branch/HEAD:** `arena/4fa67783-y-is-this-project` / `b1d4038471b314c762e26905adcc1ffd5b8a59e0`.
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Server syntax | PASS | `npm run check` on current workspace. |
+| Local server suite | 15 PASS / 0 FAIL / 18 SKIP | 18 database cases skip only because no local `KARMASETU_TEST_MONGO_URI`; not passes. |
+| Client build | PASS | `npm run build`, Vite 141 modules on current HEAD. |
+| Full MongoDB CI | PASS on predecessor | Run [48814794486](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48814794486), commit `9aeb81b`; workflow configured MongoDB 7 and nonempty test URI, and CI test step passed (all 33 cases eligible: 15 unit + 18 integration). |
+| Current-head CI | NOT YET RUN | Newer commit `b1d4038` is a login UI change; its build passed locally. |
+| Browser/demo/offline/full lifecycle | NOT RUN | No browser interaction, seed execution, or integrated lifecycle evidence. |
+
+**CI failure diagnosis and fixes:** run `48814472398` annotations showed four failed assertions. The SLA lease helpers existed but were missing from module exports; they are now exported. The login-throttle integration case intentionally fills a shared bucket but did not clean it; a `finally` cleanup now keeps later auth cases isolated. The controller also now uses Mongoose `returnDocument: 'after'` for the permission-matrix upsert, but the available annotations did not establish that option as a cause of the 401 failure. After these changes, MongoDB CI run `48814794486` passed. The raw log/artifact receiver still returns EOF, so the precise causal chain behind the two 401 assertions cannot be confirmed; they are not attributed to a guessed root cause. No tests/security checks were weakened.
