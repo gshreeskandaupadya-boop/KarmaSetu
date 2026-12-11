@@ -297,6 +297,32 @@ const updateTask = asyncHandler(async (req, res) => {
 });
 
 /** PATCH /api/tasks/:id/status — compatibility endpoint for starting work. */
+const advanceTask = asyncHandler(async (req, res) => {
+  const { to, note = '' } = req.body || {};
+  if (typeof to !== 'string' || !to.trim()) return fail(res, 422, 'A destination workflow stage is required');
+  const task = await Task.findById(req.params.id);
+  if (!task) return fail(res, 404, 'Task not found');
+  if (!canAccessTask(req.user, task)) return fail(res, 403, 'This task is outside your scope');
+  if (task.status !== 'validated') return fail(res, 409, 'Only validated tasks can advance through closure stages');
+
+  try {
+    const workflow = task.workflow ? await WorkflowDefinition.findById(task.workflow).lean() : null;
+    if (!workflow || Number(workflow.version) !== Number(task.workflowVersion)) return fail(res, 409, 'The task workflow version is unavailable');
+    const { stage } = await resolveTransition(task, { to: to.trim(), role: req.user.role, note });
+    const previousStage = task.currentStage?.key || '';
+    task.currentStage = { key: stage.key, label: stage.label };
+    if (stage.key === 'complete') task.status = 'closed';
+    task.statusHistory.push({ status: task.status, stageKey: stage.key, by: req.user._id, note: String(note).trim().slice(0, 300) || `Advanced from ${previousStage}` });
+    await task.save();
+    await logAudit('task.workflow.advance', 'Task', task._id, { from: previousStage, to: stage.key, status: task.status }, req.user);
+    const full = await populateTask(Task.findById(task._id));
+    return ok(res, full, stage.key === 'complete' ? 'Task closed' : 'Task advanced');
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    throw err;
+  }
+});
+
 const updateStatus = asyncHandler(async (req, res) => {
   const { status, note = '' } = req.body || {};
   if (status !== 'in_progress') {
@@ -382,4 +408,4 @@ const addTaskComment = asyncHandler(async (req, res) => {
   return created(res, populated, 'Comment added');
 });
 
-module.exports = { createTask, listTasks, getTask, updateTask, updateStatus, getFormOptions, addTaskComment };
+module.exports = { createTask, listTasks, getTask, updateTask, advanceTask, updateStatus, getFormOptions, addTaskComment };

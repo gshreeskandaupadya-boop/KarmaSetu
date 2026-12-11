@@ -21,12 +21,14 @@ const workflows = [
       { key: 'validation', label: 'Validation', order: 3, permittedRoles: ['Officer'], slaHours: 48 },
       { key: 'verification', label: 'Field verification', order: 4, permittedRoles: ['Officer', 'Supervisor'], slaHours: 96 },
       { key: 'closure', label: 'Closure', order: 5, permittedRoles: ['Officer', 'Admin'], slaHours: 24 },
+      { key: 'complete', label: 'Complete', order: 6, permittedRoles: ['Officer', 'Admin'], slaHours: 24 },
     ],
     transitions: [
       { from: 'assignment', to: 'evidence', permittedRoles: ['Supervisor', 'Worker'] },
       { from: 'evidence', to: 'validation', permittedRoles: ['Officer'], requiresEvidence: true },
       { from: 'validation', to: 'verification', permittedRoles: ['Officer', 'Supervisor'] },
       { from: 'verification', to: 'closure', permittedRoles: ['Officer', 'Admin'] },
+      { from: 'closure', to: 'complete', permittedRoles: ['Officer', 'Admin'] },
     ],
     issueTransitions: [
       { from: 'new', to: 'open', permittedRoles: ['Admin', 'Officer', 'Supervisor', 'Worker'] },
@@ -61,11 +63,13 @@ const workflows = [
       { key: 'evidence', label: 'Inspection evidence', order: 2, permittedRoles: ['Supervisor', 'Worker'], slaHours: 48 },
       { key: 'validation', label: 'Technical validation', order: 3, permittedRoles: ['Officer'], slaHours: 24 },
       { key: 'closure', label: 'Closure', order: 4, permittedRoles: ['Officer', 'Admin'], slaHours: 12 },
+      { key: 'complete', label: 'Complete', order: 5, permittedRoles: ['Officer', 'Admin'], slaHours: 12 },
     ],
     transitions: [
       { from: 'assignment', to: 'evidence', permittedRoles: ['Supervisor', 'Worker'] },
       { from: 'evidence', to: 'validation', permittedRoles: ['Officer'], requiresEvidence: true },
       { from: 'validation', to: 'closure', permittedRoles: ['Officer', 'Admin'] },
+      { from: 'closure', to: 'complete', permittedRoles: ['Officer', 'Admin'] },
     ],
     issueTransitions: [
       { from: 'new', to: 'open', permittedRoles: ['Admin', 'Officer', 'Supervisor', 'Worker'] },
@@ -92,16 +96,20 @@ const workflows = [
     scheme: 'SBMG',
     name: 'SBM-G sanitation asset check',
     description:
-      'Three-stage lightweight workflow for Swachh Bharat Mission (Gramin) sanitation assets. Photo + remarks are required; geo-tag is optional and the SLA is the most relaxed.',
+      'Five-stage workflow for Swachh Bharat Mission (Gramin) sanitation assets. Photo + remarks are required; geo-tag is optional and the SLA is the most relaxed.',
     version: 1,
     stages: [
       { key: 'assignment', label: 'Assignment', order: 1, permittedRoles: ['Officer', 'Admin'], slaHours: 48 },
       { key: 'evidence', label: 'Photo evidence', order: 2, permittedRoles: ['Supervisor', 'Worker'], slaHours: 120 },
       { key: 'validation', label: 'Validation', order: 3, permittedRoles: ['Officer'], slaHours: 72 },
+      { key: 'closure', label: 'Closure', order: 4, permittedRoles: ['Officer', 'Admin'], slaHours: 24 },
+      { key: 'complete', label: 'Complete', order: 5, permittedRoles: ['Officer', 'Admin'], slaHours: 24 },
     ],
     transitions: [
       { from: 'assignment', to: 'evidence', permittedRoles: ['Supervisor', 'Worker'] },
       { from: 'evidence', to: 'validation', permittedRoles: ['Officer'], requiresEvidence: true },
+      { from: 'validation', to: 'closure', permittedRoles: ['Officer', 'Admin'] },
+      { from: 'closure', to: 'complete', permittedRoles: ['Officer', 'Admin'] },
     ],
     issueTransitions: [
       { from: 'new', to: 'open', permittedRoles: ['Admin', 'Officer', 'Supervisor', 'Worker'] },

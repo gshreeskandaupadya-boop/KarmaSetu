@@ -6,6 +6,7 @@ const {
   listTasks,
   getTask,
   updateTask,
+  advanceTask,
   updateStatus,
   getFormOptions,
   addTaskComment,
@@ -24,5 +25,6 @@ router.post('/:id/comments', addTaskComment);
 router.get('/:id', getTask);
 router.patch('/:id', requireRole('Officer', 'Admin'), updateTask);
 router.patch('/:id/status', requireRole('Supervisor', 'Worker', 'Officer', 'Admin'), updateStatus);
+router.patch('/:id/advance', requireRole('Supervisor', 'Officer', 'Admin'), advanceTask);
 
 module.exports = { router, basePath: '/tasks' };
