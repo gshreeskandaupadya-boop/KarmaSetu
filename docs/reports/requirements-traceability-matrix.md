@@ -63,15 +63,15 @@
 
 | Test ID | Scenario | Status | Evidence / blocker |
 |---|---|---|---|
-| T01 | Invalid login / account enumeration | IN PROGRESS | Uniform 401 implemented; no HTTP DB test |
+| T01 | Invalid login / account enumeration | IN PROGRESS | Integration assertion for generic unknown-email/wrong-password 401 added; Mongo-backed execution pending CI |
 | T02 | Expired/tampered/wrong-audience/revoked JWT | IN PROGRESS | Code checks/session; no integration test |
-| T03 | Unauthorized role | BLOCKED | API role matrix not run |
-| T04 | Cross-jurisdiction and cross-scheme IDOR | IN PROGRESS | Scope unit tests pass; API data test blocked |
+| T03 | Unauthorized role | IN PROGRESS | Integration test checks unauthenticated and invalid bearer rejection; full role matrix not yet tested |
+| T04 | Cross-jurisdiction and cross-scheme IDOR | IN PROGRESS | Worker task-list/foreign-task detail API assertions added; execution pending CI; cross-scheme API case remains outstanding |
 | T05 | Missing task fields / invalid coordinates | IN PROGRESS | Controller validation; integration tests blocked |
 | T06 | Invalid image / spoofed MIME / >5 MiB | IN PROGRESS | Magic-byte test passes; multipart/size integration blocked |
 | T07 | Duplicate evidence / before task start | IN PROGRESS | Guards exist; DB tests blocked |
 | T08 | Invalid workflow transition / version change | IN PROGRESS | Engine/version pins; DB integration blocked |
-| T09 | Issue creation / unauthorized escalation | IN PROGRESS | Controllers implement checks; API tests blocked |
+| T09 | Issue creation / unauthorized escalation | IN PROGRESS | Worker own-task and foreign-task issue API assertions added; execution pending CI; escalation role tests outstanding |
 | T10 | SLA overdue detection and notification deduplication | BLOCKED | Monitor code exists; scheduler/DB tests unavailable |
 | T11 | Corrective rejection / failed verification / unauthorized close | IN PROGRESS | Server guards implemented; lifecycle tests blocked |
 | T12 | Audit record tampering / concurrent writes | BLOCKED | Hash unit tests pass; Mongo concurrency/tamper run unavailable |
@@ -86,7 +86,7 @@
 | Gate | Result |
 |---|---|
 | `npm --prefix server run check` | PASS (all server JavaScript syntax) |
-| `npm --prefix server test` | PASS (12 unit tests, 0 failed) |
+| `npm --prefix server test` | PASS locally: 12 unit tests passed; 5 MongoDB integration cases skipped because no `KARMASETU_TEST_MONGO_URI` is available. CI is configured with disposable MongoDB; branch CI result pending. |
 | `npm --prefix client run build` | PASS (Vite production build) |
 | `git diff --check` | PASS |
 | `npm --prefix server audit` + `npm --prefix client audit` | PASS (0 advisories) |

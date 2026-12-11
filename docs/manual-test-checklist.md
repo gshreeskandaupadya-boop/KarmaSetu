@@ -7,6 +7,7 @@ This is a **test procedure**, not proof that tests have been run. Record date, t
 - [ ] MongoDB is up and reachable; record MongoDB version and test database name.
 - [ ] Copy `.env.example` to `.env`, configure local DB URI, 32+ character random JWT secret, and exact `CLIENT_ORIGIN`.
 - [ ] Run `npm run install:all`, `npm --prefix server run check`, `npm --prefix server test`, `npm --prefix client run build`.
+- [ ] For DB-backed integration tests, use only a disposable MongoDB database whose name ends in `_test`, e.g. `KARMASETU_TEST_MONGO_URI=mongodb://127.0.0.1:27017/karmasetu_test JWT_SECRET=integration-test-secret-with-more-than-thirty-two-characters npm --prefix server test`. The integration setup refuses database names without the `_test` suffix and clears collections in that test database.
 - [ ] Run `npm run seed` only on a new empty DB; verify second invocation exits refusing to delete/overwrite the non-empty DB.
 - [ ] Start app; verify API health and browser UI; inspect browser console and server log.
 
@@ -84,4 +85,4 @@ This is a **test procedure**, not proof that tests have been run. Record date, t
 
 ## Session environment baseline
 
-As of the 2026-12-11 implementation report, syntax check, 10 pure Node unit tests, Vite build, and diff check pass. MongoDB-backed items, browser E2E, email, external API, production security and performance gates are **BLOCKED or NOT RUN**; update this section only with actual logs and results.
+As of the 2026-12-11 implementation report, server syntax check, 12 pure Node unit tests, Vite production build, dependency audits and diff check pass. Five MongoDB-backed Supertest integration cases now cover authentication, safe profile projection, Worker assignment scoping/IDOR denial, and scoped issue reporting; they are skipped locally when `KARMASETU_TEST_MONGO_URI` is absent and are configured to run in CI against an isolated MongoDB service. Their CI result is pending for this branch. Browser E2E, email delivery, external API, production security and performance gates remain **BLOCKED or NOT RUN**; update only with actual logs and results.
