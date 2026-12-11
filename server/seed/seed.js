@@ -62,10 +62,22 @@ function stageLabel(workflow, key, fallback) {
 }
 
 async function seed() {
-  await connectDB();
-  // Never seed production/development databases by accident: use the dedicated
-  // *_demo database, a non-default demo password, and an entirely empty DB.
-  validateSeedConfig(mongoose.connection.name, PASSWORD);
+  // Validate the target before opening a connection. In addition to the `_demo`
+  // suffix, only a loopback MongoDB host is accepted; this makes accidental
+  // production/staging seeding fail closed before any database is contacted.
+  const mongoUri = String(process.env.MONGO_URI || '');
+  if (!mongoUri) throw new Error('MONGO_URI is not set. Configure a local MongoDB demo database first.');
+  let configuredDatabase;
+  try {
+    configuredDatabase = decodeURIComponent(new URL(mongoUri).pathname.replace(/^\//, ''));
+  } catch {
+    throw new Error('Refusing to seed: MONGO_URI is not a valid MongoDB URI.');
+  }
+  validateSeedConfig(configuredDatabase, PASSWORD, mongoUri, process.env.NODE_ENV);
+  await connectDB(mongoUri);
+  // Validate the connected database name as well, to guard against URI/parser
+  // differences and ensure the actual selected database remains the same.
+  validateSeedConfig(mongoose.connection.name, PASSWORD, mongoUri, process.env.NODE_ENV);
   const collections = await mongoose.connection.db.listCollections({}, { nameOnly: true }).toArray();
   const existingCounts = await Promise.all(collections.map(({ name }) => mongoose.connection.db.collection(name).countDocuments()));
   if (existingCounts.some((count) => count > 0)) {

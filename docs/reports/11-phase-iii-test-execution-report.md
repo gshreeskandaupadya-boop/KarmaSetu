@@ -95,3 +95,20 @@ The test gate is NOT GREEN. No test was removed or changed to skip in this incre
 | Full lifecycle acceptance | NOT RUN | No single complete Officer→Worker→evidence→validation→issue/SLA/escalation→corrective action/rework/verification/closure journey yet. |
 
 **Debug history:** CI `48817848262` caught the corrective-action seed creation bug; fixed in `2fb9fc0`. CI `48818084577` exposed the Vite dev React preamble violating CSP. Diagnostic capture was added; run `48818973407` confirmed CSP blocked inline preamble. E2E now serves the production build, and run `48820876220` passed all gates. Earlier failures remain historical facts, superseded by the later passing run; no failure is hidden or counted as a pass. Overall acceptance remains NOT ACCEPTED.
+
+
+## Current execution update — 2026-12-11 UTC
+
+**Active branch/base:** `arena/78bf6a91-y-is-this-project` / `45c1b00b47a5ae060abfecaa110aa62f3313beda`.
+
+| Check | Current result | Evidence / limits |
+|---|---|---|
+| Server syntax | PASS | `npm --prefix server run check`; `node --check` on server JS. |
+| Server tests | 18 PASS / 20 SKIP / 0 FAIL | `npm --prefix server test`; all 20 skips require MongoDB, and `KARMASETU_TEST_MONGO_URI` is unset. |
+| New seed guard tests | PASS | Unit tests reject production, remote host, invalid URI and database mismatch; process tests reject remote host and production before DB connection. |
+| Client production build | PASS | `npm --prefix client run build`; Vite transformed 142 modules. |
+| Dependency audits | PASS | Server production-only and full client npm audits each report zero vulnerabilities. |
+| Browser E2E | BLOCKED | Attempted `npm --prefix client run test:e2e`; requires `CHROME_BIN`, currently unset; it also requires isolated `_test` MongoDB. |
+| Live `_demo` seed / lifecycle | NOT RUN | No local MongoDB or container runtime, no `MONGO_URI`/`DEMO_PASSWORD`; no seed or application server launched. |
+
+No current-branch CI run was listed by `gh run list --branch arena/78bf6a91-y-is-this-project`. Historical CI successes recorded earlier are not a live demo or evidence for the new safety-test diff. The 20 skips are explicitly not passes.

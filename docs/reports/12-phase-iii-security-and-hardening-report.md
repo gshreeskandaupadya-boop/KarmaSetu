@@ -47,3 +47,12 @@ Historical branch/HEAD is `arena/4fa67783-y-is-this-project` / `26c1991` (applic
 **Current branch:** `arena/6a9ce037-y-is-this-project`; tested application commit `8fc798e`, report head `9d74b63`. CI run [48820876220](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48820876220) passed MongoDB-backed server tests and a live Chromium test. The tests verified Admin-only permission matrix update, persisted state/audit lookup, non-Admin API/UI denial, self-escalation rejection, Worker task/report restrictions, and cross-scheme/cross-jurisdiction task/evidence/issue/report denial. Existing explicit route-role gates and record-scope checks were retained; the matrix is an additional authorization layer, not a replacement.
 
 The same CI run executed isolated demo seeding in a disposable `_demo` database with synthetic linked records and checked credential non-disclosure and unsafe/repeated-run refusal. Local DB/browser execution remains unavailable. Dependency audits passed. These tests do not constitute a penetration test or production security assessment. No production ingress/header scan, external security review, secret rotation, backup/restore drill or load test has occurred. Overall security/production readiness is not established; acceptance remains NOT ACCEPTED.
+
+
+## Current execution update — 2026-12-11 UTC
+
+**Active branch/base:** `arena/78bf6a91-y-is-this-project` / `45c1b00b47a5ae060abfecaa110aa62f3313beda`.
+
+The demo seeder now validates the `_demo` name and local password before DB connection, rejects production mode, restricts the URI host to loopback (`localhost`, `127.0.0.1`, or `::1`), verifies URI/database-name agreement, and revalidates the connected DB. This prevents accidental remote/production seeding but does not replace deployment access controls. New negative tests pass, including process-level checks that remote/production cases fail before connection. Server and client dependency audits each report zero vulnerabilities.
+
+Security acceptance remains unestablished. No MongoDB-backed tests ran (20 skipped), browser security/authorization test did not run (`CHROME_BIN` unavailable), and no penetration test, deployed response-header scan, threat-model review, secret rotation, backup/restore drill, or load/abuse test was performed. No live demo database was seeded. Production readiness remains NOT established.
