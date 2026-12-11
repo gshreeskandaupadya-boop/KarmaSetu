@@ -1,112 +1,114 @@
-# KarmaSetu — Requirements Traceability Matrix (RTM)
+# KarmaSetu — Master Requirements Traceability Register
 
-> **Source of truth:** Master Software Engineering Prompt (KarmaSetu) §3, §6 (Modules 1–17), §13 (30 test scenarios).
-> **Status vocabulary:** `NOT STARTED` · `IN PROGRESS` · `IMPLEMENTED` · `TESTED` · `VERIFIED` · `BLOCKED`
-> **Rule:** `IMPLEMENTED` = code exists. `TESTED` = executed tests pass. `VERIFIED` = independently confirmed end-to-end.
-> Nothing below is `VERIFIED` — MongoDB is unavailable in this sandbox, so no live-database test could run.
-> Last audited: 2026-12-11 · Auditor: Chief Software Architect (Agent Mode)
+**Source of truth:** Master Software Engineering Prompt (user-provided) §§3–16; audited repository docs where available. The requested source DOCX/PDF/PPTX files were not present in the checkout.
+**Last updated:** 2026-12-11 UTC · **Status vocabulary:** NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED / VERIFIED / BLOCKED.
+**Important:** `VERIFIED` means independent end-to-end evidence. No requirements are marked VERIFIED. Pure unit tests/builds do not verify MongoDB-backed features.
 
-## A. Module-level traceability
+## Module requirements
 
-| Req ID | Requirement (summary) | Source | Module / Owner | Deps | Impl. status | Test status | Evidence |
-|---|---|---|---|---|---|---|---|
-| M1.1 | Secure login/logout, bcrypt, JWT + expiry | §6 M1 | A | — | IMPLEMENTED (login only) | NOT STARTED | `member-a/server/controllers/auth.controller.js`, `middleware/auth.js` |
-| M1.2 | User profile, account status, session handling | §6 M1 | A | M1.1 | IMPLEMENTED (`GET /me`, `isActive`) | NOT STARTED | `auth.controller.js#me` |
-| M1.3 | Admin user creation, activation/deactivation | §6 M1 | A | M1.1 | NOT STARTED (no POST/PATCH /users) | NOT STARTED | route inventory §B |
-| M1.4 | Password change + reset workflow | §6 M1 | A | M1.1 | NOT STARTED | NOT STARTED | grep: no change/reset endpoint |
-| M1.5 | Logout endpoint (server-side) | §6 M1 | A | M1.1 | NOT STARTED (client-only logout) | NOT STARTED | `AuthContext.jsx#logout` |
-| M1.6 | Roles: Admin/Officer/Supervisor/**Worker** | §6 M1 | A | — | IN PROGRESS (3 of 4; Worker missing) | NOT STARTED | `User.js APP_ROLES` |
-| M1.7 | Login failure handling, no account enumeration | §6 M1 | A | M1.1 | IMPLEMENTED | NOT STARTED | `auth.controller.js` (uniform 401) |
-| M2.1 | Role-specific dashboards + navigation | §6 M2 | A+B+D | M1.6 | IN PROGRESS (3 roles; Worker absent) | NOT STARTED | `App.jsx LANDING_BY_ROLE`, module routes |
-| M2.2 | District/block/GP jurisdiction scoping at query level | §6 M2 | A | M1.1 | IMPLEMENTED | NOT STARTED | `middleware/scope.js` |
-| M2.3 | Assigned-task restriction (Supervisor) | §6 M2 | A+B | M2.2 | IMPLEMENTED | NOT STARTED | `scope.js#taskScopeFilter`, `canAccessTask` |
-| M2.4 | Permission check on every protected API | §6 M2 | A | M2.2 | IMPLEMENTED | NOT STARTED | `role.js`, per-route `requireRole` |
-| M2.5 | Admin user-role assignment UI/API | §6 M2 | A | M1.3 | NOT STARTED | NOT STARTED | — |
-| M3.1 | Workflow create/edit/version/activate per scheme | §6 M3 | A | — | NOT STARTED (read-only) | NOT STARTED | `workflow.routes.js` (GET only) |
-| M3.2 | Stage config: order, roles, evidence, SLA, escalation | §6 M3 | A | M3.1 | IMPLEMENTED (data model + seed) | NOT STARTED | `WorkflowDefinition.js`, `workflows.data.js` |
-| M3.3 | Workflow execution engine (config-driven transitions) | §6 M3 | A | M3.2 | NOT STARTED (hardcoded 3-status flow) | NOT STARTED | `task.controller.js#updateStatus` |
-| M3.4 | Illegal-transition prevention + version pinning | §6 M3 | A | M3.3 | NOT STARTED | NOT STARTED | — |
-| M4.1 | Task create/edit/assign/reassign + audit | §6 M4 | B | M2.2, M3.3 | IN PROGRESS (create only; no edit/reassign) | NOT STARTED | `task.controller.js#createTask` |
-| M4.2 | Deadlines, priorities, scheme, worksite, geo | §6 M4 | B | M4.1 | IMPLEMENTED | NOT STARTED | `Task.js`, `CreateTask.jsx` |
-| M4.3 | Lifecycle display, filter/search/sort/paginate | §6 M4 | B | M4.1 | IN PROGRESS (filter+search; no pagination) | NOT STARTED | `listTasks` (`.limit(200)`) |
-| M4.4 | Task detail, history, comments/clarifications | §6 M4 | B | M4.1 | IN PROGRESS (detail+history; no comments) | NOT STARTED | `TaskDetail.jsx` |
-| M4.5 | Duplicate-submission prevention | §6 M4 | B | M4.1 | IMPLEMENTED (evidence 409) | NOT STARTED | `evidence.controller.js` |
-| M5.1 | Photo upload JPG/PNG ≤5 MB, signature validation | §6 M5 | B | — | IN PROGRESS (MIME+ext only; no sniffing) | NOT STARTED | `middleware/upload.js` |
-| M5.2 | GPS capture + manual fallback with disclosure | §6 M5 | B | M5.1 | IMPLEMENTED | NOT STARTED | `EvidenceUpload.jsx`, `geoSource` |
-| M5.3 | Device vs server timestamps, immutable evidence | §6 M5 | B | M5.1 | IMPLEMENTED | NOT STARTED | `Evidence.js`, `evidence.controller.js` |
-| M5.4 | Evidence preview/download (authorized) | §6 M5 | B | M5.1 | IN PROGRESS (preview via /uploads; no authz on static) | NOT STARTED | `app.js` static mount |
-| M5.5 | Evidence verification + corrective evidence + history | §6 M5 | B+C | M6 | NOT STARTED | NOT STARTED | — |
-| M6.1 | Evidence review: validate/reject/flag + reason | §6 M6 | C | M3.3 | NOT STARTED (static preview) | NOT STARTED | `IssueValidation.jsx` (inert) |
-| M6.2 | Issue creation from rejected evidence + categorization | §6 M6 | C | M6.1 | NOT STARTED | NOT STARTED | — |
-| M6.3 | Issue history + validation comments + audit | §6 M6 | C | M6.2 | NOT STARTED | NOT STARTED | `Issue.timeline` unused |
-| M7.1 | Grievance registration + reference number | §6 M7 | C | — | NOT STARTED | NOT STARTED | — |
-| M7.2 | Escalation routing, history, matrix | §6 M7 | C | M6.2, M3.2 | NOT STARTED (static) | NOT STARTED | `Escalation.jsx` (inert) |
-| M7.3 | SLA calculation, overdue detection, scheduler | §6 M7 | C | M7.2 | NOT STARTED (static placeholder) | NOT STARTED | `Escalation.jsx#SlaCountdown` |
-| M8.1 | Corrective action assign/record/deadline/progress | §6 M8 | C | M7.2 | NOT STARTED (static) | NOT STARTED | `CorrectiveAction.jsx` (inert) |
-| M8.2 | Rework on failed verification + action history | §6 M8 | C | M9 | NOT STARTED | NOT STARTED | — |
-| M9.1 | Verification queue + approve/reject/request rework | §6 M9 | C | M8.1 | NOT STARTED (local-only preview) | NOT STARTED | `Verification.jsx` (inert) |
-| M9.2 | Close only after authorized verification + closure record | §6 M9 | C | M9.1 | NOT STARTED | NOT STARTED | — |
-| M10.1 | Cross-scheme refs (NMMS/e-Shram/MIS) store + search | §6 M10 | B | M4.1 | IN PROGRESS (store only; no search UI) | NOT STARTED | `Task.externalRefs`, `TaskDetail.jsx` |
-| M10.2 | Label simulated integrations honestly | §6 M10 | B | M10.1 | IMPLEMENTED | NOT STARTED | "Simulated" badges, footer |
-| M11.1 | Append-only SHA-256 hash chain (real writer) | §6 M11 | D | — | NOT STARTED (stub + seeded chain) | NOT STARTED | `utils/audit.js` (console stub) |
-| M11.2 | Hash verification, integrity check, tamper detection | §6 M11 | D | M11.1 | IN PROGRESS (preview link check only) | NOT STARTED | `audit.controller.js#getChain` |
-| M11.3 | Audit filters, details, export, immutability guards | §6 M11 | D | M11.1 | IN PROGRESS (filter only) | NOT STARTED | `AuditChain.jsx` |
-| M12.1 | Role-specific dashboards with real aggregates | §6 M12 | D | M4–M9 | NOT STARTED (dummy values, labelled) | NOT STARTED | `Dashboard.jsx` (dummy) |
-| M13.1 | Reports (scheme/jurisdiction/SLA/closure/audit) | §6 M13 | D | M12.1 | NOT STARTED | NOT STARTED | — |
-| M13.2 | CSV/PDF export with date-range filters | §6 M13 | D | M13.1 | NOT STARTED | NOT STARTED | — |
-| M14.1 | In-app notifications (all event types) | §6 M14 | D | M4–M9 | NOT STARTED | NOT STARTED | — |
-| M15.1 | Worker portal (own records only) | §6 M15 | B | M1.6, M3.3 | NOT STARTED | NOT STARTED | — |
-| M16.1 | Offline queue (IndexedDB), sync, retry, conflict | §6 M16 | B | M15.1 | NOT STARTED | NOT STARTED | — |
-| M17.1 | Admin: users/roles/jurisdiction/schemes/SLA/settings | §6 M17 | A | M1.3, M3.1 | NOT STARTED (workflows read-only) | NOT STARTED | `WorkflowView.jsx` |
+| ID | Requirement | Owner / deps | Implementation status | Test status / evidence |
+|---|---|---|---|---|
+| M1.1 | JWT login, bcrypt, token expiry, uniform auth errors | A; none | IMPLEMENTED | Unit only; DB auth blocked |
+| M1.2 | Live profile/session revalidation, logout/revocation | A; M1.1 | IMPLEMENTED | `Session` model; DB integration BLOCKED |
+| M1.3 | Admin user create, activation/deactivation, role/scheme/jurisdiction assignment | A; M2 | IMPLEMENTED (email provider/reset flow not included) | Syntax/build only; DB authorization BLOCKED |
+| M1.4 | User password change, admin reset, session invalidation | A; M1.1 | IMPLEMENTED | DB auth tests BLOCKED; email self-reset NOT STARTED |
+| M1.5 | Failed login throttling | A; M1.1 | IMPLEMENTED (process-local only) | BLOCKED (needs HTTP/DB and multi-instance tests) |
+| M2.1 | Controlled role set includes Admin/Officer/Supervisor/Worker | A; M1 | IMPLEMENTED | Unit checks Worker scope; end-to-end BLOCKED |
+| M2.2 | Scheme/district/block/GP query scope | A; M1 | IMPLEMENTED | Pure scope tests pass; full endpoint matrix BLOCKED |
+| M2.3 | Supervisor/Worker own-assignment restrictions and IDOR prevention | A+B; M2.2 | IMPLEMENTED | Pure unit tests pass; Mongo/API tests BLOCKED |
+| M2.4 | Admin assignment controls and permission checks | A; M1/M2 | IN PROGRESS (user Admin UI/API done; no full permission-matrix UI) | DB tests BLOCKED |
+| M3.1 | Independent workflow per scheme; create/version/activate/deactivate/history | A; M2 | IMPLEMENTED (API and JSON editor; complex UI is JSON configuration) | Workflow definition tests pass; persistence test BLOCKED |
+| M3.2 | Stages, role permissions, evidence/SLA/escalation and issue transitions | A/C; M3.1 | IMPLEMENTED in model/seed data; configurability is exposed via JSON editor | Static validation tests pass; scheme-owner policy approval not obtained |
+| M3.3 | Workflow execution engine and illegal transition prevention | A/B/C; M3.2 | IN PROGRESS (task start, evidence validation and configured issue transitions; lifecycle does not yet cover every task stage) | Unit definition checks pass; lifecycle API tests BLOCKED |
+| M3.4 | Existing task/issue version pin retained after config changes | A; M3.1 | IMPLEMENTED | DB version-change test BLOCKED |
+| M4.1 | Create, edit, assign, reassign tasks with audit | B; M2/M3 | IMPLEMENTED (scoped edit and pre-start reassignment API/UI; assignment history, audit events and notifications) | Syntax/build only for new flow; MongoDB/API authorization and race tests BLOCKED |
+| M4.2 | Deadline, priority, scheme, site/geolocation, simulated external references | B; M4.1 | IMPLEMENTED | No live DB verification |
+| M4.3 | Task search/filter/sort/pagination | B; M4.1 | IMPLEMENTED (bounded server query, UI pagination) | Unit/browser integration not run |
+| M4.4 | Task details/history/comments/clarifications and notifications | B; M4.1/M14 | IN PROGRESS (history/comments; notification on comment) | Build/syntax; API tests BLOCKED |
+| M4.5 | Duplicate submission prevention | B; M5 | IMPLEMENTED (server 409 + queue reconcile) | DB concurrency test BLOCKED |
+| M5.1 | JPG/PNG, ≤5 MiB, server signature validation | B; M4 | IMPLEMENTED (header bytes checked; not full image decode) | Signature unit test PASS; multipart/API test BLOCKED |
+| M5.2 | Browser GPS and manual fallback disclosed | B; M5.1 | IMPLEMENTED; corrective evidence currently manual coordinate form | Browser permission/E2E BLOCKED |
+| M5.3 | Device capture and server receipt timestamps | B; M5.1 | IMPLEMENTED | DB evidence persistence BLOCKED |
+| M5.4 | Authenticated evidence preview/download by task scope | B; M2/M5.1 | IMPLEMENTED; public static file mount removed | Authenticated file endpoint tests BLOCKED |
+| M5.5 | Original evidence preservation, validation metadata, corrective evidence/history | B/C; M5/M6/M8 | IN PROGRESS (original capture fields preserved; verification metadata mutable/audited; no append-only correction history for every field) | DB tests BLOCKED |
+| M6.1 | Officer evidence validate/reject with reason | C; M3/M5 | IMPLEMENTED server endpoints and issue console | DB/API tests BLOCKED |
+| M6.2 | Rejected evidence creates typed issue and reference | C; M6.1 | IMPLEMENTED | DB lifecycle test BLOCKED |
+| M6.3 | Validation comments/discrepancy flag/complete decision history | C; M6.1 | IN PROGRESS (reject reason and timeline; separate flag state absent) | Not fully tested |
+| M7.1 | Issue/grievance intake, reference number and category/severity | C; M2 | IMPLEMENTED | DB/API test BLOCKED |
+| M7.2 | Escalation routing and workflow matrix/history | C; M3/M7.1 | IN PROGRESS (configured transitions/routing role; no configurable role-to-user authority matrix UI) | DB/API test BLOCKED |
+| M7.3 | SLA due calculation, overdue processing, notifications | C; M7.2/M14 | IN PROGRESS (rule-derived SLA and process-local periodic monitor) | Scheduler/duplicate/DB tests BLOCKED; multi-instance unsafe without lease |
+| M8.1 | Corrective action assignment, deadline, progress | C; M7 | IMPLEMENTED API/UI | DB lifecycle tests BLOCKED |
+| M8.2 | Corrective evidence, rework, action history | C; M5/M8.1/M9 | IMPLEMENTED basic workflow; actions retain history; corrective evidence is linked | DB/file tests BLOCKED |
+| M9.1 | Verification queue, approve/reject/rework | C; M8 | IN PROGRESS (selected issue/action UI; no dedicated queue pagination) | API/UI tests BLOCKED |
+| M9.2 | Closure only after successful authorized verification | C; M9.1 | IMPLEMENTED server-side transition guard | Unauthorized/negative DB tests BLOCKED |
+| M10.1 | Store NMMS/e-Shram/MIS refs and search/display | B; M4 | IN PROGRESS (store/display; reference search absent) | No DB test |
+| M10.2 | Clearly label references/simulated external services | B; M10.1 | IMPLEMENTED (no external API calls) | Static review |
+| M11.1 | Sequential append SHA-256 audit chain | D; all writes | IMPLEMENTED (process-local FIFO) | Hash units PASS; concurrent Mongo writes BLOCKED |
+| M11.2 | Sequence/link/payload integrity verification | D; M11.1 | IMPLEMENTED | Hash behavior tests PASS; tamper DB test BLOCKED |
+| M11.3 | Filters/details/export/immutability controls | D; M11.1 | IN PROGRESS (Admin filter/detail and report export; DB hooks deny update/delete; no external head anchoring) | No DB export test |
+| M12.1 | Role dashboard with actual scoped aggregates | D; M4–M9 | IN PROGRESS (real task/issue aggregates; per-role detail coverage incomplete) | DB aggregate test BLOCKED |
+| M13.1 | Scheme/jurisdiction/task/issue/audit reports | D; M12 | IN PROGRESS (task/issue/audit exports; additional dedicated grievance/SLA/closure formats need polish) | Pure format tests PASS; DB authorization BLOCKED |
+| M13.2 | Date filters + CSV/PDF correctness | D; M13.1 | IMPLEMENTED basic CSV/PDF and formula neutralization | CSV/PDF unit checks PASS; real client output/load tests BLOCKED |
+| M14.1 | In-app notification inbox/unread/read/history | D; M4–M9 | IMPLEMENTED API + UI | DB persistence/dedup tests BLOCKED |
+| M14.2 | Assignment/evidence/validation/escalation/SLA/action/verification/closure events | D/C; M14.1 | IN PROGRESS (some event categories wired; complete coverage/transactional outbox absent) | DB end-to-end BLOCKED |
+| M14.3 | Optional email notifications | D; provider config | NOT STARTED (no provider configured; no email claims) | BLOCKED on provider |
+| M15.1 | Worker-only assigned-task portal/history/deadline | B; M1/M2/M4 | IN PROGRESS (task portal/detail/start/capture; status/history available; UI polish remains) | Build only; browser/DB tests BLOCKED |
+| M15.2 | Worker issue reporting and notifications | B/C/D; M7/M14 | IMPLEMENTED (assigned-task detail issue form uses scoped API and configured notification routing) | Syntax/build only; API/browser and notification persistence tests BLOCKED |
+| M16.1 | Offline task cache and IndexedDB evidence queue | B; M15 | IMPLEMENTED basic client path | No browser IndexedDB/E2E test |
+| M16.2 | Auto sync/retry/duplicate reconciliation/conflict/status | B; M16.1 | IN PROGRESS (reconnect sync/reconcile/retry; upload progress/conflict resolution UI incomplete) | Browser network-loss tests BLOCKED |
+| M17.1 | Admin user/workflow configuration | A; M1/M3 | IMPLEMENTED basic User/Workflow admin views | DB test BLOCKED |
+| M17.2 | Admin scheme/SLA/escalation/system settings UI | A/C; M3/M7 | NOT STARTED (no scheme CRUD/settings UI) | — |
 
-## B. API surface inventory (21 routes, all read or Phase-I write)
+## Test scenario register (§13)
 
-| Method | Endpoint | Roles | Status |
+| Test ID | Scenario | Status | Evidence / blocker |
 |---|---|---|---|
-| POST | `/api/auth/login` | public | IMPLEMENTED |
-| GET | `/api/auth/me` | any auth | IMPLEMENTED |
-| GET | `/api/schemes` | any auth (scoped) | IMPLEMENTED |
-| GET | `/api/users`, `/api/users/:id`, `/api/users/me/summary` | Admin/Officer(+Sup list) | IMPLEMENTED (read-only) |
-| GET | `/api/workflows`, `/api/workflows/:scheme` | any auth (scoped) | IMPLEMENTED (read-only) |
-| GET/POST | `/api/tasks`, `/api/tasks/:id`, `PATCH /:id/status`, `GET /meta/options` | scoped | IMPLEMENTED |
-| POST | `/api/evidence` (multipart) | Supervisor (assignee) | IMPLEMENTED |
-| GET | `/api/evidence/task/:taskId`, `/requirements/:scheme` | scoped | IMPLEMENTED |
-| GET | `/api/issues`, `/api/issues/:id`, `/api/issues/meta/summary` | scoped (summary: Admin) | IMPLEMENTED (read-only) |
-| GET | `/api/audit`, `/api/audit/chain` | Admin/Officer/Supervisor | IMPLEMENTED (read-only) |
-| GET | `/api/health` | public | IMPLEMENTED |
+| T01 | Invalid login / account enumeration | IN PROGRESS | Uniform 401 implemented; no HTTP DB test |
+| T02 | Expired/tampered/wrong-audience/revoked JWT | IN PROGRESS | Code checks/session; no integration test |
+| T03 | Unauthorized role | BLOCKED | API role matrix not run |
+| T04 | Cross-jurisdiction and cross-scheme IDOR | IN PROGRESS | Scope unit tests pass; API data test blocked |
+| T05 | Missing task fields / invalid coordinates | IN PROGRESS | Controller validation; integration tests blocked |
+| T06 | Invalid image / spoofed MIME / >5 MiB | IN PROGRESS | Magic-byte test passes; multipart/size integration blocked |
+| T07 | Duplicate evidence / before task start | IN PROGRESS | Guards exist; DB tests blocked |
+| T08 | Invalid workflow transition / version change | IN PROGRESS | Engine/version pins; DB integration blocked |
+| T09 | Issue creation / unauthorized escalation | IN PROGRESS | Controllers implement checks; API tests blocked |
+| T10 | SLA overdue detection and notification deduplication | BLOCKED | Monitor code exists; scheduler/DB tests unavailable |
+| T11 | Corrective rejection / failed verification / unauthorized close | IN PROGRESS | Server guards implemented; lifecycle tests blocked |
+| T12 | Audit record tampering / concurrent writes | BLOCKED | Hash unit tests pass; Mongo concurrency/tamper run unavailable |
+| T13 | Offline sync / duplicate retry / conflict | BLOCKED | Client implementation exists; browser E2E unavailable |
+| T14 | Pagination/filtering and report authorization | IN PROGRESS | Query/report code exists; DB/API tests blocked |
+| T15 | CSV/PDF correctness | IN PROGRESS | 4 pure report/upload tests pass; real viewer tests absent |
+| T16 | DB failure and frontend API failure | BLOCKED | No API integration harness/browser test |
+| T17 | Full Officer→Worker→evidence→issue→corrective action→verification→closure | BLOCKED | No MongoDB-backed execution in sandbox |
 
-**Missing routes (Phase II+):** user CRUD, workflow CRUD, issue lifecycle (POST/PATCH), corrective-action, verification/closure, notifications, reports/exports, references search, Worker endpoints, password change/reset, logout.
+## Executed quality gates
 
-## C. Test-scenario traceability (§13, 30 scenarios)
+| Gate | Result |
+|---|---|
+| `npm --prefix server run check` | PASS (all server JavaScript syntax) |
+| `npm --prefix server test` | PASS (12 unit tests, 0 failed) |
+| `npm --prefix client run build` | PASS (Vite production build) |
+| `git diff --check` | PASS |
+| `npm --prefix server audit` + `npm --prefix client audit` | PASS (0 advisories) |
+| Clean `npm ci` root/server/client | PASS |
+| Express app/routes load | PASS (auto-discovery; does not require MongoDB) |
+| MongoDB-backed API/integration/E2E suite | BLOCKED (no MongoDB binary/service reachable in sandbox) |
+| Automated browser E2E | NOT STARTED (no test harness configured) |
+| Email/external government API/deployment | NOT IMPLEMENTED / BLOCKED by absent provider and no API authorization |
 
-| # | Scenario | Current state |
+## Ownership and dependencies
+
+| Owner | Responsibility in current repo | Dependencies |
 |---|---|---|
-| 1–5 | Invalid login, expired/tampered JWT, unauthorized role/jurisdiction | Code present; **NOT TESTED** (no harness, no MongoDB) |
-| 6–11 | Missing fields, bad coords, bad file type/size, duplicate, pre-start evidence | Code present; **NOT TESTED** |
-| 12–14 | Invalid transition, version change, issue creation | **NOT STARTED** (no engine) |
-| 15–19 | Unauthorized escalation, SLA overdue, rejection, failed verification, unauthorized closure | **NOT STARTED** |
-| 20–21 | Audit tampering, concurrent writes | **NOT STARTED** (stub writer) |
-| 22–25 | Duplicate notifications, offline sync, cross-scheme leakage | **NOT STARTED** (leakage code present, untested) |
-| 26–30 | Pagination, report authz, export correctness, DB failure, frontend API failure | Partial code; **NOT TESTED** |
+| A | Architecture, schemas, auth/RBAC/scope, workflow versions, Admin user view, shared client shell | MongoDB; shared API/model contracts |
+| B | Tasks, evidence, comments, Worker portal, offline queue | Auth/scope/workflow contract; evidence storage |
+| C | Evidence review, issues/grievances, escalation/SLA, corrective action, verification | Workflow rules; task/evidence schemas; notifications |
+| D | Audit chain, dashboard, reports, notifications, seed, docs/tests | Shared event/API contracts; MongoDB |
 
-**Automated test coverage today: 0%.** No Jest/Vitest/Supertest/RTL config, no test files, no CI workflow.
-The `MERGE_GUIDE.md` §6 claim of "27 end-to-end assertions" was produced in a different sandbox with
-stubbed models and is **not reproducible from this repository** — it must be re-executed after merge
-(see Audit Report §C). Per §11: *never claim PASS when a critical test is not executed.*
+## Ambiguities / decisions needing owner confirmation
 
-## D. Source-document coverage
-
-| Document | In repo? | Coverage |
-|---|---|---|
-| Detailed Problem Statement (.docx) | ❌ absent | BLOCKED — requirements taken from Master Prompt §3/§6 instead |
-| Mini Project Instructions (.docx) | ❌ absent | BLOCKED — same |
-| KarmaSetuu.pdf | ❌ absent | BLOCKED — same |
-| Phase 1 Presentation Template (.pptx) + Guidelines | ❌ absent | BLOCKED — same |
-| MERGE_GUIDE.md | ✅ | Fully audited; merge **not yet performed** |
-| Phase II task list (`member-d/docs/phase-2-task-list.md`) | ✅ | P2-01…P2-14 + F-01…F-10 adopted as Phase 2/3 backlog |
-| Manual test checklist (`member-d/docs/manual-test-checklist.md`) | ✅ | Adopted as manual regression baseline |
-
-**Ambiguity A-1 (recorded, not silently resolved):** the four academic source documents are not in the
-repository. If they contain requirements beyond the Master Prompt (e.g. exact demo script, marking
-rubric, PMAY-G inclusion), the RTM must be extended once they are supplied. No government policy has
-been invented in this audit.
+1. Operational stage/role/SLA policy values differ by seed scheme and are demo defaults only; no government policy source was present in checkout. Obtain owner/domain approval before treating them as policy.
+2. Grievance reference format is an internal KarmaSetu identifier, not a government-issued registration number.
+3. Browser location is device-reported; manually entered/worksite coordinates are not independently GPS verified.
+4. Local storage, single-process audit serialization, and process-local SLA scheduler are development configurations, not production guarantees.
+5. User-requested PDF and admin settings scope exceeds the current simple PDF renderer and configuration UI; report these as partial until reviewed.

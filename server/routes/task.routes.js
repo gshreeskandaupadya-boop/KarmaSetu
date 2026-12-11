@@ -1,0 +1,28 @@
+const express = require('express');
+const { authenticate } = require('../middleware/auth');
+const { requireRole } = require('../middleware/role');
+const {
+  createTask,
+  listTasks,
+  getTask,
+  updateTask,
+  updateStatus,
+  getFormOptions,
+  addTaskComment,
+} = require('../controllers/task.controller');
+
+const router = express.Router();
+
+router.use(authenticate);
+
+// Static paths must be declared before "/:id".
+router.get('/meta/options', requireRole('Officer', 'Admin'), getFormOptions);
+
+router.get('/', listTasks);
+router.post('/', requireRole('Officer', 'Admin'), createTask);
+router.post('/:id/comments', addTaskComment);
+router.get('/:id', getTask);
+router.patch('/:id', requireRole('Officer', 'Admin'), updateTask);
+router.patch('/:id/status', requireRole('Supervisor', 'Worker', 'Officer', 'Admin'), updateStatus);
+
+module.exports = { router, basePath: '/tasks' };

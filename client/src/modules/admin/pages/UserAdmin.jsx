@@ -1,0 +1,63 @@
+import { useCallback, useEffect, useState } from 'react';
+import api from '../../../api/axios';
+import Loader from '../../../components/Loader';
+import { useToast } from '../../../components/Toast';
+
+const blank = { name: '', email: '', password: '', role: 'Officer', schemes: [], district: '', block: '', gramPanchayat: '' };
+
+export default function UserAdmin() {
+  const [users, setUsers] = useState([]);
+  const [schemes, setSchemes] = useState([]);
+  const [draft, setDraft] = useState(blank);
+  const [resetPasswords, setResetPasswords] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const { success, error: toastError } = useToast();
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [usersResponse, schemesResponse] = await Promise.all([api.get('/users', { params: { limit: 200 } }), api.get('/schemes')]);
+      setUsers(usersResponse.data.data?.items || []);
+      setSchemes(schemesResponse.data.data || []);
+    } catch (err) { toastError(err.message); }
+    finally { setLoading(false); }
+  }, [toastError]);
+  useEffect(() => { load(); }, [load]);
+
+  const create = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await api.post('/users', { name: draft.name, email: draft.email, password: draft.password, role: draft.role, schemes: draft.schemes, jurisdiction: { district: draft.district, block: draft.block, gramPanchayat: draft.gramPanchayat } });
+      setDraft(blank); success('User created. Share initial credentials through an approved secure channel.'); await load();
+    } catch (err) { toastError(err.message); }
+    finally { setBusy(false); }
+  };
+  const setActive = async (user, isActive) => {
+    setBusy(true);
+    try { await api.patch(`/users/${user.id}/status`, { isActive }); success(isActive ? 'Account activated' : 'Account deactivated'); await load(); }
+    catch (err) { toastError(err.message); }
+    finally { setBusy(false); }
+  };
+  const reset = async (user) => {
+    const newPassword = resetPasswords[user.id] || '';
+    if (!newPassword) return toastError('Enter a new initial password first');
+    setBusy(true);
+    try { await api.patch(`/users/${user.id}/password`, { newPassword }); setResetPasswords((prev) => ({ ...prev, [user.id]: '' })); success('Password reset; share it securely.'); }
+    catch (err) { toastError(err.message); }
+    finally { setBusy(false); }
+  };
+
+  if (loading) return <Loader label="Loading user administration…" />;
+  return <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6"><header className="mb-6"><p className="text-xs font-bold uppercase tracking-widest text-brand-700">Administration</p><h1 className="mt-1 text-2xl font-bold">User & access administration</h1><p className="mt-1 text-sm text-slate-600">Role, scheme, and jurisdiction assignments are validated by the server. Passwords are hashed, and all account actions are audited.</p></header>
+    <section className="card mb-6"><div className="card-header"><h2 className="font-semibold">Create user</h2></div><form className="card-body grid gap-3 md:grid-cols-2" onSubmit={create}>
+      <label className="text-xs font-semibold">Full name<input className="input mt-1" required maxLength={120} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+      <label className="text-xs font-semibold">Email<input className="input mt-1" type="email" required value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} /></label>
+      <label className="text-xs font-semibold">Initial password (12+ characters)<input className="input mt-1" type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={draft.password} onChange={(e) => setDraft({ ...draft, password: e.target.value })} /></label>
+      <label className="text-xs font-semibold">Role<select className="input mt-1" value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value })}>{['Officer', 'Supervisor', 'Worker', 'Admin'].map((role) => <option key={role}>{role}</option>)}</select></label>
+      <fieldset className="md:col-span-2"><legend className="mb-2 text-xs font-semibold">Scheme access (choose at least one)</legend><div className="flex flex-wrap gap-3">{schemes.map((scheme) => <label className="flex items-center gap-2 text-xs" key={scheme._id}><input type="checkbox" checked={draft.schemes.includes(scheme._id)} onChange={(e) => setDraft({ ...draft, schemes: e.target.checked ? [...draft.schemes, scheme._id] : draft.schemes.filter((id) => id !== scheme._id) })} />{scheme.code}</label>)}</div></fieldset>
+      <label className="text-xs font-semibold">District<input className="input mt-1" value={draft.district} onChange={(e) => setDraft({ ...draft, district: e.target.value })} /></label><label className="text-xs font-semibold">Block<input className="input mt-1" value={draft.block} onChange={(e) => setDraft({ ...draft, block: e.target.value })} /></label><label className="text-xs font-semibold">Gram Panchayat<input className="input mt-1" value={draft.gramPanchayat} onChange={(e) => setDraft({ ...draft, gramPanchayat: e.target.value })} /></label><div className="flex items-end"><button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Create account'}</button></div>
+    </form></section>
+    <section className="card overflow-hidden"><div className="card-header"><h2 className="font-semibold">Accounts</h2><button className="btn-secondary" onClick={load}>Refresh</button></div><div className="overflow-x-auto"><table className="table-base"><thead><tr><th>Name / email</th><th>Role</th><th>Jurisdiction</th><th>Scheme access</th><th>Status</th><th>Account actions</th></tr></thead><tbody>{users.length ? users.map((user) => <tr key={user.id}><td><p className="font-semibold">{user.name}</p><p className="text-xs text-slate-500">{user.email}</p></td><td>{user.role}</td><td className="text-xs">{[user.jurisdiction?.district, user.jurisdiction?.block, user.jurisdiction?.gramPanchayat].filter(Boolean).join(' / ') || 'All'}</td><td className="text-xs">{(user.schemeIds || []).length} scheme(s)</td><td>{user.isActive ? 'Active' : 'Inactive'}</td><td><div className="flex min-w-64 flex-wrap gap-2"><button className="btn-secondary" disabled={busy} onClick={() => setActive(user, !user.isActive)}>{user.isActive ? 'Deactivate' : 'Activate'}</button><input className="input min-w-40" type="password" minLength={12} placeholder="New password" aria-label={`New password for ${user.name}`} value={resetPasswords[user.id] || ''} onChange={(e) => setResetPasswords((prev) => ({ ...prev, [user.id]: e.target.value }))} /><button className="btn-secondary" disabled={busy} onClick={() => reset(user)}>Reset</button></div></td></tr>) : <tr><td colSpan="6" className="py-8 text-center text-slate-500">No accounts found.</td></tr>}</tbody></table></div></section>
+  </div>;
+}
