@@ -33,7 +33,7 @@
 | M5.5 | Original evidence preservation, validation metadata, corrective evidence/history | B/C; M5/M6/M8 | IN PROGRESS (original capture fields preserved; verification metadata mutable/audited; no append-only correction history for every field) | DB tests BLOCKED |
 | M6.1 | Officer evidence validate/reject with reason | C; M3/M5 | IMPLEMENTED server endpoints and issue console | DB/API tests BLOCKED |
 | M6.2 | Rejected evidence creates typed issue and reference | C; M6.1 | IMPLEMENTED | DB lifecycle test BLOCKED |
-| M6.3 | Validation comments/discrepancy flag/complete decision history | C; M6.1 | IN PROGRESS (reject reason and timeline; separate flag state absent) | Not fully tested |
+| M6.3 | Validation comments/discrepancy flag/complete decision history | C; M6.1 | IMPLEMENTED (Officer/Admin discrepancy flag; append-only review history for flag/validate/reject; issue console and task evidence viewer show flag/history) | Targeted MongoDB integration case added; current-branch CI pending |
 | M7.1 | Issue/grievance intake, reference number and category/severity | C; M2 | IMPLEMENTED | DB/API test BLOCKED |
 | M7.2 | Escalation routing and workflow matrix/history | C; M3/M7.1 | IN PROGRESS (configured transitions/routing role; no configurable role-to-user authority matrix UI) | DB/API test BLOCKED |
 | M7.3 | SLA due calculation, overdue processing, notifications | C; M7.2/M14 | IN PROGRESS (rule-derived SLA and process-local periodic monitor) | Scheduler/duplicate/DB tests BLOCKED; multi-instance unsafe without lease |
@@ -57,21 +57,21 @@
 | M16.1 | Offline task cache and IndexedDB evidence queue | B; M15 | IMPLEMENTED basic client path | No browser IndexedDB/E2E test |
 | M16.2 | Auto sync/retry/duplicate reconciliation/conflict/status | B; M16.1 | IN PROGRESS (reconnect sync/reconcile/retry; upload progress/conflict resolution UI incomplete) | Browser network-loss tests BLOCKED |
 | M17.1 | Admin user/workflow configuration | A; M1/M3 | IMPLEMENTED basic User/Workflow admin views | DB test BLOCKED |
-| M17.2 | Admin scheme/SLA/escalation/system settings UI | A/C; M3/M7 | IN PROGRESS (Admin can manage fixed supported scheme catalogue and active state with safeguards; workflow JSON editor covers SLA/escalation; general system settings and arbitrary scheme creation intentionally absent) | New API/UI and integration assertions added; CI execution pending |
+| M17.2 | Admin scheme/SLA/escalation/system settings UI | A/C; M3/M7 | IN PROGRESS (Admin can manage fixed supported scheme catalogue and active state with safeguards; workflow JSON editor covers SLA/escalation; general system settings and arbitrary scheme creation intentionally absent) | Scheme API/UI and safeguard integration assertions passed in GitHub Actions run 48739902648; broader settings remain absent |
 
 ## Test scenario register (§13)
 
 | Test ID | Scenario | Status | Evidence / blocker |
 |---|---|---|---|
-| T01 | Invalid login / account enumeration | IN PROGRESS | Integration assertion for generic unknown-email/wrong-password 401 added; Mongo-backed execution pending CI |
+| T01 | Invalid login / account enumeration | IN PROGRESS | Generic unknown-email/wrong-password 401 assertion passed in MongoDB CI run 48739902648; throttling/boundary tests outstanding |
 | T02 | Expired/tampered/wrong-audience/revoked JWT | IN PROGRESS | Code checks/session; no integration test |
-| T03 | Unauthorized role | IN PROGRESS | Integration test checks unauthenticated and invalid bearer rejection; full role matrix not yet tested |
-| T04 | Cross-jurisdiction and cross-scheme IDOR | IN PROGRESS | Worker task-list/foreign-task detail API assertions added; execution pending CI; cross-scheme API case remains outstanding |
+| T03 | Unauthorized role | IN PROGRESS | Unauthenticated/invalid bearer and scheme-admin role denial cases passed in CI run 48739902648; full endpoint role matrix not tested |
+| T04 | Cross-jurisdiction and cross-scheme IDOR | IN PROGRESS | Worker task-list/foreign-task detail API assertions passed in CI run 48739403599; cross-scheme and broader endpoint matrix remain outstanding |
 | T05 | Missing task fields / invalid coordinates | IN PROGRESS | Controller validation; integration tests blocked |
 | T06 | Invalid image / spoofed MIME / >5 MiB | IN PROGRESS | Magic-byte test passes; multipart/size integration blocked |
 | T07 | Duplicate evidence / before task start | IN PROGRESS | Guards exist; DB tests blocked |
 | T08 | Invalid workflow transition / version change | IN PROGRESS | Engine/version pins; DB integration blocked |
-| T09 | Issue creation / unauthorized escalation | IN PROGRESS | Worker own-task and foreign-task issue API assertions added; execution pending CI; escalation role tests outstanding |
+| T09 | Issue creation / unauthorized escalation | IN PROGRESS | Worker own-task and foreign-task issue assertions passed in CI run 48739403599; escalation role tests outstanding |
 | T10 | SLA overdue detection and notification deduplication | BLOCKED | Monitor code exists; scheduler/DB tests unavailable |
 | T11 | Corrective rejection / failed verification / unauthorized close | IN PROGRESS | Server guards implemented; lifecycle tests blocked |
 | T12 | Audit record tampering / concurrent writes | BLOCKED | Hash unit tests pass; Mongo concurrency/tamper run unavailable |
@@ -79,14 +79,15 @@
 | T14 | Pagination/filtering and report authorization | IN PROGRESS | Query/report code exists; DB/API tests blocked |
 | T15 | CSV/PDF correctness | IN PROGRESS | 4 pure report/upload tests pass; real viewer tests absent |
 | T16 | DB failure and frontend API failure | BLOCKED | No API integration harness/browser test |
-| T17 | Full Officer→Worker→evidence→issue→corrective action→verification→closure | BLOCKED | No MongoDB-backed execution in sandbox |
+| T17 | Full Officer→Worker→evidence→issue→corrective action→verification→closure | BLOCKED | No complete lifecycle test executed |
+| T18 | Evidence discrepancy flag, reviewer scope and duplicate flag handling | IN PROGRESS | Targeted integration test added; current-branch CI run pending |
 
 ## Executed quality gates
 
 | Gate | Result |
 |---|---|
 | `npm --prefix server run check` | PASS (all server JavaScript syntax) |
-| `npm --prefix server test` | GitHub Actions run 48739403599 passed with 12 unit + initial 5 integration cases against MongoDB 7. Current suite has 7 integration cases; 2 new scheme-admin tests await CI. Local run passes 12 units and skips all 7 integration cases without `KARMASETU_TEST_MONGO_URI`. |
+| `npm --prefix server test` | GitHub Actions run 48739902648 passed with 12 unit + 7 integration cases against MongoDB 7. Current branch has 8 integration cases (new discrepancy-flag case); local run passes 12 units and skips all 8 without `KARMASETU_TEST_MONGO_URI`. |
 | `npm --prefix client run build` | PASS (Vite production build) |
 | `git diff --check` | PASS |
 | `npm --prefix server audit` + `npm --prefix client audit` | PASS (0 advisories) |

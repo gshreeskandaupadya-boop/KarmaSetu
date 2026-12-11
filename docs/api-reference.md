@@ -54,7 +54,8 @@ Base path: `/api`. All protected requests use `Authorization: Bearer <JWT>`. The
 | POST | `/issues` | Authenticated, own task scope | Registers issue/grievance and a reference number; workflow must permit initial transition. |
 | GET | `/issues/:id` | Task scope | Issue plus corrective-action records. |
 | GET | `/issues/meta/summary` | Authenticated, scoped | Counts only within task scope. |
-| POST | `/issues/evidence/:evidenceId/decision` | Officer/Admin within task scope | `{decision:validated|rejected,reason?,severity?}`. Rejection requires reason and creates an issue; validation requires an allowed workflow transition. |
+| POST | `/issues/evidence/:evidenceId/flag` | Officer/Admin within task scope | `{reason}`; flags submitted evidence as discrepant, appends review history, audits and notifies the submitter. Duplicate active flags are rejected. |
+| POST | `/issues/evidence/:evidenceId/decision` | Officer/Admin within task scope | `{decision:validated|rejected,reason?,severity?}`. Rejection requires reason and creates an issue; validation requires an allowed workflow transition. Decision is appended to review history and resolves an active discrepancy flag. |
 | POST | `/issues/:id/escalate` | Officer/Admin within task scope | `{note}`; transition and route derived from pinned workflow configuration. |
 | POST | `/issues/:id/corrective-actions` | Officer/Admin within task scope | `{assignedTo?,description,deadline?}`. |
 | POST | `/issues/corrective-actions/:actionId/evidence` | Assigned user/Admin | multipart `photo,lat,lng,capturedAt,geoSource`; manual coordinates are expressly not GPS verified. |

@@ -102,9 +102,11 @@ export default function EvidenceViewer({ evidence = [], canUpload = false, taskI
                     </dd>
                   </div>
                 </dl>
+                {item.discrepancyFlag?.active && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Discrepancy flagged: {item.discrepancyFlag.reason}</p>}
                 {item.remarks && (
                   <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">{item.remarks}</p>
                 )}
+                {item.reviewHistory?.length > 0 && <details className="text-xs"><summary className="cursor-pointer font-semibold text-slate-600">Review history ({item.reviewHistory.length})</summary><ol className="mt-2 space-y-1 text-slate-500">{item.reviewHistory.map((entry, index) => <li key={`${entry.action}-${index}`}>{entry.action} · {entry.by?.name || 'reviewer'} · {formatDate(entry.at)}{entry.reason ? ` · ${entry.reason}` : ''}</li>)}</ol></details>}
               </div>
             </li>
           ))}

@@ -13,11 +13,13 @@ let Scheme;
 let User;
 let Task;
 let WorkflowDefinition;
+let Evidence;
 let worker;
 let otherWorker;
 let admin;
 let scheme;
 let task;
+let evidence;
 let token;
 let otherToken;
 let adminToken;
@@ -40,6 +42,7 @@ before(async (context) => {
   User = require('../../models/User');
   Task = require('../../models/Task');
   WorkflowDefinition = require('../../models/WorkflowDefinition');
+  Evidence = require('../../models/Evidence');
   await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
   if (!/_test$/i.test(mongoose.connection.name)) throw new Error('Connected database is not a _test database');
   await Promise.all(Object.values(mongoose.connection.collections).map((collection) => collection.deleteMany({})));
@@ -72,6 +75,7 @@ before(async (context) => {
     { title: 'Own task', description: 'Integration fixture', scheme: scheme._id, worksite: { name: 'Site One', lat: 12.9, lng: 77.6 }, jurisdiction: worker.jurisdiction, assignedTo: worker._id, assignedBy: worker._id, status: 'assigned', currentStage: { key: 'assignment', label: 'Assigned' }, workflow: workflow._id, workflowVersion: 1 },
     { title: 'Other task', description: 'Foreign scope fixture', scheme: scheme._id, worksite: { name: 'Site Two', lat: 13.0, lng: 77.7 }, jurisdiction: otherWorker.jurisdiction, assignedTo: otherWorker._id, assignedBy: otherWorker._id, status: 'assigned', currentStage: { key: 'assignment', label: 'Assigned' }, workflow: workflow._id, workflowVersion: 1 },
   ]);
+  evidence = await Evidence.create({ task: task._id, submittedBy: worker._id, lat: 12.9, lng: 77.6, capturedAt: new Date(), status: 'submitted', purpose: 'original' });
 
   const login = async (email) => {
     const response = await request(app).post('/api/auth/login').send({ email, password: 'KarmaSetu-Integration-Password!' });
@@ -132,6 +136,21 @@ test('Worker can report an issue for own assignment but cannot use another task 
     taskId: String(foreign._id), type: 'other', severity: 'low', description: 'Should not be accepted',
   });
   assert.equal(denied.status, 403);
+});
+
+test('evidence discrepancy flag is role-gated, auditable, and cannot be duplicated', { skip: !canRun }, async () => {
+  const forbidden = await request(app).post(`/api/issues/evidence/${evidence._id}/flag`).set('Authorization', `Bearer ${token}`).send({ reason: 'Worker must not review own evidence' });
+  assert.equal(forbidden.status, 403);
+
+  const flagged = await request(app).post(`/api/issues/evidence/${evidence._id}/flag`).set('Authorization', `Bearer ${adminToken}`).send({ reason: 'Coordinates need a second review' });
+  assert.equal(flagged.status, 200, flagged.text);
+  assert.equal(flagged.body.data.discrepancyFlag.active, true);
+  assert.equal(flagged.body.data.reviewHistory.at(-1).action, 'flagged');
+
+  const duplicate = await request(app).post(`/api/issues/evidence/${evidence._id}/flag`).set('Authorization', `Bearer ${adminToken}`).send({ reason: 'Duplicate flag' });
+  assert.equal(duplicate.status, 409);
+  const audit = await require('../../models/AuditLog').findOne({ action: 'evidence.discrepancy.flag', entityId: String(evidence._id) }).lean();
+  assert.ok(audit);
 });
 
 test('scheme catalogue edits are Admin-only, audited, and retain fixed scheme codes', { skip: !canRun }, async () => {

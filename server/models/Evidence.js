@@ -11,6 +11,23 @@ const EVIDENCE_STATUS = ['submitted', 'validated', 'rejected'];
  * the only mutable part and is itself audited — the original record is
  * always preserved (Module 5/11).
  */
+const reviewHistorySchema = new Schema({
+  action: { type: String, enum: ['flagged', 'validated', 'rejected'], required: true },
+  by: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  at: { type: Date, default: Date.now },
+  reason: { type: String, trim: true, maxlength: 1000, default: '' },
+}, { _id: false });
+
+const discrepancyFlagSchema = new Schema({
+  active: { type: Boolean, default: false },
+  reason: { type: String, trim: true, maxlength: 1000, default: '' },
+  flaggedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  flaggedAt: { type: Date, default: null },
+  resolvedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  resolvedAt: { type: Date, default: null },
+  resolutionNote: { type: String, trim: true, maxlength: 1000, default: '' },
+}, { _id: false });
+
 const evidenceSchema = new Schema(
   {
     task: { type: Schema.Types.ObjectId, ref: 'Task', required: true, index: true },
@@ -31,6 +48,8 @@ const evidenceSchema = new Schema(
     verifiedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     verifiedAt: { type: Date, default: null },
     rejectionReason: { type: String, trim: true, default: '' },
+    discrepancyFlag: { type: discrepancyFlagSchema, default: () => ({}) },
+    reviewHistory: { type: [reviewHistorySchema], default: [] },
     // Corrective-action supporting evidence links back to its issue (M5/M8).
     purpose: { type: String, enum: ['original', 'corrective'], default: 'original' },
     issue: { type: Schema.Types.ObjectId, ref: 'Issue', default: null },
