@@ -77,3 +77,21 @@ The test gate is NOT GREEN. No test was removed or changed to skip in this incre
 | Browser/demo/offline/full lifecycle | NOT RUN | No browser interaction, seed execution, or integrated lifecycle evidence. |
 
 **CI failure diagnosis and fixes:** run `48814472398` annotations showed four failed assertions. The SLA lease helpers existed but were missing from module exports; they are now exported. The login-throttle integration case intentionally fills a shared bucket but did not clean it; a `finally` cleanup now keeps later auth cases isolated. The controller also now uses Mongoose `returnDocument: 'after'` for the permission-matrix upsert, but the available annotations did not establish that option as a cause of the 401 failure. After these changes, MongoDB CI run `48815284943` passed. The raw log/artifact receiver still returns EOF, so individual per-test output and precise causal chain behind the two 401 assertions cannot be confirmed; they are not attributed to a guessed root cause. No tests/security checks were weakened.
+
+
+## Current execution results — 2026-12-11 UTC
+
+**Code head:** branch `arena/6a9ce037-y-is-this-project`, tested by CI run [48819289018](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48819289018) (PR #12).
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Server syntax | PASS | `npm --prefix server run check` passed in CI and locally. |
+| Local server suite | PASS with skips | 15 PASS / 20 SKIPPED / 0 FAIL; no local MongoDB. The 20 integration tests were explicitly skipped, not passed. |
+| CI server suite | PASS | Full MongoDB 7-backed server suite passed, including permission/scope integration coverage and isolated safe demo-seed test. 35 tests total (15 unit + 20 DB-backed); no DB skips in CI. |
+| Client production build | PASS | Local and CI build passed. |
+| Live Chromium browser permission test | PASS in CI; BLOCKED locally | Built Vite preview + Express API + MongoDB fixture journey; matrix UI/save/reload/audit; four roles; non-Admin denials/self-escalation; cross-scope task/evidence/issue/report checks. Local lacks Chrome; packaged Chromium failed for missing `libnspr4.so`. |
+| Seed integration | PASS in CI; SKIPPED locally | Test safely seeds disposable `karmasetu_e2e_test_demo`; validates counts/relationships/secret handling and unsafe/rerun refusal. Not a separately observed operator demo. |
+| Dependency audits | PASS | Server production and client audits passed in CI. |
+| Full lifecycle acceptance | NOT RUN | No single complete Officer→Worker→evidence→validation→issue/SLA/escalation→corrective action/rework/verification/closure journey yet. |
+
+**Debug history:** CI `48817848262` caught the corrective-action seed creation bug; fixed in `2fb9fc0`. CI `48818084577` exposed the Vite dev React preamble violating CSP. Diagnostic capture was added; run `48818973407` confirmed CSP blocked inline preamble. E2E now serves the production build, and run `48819289018` passed all gates. Earlier failures remain historical facts, superseded by the later passing run; no failure is hidden or counted as a pass. Overall acceptance remains NOT ACCEPTED.

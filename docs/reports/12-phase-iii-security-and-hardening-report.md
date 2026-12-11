@@ -40,3 +40,10 @@ The current main CI run 48784954697 failed at server tests and its logs could no
 ## Current continuation update — 2026-12-11 UTC
 
 Current branch/HEAD is `arena/4fa67783-y-is-this-project` / `26c1991` (application code at `b1d4038471b314c762e26905adcc1ffd5b8a59e0`). Admin permission-matrix persistence/route-role integration case and SLA lease tests passed as part of successful MongoDB CI run `48815558635` on application commit `b1d4038` plus report-only `26c1991`; this is targeted API/DB evidence, not browser UI acceptance, exhaustive role matrix, or multi-instance reliability assurance. The login UI no longer ships seeded demo account emails or password constants; Worker sessions now target `/worker`. Client build passes locally. No browser or deployment security validation occurred. Keep all readiness and production claims withheld.
+
+
+## Current execution addendum — 2026-12-11 UTC
+
+**Current branch/head:** `arena/6a9ce037-y-is-this-project` / `8fc798e`. CI run [48819289018](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48819289018) passed MongoDB-backed server tests and a live Chromium test. The tests verified Admin-only permission matrix update, persisted state/audit lookup, non-Admin API/UI denial, self-escalation rejection, Worker task/report restrictions, and cross-scheme/cross-jurisdiction task/evidence/issue/report denial. Existing explicit route-role gates and record-scope checks were retained; the matrix is an additional authorization layer, not a replacement.
+
+The same CI run executed isolated demo seeding in a disposable `_demo` database with synthetic linked records and checked credential non-disclosure and unsafe/repeated-run refusal. Local DB/browser execution remains unavailable. Dependency audits passed. These tests do not constitute a penetration test or production security assessment. No production ingress/header scan, external security review, secret rotation, backup/restore drill or load test has occurred. Overall security/production readiness is not established; acceptance remains NOT ACCEPTED.
