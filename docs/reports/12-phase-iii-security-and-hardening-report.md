@@ -1,0 +1,30 @@
+# Phase III Security and Hardening Report
+
+**Status:** Incremental hardening documented; security acceptance and production readiness are **not established**.  
+**Date:** 2026-12-11 (UTC)  
+**Branch/commit:** `arena/0ff56e71-y-is-this-project` / `81449dc`.
+
+## Implemented controls in scope of this increment
+
+- API authorization continues to be enforced server-side; issue and report data use server-derived task/scheme/jurisdiction scope. UI role checks are not treated as authorization.
+- Admin account-edit endpoint uses an allowlist and validates role, email, scheme IDs, and jurisdiction; it blocks demoting the last active Admin, records audit events, and revokes active sessions for access-field changes. Self-service profile editing accepts only the caller’s display name.
+- Login failure throttling is persisted in MongoDB with HMAC-derived client-IP identifiers, a fixed 15-minute window, eight failed attempts per bucket, TTL cleanup, and fail-closed behavior during database outage. `RATE_LIMIT_HMAC_SECRET` is recommended; implementation can fall back to `JWT_SECRET`.
+- SLA scan coordination uses a MongoDB lease with an owner token, ten-minute expiry, one-minute renewal, and owner-only deletion. This mitigates duplicate replica scans under expected operation; it is not a durable queue/outbox and is not load-tested.
+- CSV output neutralizes spreadsheet-formula prefixes and escapes fields; PDF output is generated from bounded export rows. Exports are limited to 10,000 rows, with audit exports Admin-only and non-audit exports scoped by server task authorization.
+- CSP is supplied by development/preview configuration and a production-build meta policy. Deployment documentation requires the production host to set response headers, particularly `frame-ancestors` and HSTS.
+- `TRUST_PROXY` defaults off; wildcard trust is rejected. Deployment must configure only verified proxy hops or explicit trusted proxy ranges.
+- Latest local dependency audits reported 0 vulnerabilities in server production dependencies and client dependencies. This is dependency evidence only, not a full security review.
+
+## Not demonstrated / residual risks
+
+- Current-head MongoDB-backed security tests have not passed in a verifiable CI run. The two available PR runs failed during server tests, and full logs were inaccessible (EOF); one identified Admin email-regex defect was corrected afterward but remains unverified.
+- No external penetration test, threat-model review, browser CSP validation, security-header scan against a deployed host, secret-rotation exercise, restore drill, or abuse/load test was performed.
+- No production ingress is configured here. Meta CSP does not replace response-level `frame-ancestors`; HSTS and other transport headers require deployment configuration.
+- MongoDB lease coordination has crash/expiry and database-outage edge cases; external notification side effects should remain idempotent. No transactional outbox or durable job queue is claimed.
+- In-process file storage is not suitable for multi-instance production without shared durable storage; see repository deployment guidance.
+- Reports and audit exports remain bounded but synchronous. Load behavior at maximum row volume is not measured.
+- The CRITICAL RBAC permission matrix and its administration UI remain not implemented; existing explicit route gates remain in force and must not be weakened to simulate configurability.
+
+## Security disposition
+
+No production-readiness claim is made. Before deployment, require current-head DB CI success, a reviewed permission model, production response headers and proxy configuration, operational secrets/rotation, shared durable evidence storage, backup/restore validation, and a scoped security assessment. Keep the reported dependency-audit results distinct from application security assurance.
