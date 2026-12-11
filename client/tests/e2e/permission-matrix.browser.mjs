@@ -38,7 +38,7 @@ const serverEnv = {
 };
 const api = spawn(process.execPath, ['server/server.js'], { cwd: root, env: serverEnv, stdio: ['ignore', 'pipe', 'pipe'] });
 const vite = spawn(process.execPath, [
-  'node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '4174', '--strictPort',
+  'node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '4174', '--strictPort',
 ], { cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'] });
 let apiOutput = '';
 let viteOutput = '';
@@ -94,7 +94,7 @@ const authorizedJson = (page, pathname, method = 'GET', body) => authorizedRespo
 
 try {
   await waitForHttp(api, `${apiBase}/api/health`, 'Express API', () => apiOutput);
-  await waitForHttp(vite, `${webBase}/login`, 'Vite client', () => viteOutput);
+  await waitForHttp(vite, `${webBase}/login`, 'Vite production preview', () => viteOutput);
   browser = await playwrightChromium.launch({ headless: true, executablePath: chromePath, args: ['--no-sandbox'] });
 
   // Start with the application’s actual integration fixtures so every route,
