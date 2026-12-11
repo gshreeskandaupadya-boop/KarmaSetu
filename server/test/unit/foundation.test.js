@@ -120,8 +120,19 @@ test('permission matrix validates role/resource/action entries and never locks A
 test('demo seeder requires a dedicated _demo database and a strong local password', () => {
   assert.equal(validateSeedConfig('karmasetu_demo', 'unique-local-demo-password'), true);
   assert.equal(validateSeedConfig('KARMASETU_DEMO', 'unique-local-demo-password'), true);
+  assert.equal(validateSeedConfig('karmasetu_demo', 'unique-local-demo-password', 'mongodb://127.0.0.1:27017/karmasetu_demo', 'test'), true);
+  assert.equal(validateSeedConfig('karmasetu_demo', 'unique-local-demo-password', 'mongodb://localhost:27017/karmasetu_demo', 'test'), true);
+  assert.equal(validateSeedConfig('karmasetu_demo', 'unique-local-demo-password', 'mongodb://[::1]:27017/karmasetu_demo', 'test'), true);
   assert.throws(() => validateSeedConfig('karmasetu', 'unique-local-demo-password'), /must end in _demo/);
   assert.throws(() => validateSeedConfig('karmasetu_demo', 'short'), /12–128/);
+});
+
+test('demo seeder refuses production mode, remote MongoDB hosts, invalid URIs, and database-name mismatch', () => {
+  const password = 'unique-local-demo-password';
+  assert.throws(() => validateSeedConfig('karmasetu_demo', password, 'mongodb://127.0.0.1:27017/karmasetu_demo', 'production'), /NODE_ENV=production/);
+  assert.throws(() => validateSeedConfig('karmasetu_demo', password, 'mongodb://db.production.example:27017/karmasetu_demo', 'test'), /local MongoDB host/);
+  assert.throws(() => validateSeedConfig('karmasetu_demo', password, 'not-a-mongodb-uri', 'test'), /valid MongoDB URI/);
+  assert.throws(() => validateSeedConfig('karmasetu_demo', password, 'mongodb://127.0.0.1:27017/other_demo', 'test'), /does not match/);
 });
 
 test('worker and supervisor task access is limited to the assigned account', () => {

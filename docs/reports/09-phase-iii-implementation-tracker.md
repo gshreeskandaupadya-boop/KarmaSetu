@@ -524,3 +524,11 @@ The initial implementation status is not the audit category: it is the explicit 
 **Local exact result remains:** `npm --prefix server run check` PASS; `npm --prefix server test` 15 PASS / 20 SKIPPED / 0 FAIL (no local MongoDB); client build PASS; browser test locally BLOCKED (no system Chrome and bundled Chromium missing `libnspr4.so`). Skips/blockers are not passes; CI supplies the evidence for the DB/browser tests. Overall acceptance remains NOT ACCEPTED.
 
 **Next:** execute an operator-visible isolated `_demo` seed/browser walkthrough; then build the full Officer→Worker→evidence→validation→issue/grievance→SLA/escalation→corrective action/rework/verification/closure journey; proceed through remaining pending IDs by dependency; resolve SCH-16/AUD-20/SEC-12 only with required external approvals; refresh 08–13 only on fresh evidence.
+
+## Current execution update — 2026-12-11 UTC
+
+**Active branch/base:** `arena/78bf6a91-y-is-this-project` / `45c1b00b47a5ae060abfecaa110aa62f3313beda` (merged PR #12). No tracker item is newly VERIFIED. Existing 417 actionable IDs, classifications, priorities, and dispositions are preserved; report 08 remains the complete feature-level source of truth and currently records 0/461 READY TO DISPLAY.
+
+This increment hardens the demo seed against accidental production or remote database targets and adds unit/process negative tests. Current checks: server syntax PASS; server tests 18 PASS / 20 SKIP / 0 FAIL, all 20 skips database-backed; client build PASS (142 modules); dependency audits PASS (0 vulnerabilities each). The attempted browser E2E is BLOCKED because `CHROME_BIN` and the isolated test MongoDB service are unavailable. No positive `_demo` seed, four-role browser tour, full lifecycle acceptance, offline acceptance, load/security assessment, or restore drill ran. No row-level status is advanced on this evidence.
+
+**Next:** arrange a separate loopback `_demo` database plus local `DEMO_PASSWORD` and a browser; execute and inspect seed integrity and four-role Officer→Worker→evidence→review→issue/corrective-action→verification/closure. Then run full MongoDB tests and browser journey on synthetic fixtures. Continue 417-ID work according to preserved priorities; keep all external-approval blockers explicit.

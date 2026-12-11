@@ -15,11 +15,11 @@ function databaseUri(name) {
   return url.toString();
 }
 
-function invokeSeed(uri, password, { omitPassword = false } = {}) {
+function invokeSeed(uri, password, { omitPassword = false, nodeEnv = 'test' } = {}) {
   const env = {
     PATH: process.env.PATH,
     HOME: process.env.HOME,
-    NODE_ENV: 'test',
+    NODE_ENV: nodeEnv,
     MONGO_URI: uri,
   };
   // An explicit empty value prevents a developer's ignored .env from filling
@@ -33,6 +33,20 @@ function invokeSeed(uri, password, { omitPassword = false } = {}) {
     maxBuffer: 8 * 1024 * 1024,
   });
 }
+
+test('demo seed refuses remote MongoDB hosts before making a network connection', () => {
+  const result = invokeSeed('mongodb://demo-db.example.invalid:27017/karmasetu_demo', 'Local-test-demo-password!');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /local MongoDB host/);
+  assert.doesNotMatch(result.stderr, /ENOTFOUND|ECONNREFUSED|Server selection timed out/);
+});
+
+test('demo seed refuses production mode before connecting to MongoDB', () => {
+  const result = invokeSeed('mongodb://127.0.0.1:27017/karmasetu_demo', 'Local-test-demo-password!', { nodeEnv: 'production' });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /NODE_ENV=production/);
+  assert.doesNotMatch(result.stderr, /ECONNREFUSED|Server selection timed out/);
+});
 
 test('safe demo seed creates linked synthetic fixtures and refuses unsafe/repeated runs', { skip: !canRun }, async () => {
   const uri = databaseUri('karmasetu_e2e_test_demo');
