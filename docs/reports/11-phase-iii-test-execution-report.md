@@ -43,3 +43,21 @@ The latest local test run includes unit tests for scoped report columns and form
 3. Run scope-negative and positive tests for role/scheme/jurisdiction access, issue lifecycle, profile/Admin editing, reports, and SLA lease takeover.
 4. Run browser journeys for Officer → Worker → evidence → review → issue/SLA/escalation → corrective action/rework → authorized closure → audit/notification/dashboard/report.
 5. Add accessibility and performance evidence, then rerun all gates and record exact run IDs/commit SHA.
+
+
+## Current execution addendum — 2026-12-11 UTC
+
+**Current branch/HEAD:** `arena/680777ce-y-is-this-project` / `e02ab0212eaf63d50e3ddb969543c83b0c7c1fe5`. The prior historical CI narrative above is superseded for current status by run [48784954697](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48784954697), which failed during `Run server tests`; client build and audits were skipped. `gh run view --log-failed` and artifact download both returned EOF, so the exact failing assertion/setup issue is still UNKNOWN.
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Server syntax | PASS | `npm run check` completed on current workspace. |
+| Server tests | 15 PASS / 0 FAIL / 18 SKIP | `npm test`; every skip is MongoDB-backed. No local MongoDB, Docker, or `KARMASETU_TEST_MONGO_URI` is available. |
+| Client build | PASS | `npm run build`; Vite transformed 141 modules. |
+| Permission policy and seed-safety unit tests | PASS | `server/test/unit/foundation.test.js` validates role/resource/action values, Admin recovery access, `_demo` database requirement, and password length. |
+| Express smoke check | PASS | `/api/health` returned 200; unauthenticated `/api/tasks` returned 401; 12 routers mounted. This is not DB or role-matrix behavior evidence. |
+| Permission persistence/authorization test | SKIPPED | Added to `server/test/integration/auth-scope-issue.test.js`; requires isolated MongoDB DB ending `_test`. |
+| Browser E2E, offline, accessibility, responsive, performance | NOT RUN | No browser test harness/service was executed. |
+| Current CI gate | FAILED | Run 48784954697 failed in server tests; cause unknown due log retrieval EOF. |
+
+The test gate is NOT GREEN. No test was removed or changed to skip in this increment; current local skips are environment-gated DB integration cases.

@@ -373,6 +373,29 @@ test('SLA monitor lease serializes replicas and permits safe expiry takeover', {
   await releaseLease('integration-worker-3');
 });
 
+test('Admin permission matrix persists deny overrides without bypassing route-role gates', { skip: !canRun }, async () => {
+  const PermissionMatrix = require('../../models/PermissionMatrix');
+  const forbiddenAdminPage = await request(app).get('/api/permissions').set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(forbiddenAdminPage.status, 403);
+
+  const current = await request(app).get('/api/permissions').set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(current.status, 200, current.text);
+  const permissions = current.body.data.permissions;
+  permissions.Worker.tasks.read = false;
+  const saved = await request(app).put('/api/permissions').set('Authorization', `Bearer ${adminToken}`).send({ permissions });
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(saved.body.data.permissions.Worker.tasks.read, false);
+  assert.equal(saved.body.data.permissions.Admin.permissions.update, true);
+
+  const denied = await request(app).get('/api/tasks').set('Authorization', `Bearer ${token}`);
+  assert.equal(denied.status, 403);
+  const record = await PermissionMatrix.findById('global').lean();
+  assert.equal(record.permissions.Worker.tasks.read, false);
+  const audit = await require('../../models/AuditLog').findOne({ action: 'permissions.matrix.update' }).lean();
+  assert.ok(audit);
+  await PermissionMatrix.deleteMany({});
+});
+
 test('Admin can edit scoped user details; non-admin edits and last-admin demotion are rejected', { skip: !canRun }, async () => {
   const forbidden = await request(app).patch(`/api/users/${foreignOfficer._id}`).set('Authorization', `Bearer ${officerToken}`).send({ name: 'Unauthorized edit' });
   assert.equal(forbidden.status, 403);

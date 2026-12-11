@@ -23,8 +23,15 @@
 - MongoDB lease coordination has crash/expiry and database-outage edge cases; external notification side effects should remain idempotent. No transactional outbox or durable job queue is claimed.
 - In-process file storage is not suitable for multi-instance production without shared durable storage; see repository deployment guidance.
 - Reports and audit exports remain bounded but synchronous. Load behavior at maximum row volume is not measured.
-- The CRITICAL RBAC permission matrix and its administration UI remain not implemented; existing explicit route gates remain in force and must not be weakened to simulate configurability.
+- At this report's original implementation baseline, the CRITICAL RBAC permission matrix and its administration UI were not implemented. The current execution addendum below records their subsequent implementation as integrated but not verified; existing explicit route gates remain in force.
 
 ## Security disposition
 
 No production-readiness claim is made. Before deployment, require current-head DB CI success, a reviewed permission model, production response headers and proxy configuration, operational secrets/rotation, shared durable evidence storage, backup/restore validation, and a scoped security assessment. Keep the reported dependency-audit results distinct from application security assurance.
+
+
+## Current execution addendum — 2026-12-11 UTC
+
+Current branch/HEAD is `arena/680777ce-y-is-this-project` / `e02ab0212eaf63d50e3ddb969543c83b0c7c1fe5`. RBAC-08/RBAC-09/ADMIN-03 now have a role-resource-action matrix model, Admin API and UI. The matrix acts as a server-side additional access layer; existing explicit route role gates and controller record/scheme/jurisdiction checks remain present. Admin matrix updates are audited. Pure validation unit tests passed (included in 15 local unit passes). Database persistence and denial/IDOR behavior test exists but was skipped because no isolated MongoDB service was available. Treat the implementation as unverified, not as a security acceptance.
+
+The current main CI run 48784954697 failed at server tests and its logs could not be retrieved (EOF). No penetration test, browser test, deployed security-header check, or production readiness evidence was produced in this increment. The prior statement that the permission matrix is entirely unimplemented is superseded; the current state is implemented/integrated but NOT VERIFIED.

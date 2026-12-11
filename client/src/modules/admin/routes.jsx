@@ -16,6 +16,12 @@ const routes = [
     nav: { label: 'Users & Access' },
   },
   {
+    path: '/admin/permissions',
+    element: <PermissionMatrixAdmin />,
+    roles: ['Admin'],
+    nav: { label: 'Permission Matrix' },
+  },
+  {
     path: '/admin/workflows',
     element: <WorkflowAdmin />,
     roles: ['Admin'],

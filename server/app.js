@@ -80,7 +80,8 @@ fs.readdirSync(routesDir)
       console.warn(`[karmasetu] skipped ${file}: no Express router exported`);
       return;
     }
-    app.use(`/api${basePath}`, router);
+    const { enforcePermissionMatrix } = require('./middleware/permissionMatrix');
+    app.use(`/api${basePath}`, enforcePermissionMatrix, router);
     mounted.push(`/api${basePath}`);
   });
 

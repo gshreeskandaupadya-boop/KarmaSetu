@@ -16,6 +16,9 @@ function signToken(user) {
 
 /** Verifies the Bearer token and attaches the live user document. */
 async function authenticate(req, res, next) {
+  // The application-level permission gate may already have validated this
+  // request's live user/session. Reuse that verified context in router gates.
+  if (req.user && req.tokenId) return next();
   try {
     const header = req.headers.authorization || '';
     const [scheme, token] = header.split(' ');

@@ -2,16 +2,17 @@
  * KarmaSetu Phase I seed — `npm run seed` from the repository root
  * (or `npm run seed` inside server/).
  *
- * Idempotent: it clears the Phase I collections and recreates a coherent demo
- * data set so the college demo always starts from the same state.
+ * Safe by default: creates demo fixtures only in an empty *_demo database;
+ * reruns refuse to overwrite data. To repeat the demo, configure a fresh
+ * disposable *_demo database and provide a fresh local DEMO_PASSWORD.
  *
  * Creates:
  *   - 3 schemes (VBGRAMG, JJM, SBMG)
  *   - 3 workflow definitions imported from Member A's workflows.data.js
- *   - 1 admin, 2 officers, 3 supervisors (password Test@1234)
- *   - 9 tasks across schemes and statuses, 2 with evidence
- *   - 4 issues
- *   - 7 audit entries forming a valid SHA256 hash chain
+ *   - 1 admin, 2 officers, 3 supervisors, 1 Worker (local DEMO_PASSWORD)
+ *   - 10 tasks across schemes and statuses, 2 metadata-only evidence rows
+ *   - 5 synthetic issues and 1 pending corrective action
+ *   - audit entries forming a SHA-256 hash chain
  */
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
@@ -28,9 +29,11 @@ const Task = require('../models/Task');
 const Evidence = require('../models/Evidence');
 const Issue = require('../models/Issue');
 const AuditLog = require('../models/AuditLog');
+const CorrectiveAction = require('../models/CorrectiveAction');
 const { appendAudit } = require('../services/auditChain');
+const { validateSeedConfig } = require('./seedPolicy');
 
-const PASSWORD = 'Test@1234';
+const PASSWORD = String(process.env.DEMO_PASSWORD || '');
 const DAY = 24 * 60 * 60 * 1000;
 
 const SCHEMES = [
@@ -60,15 +63,16 @@ function stageLabel(workflow, key, fallback) {
 
 async function seed() {
   await connectDB();
-  // Seed is intentionally safe-by-default. It only runs against an empty
-  // application database and never truncates live records or audit history.
-  const protectedModels = [User, Scheme, WorkflowDefinition, Task, Evidence, Issue, AuditLog];
-  const existingCounts = await Promise.all(protectedModels.map((Model) => Model.countDocuments()));
+  // Never seed production/development databases by accident: use the dedicated
+  // *_demo database, a non-default demo password, and an entirely empty DB.
+  validateSeedConfig(mongoose.connection.name, PASSWORD);
+  const collections = await mongoose.connection.db.listCollections({}, { nameOnly: true }).toArray();
+  const existingCounts = await Promise.all(collections.map(({ name }) => mongoose.connection.db.collection(name).countDocuments()));
   if (existingCounts.some((count) => count > 0)) {
     throw new Error('Refusing to seed a non-empty database. Use a fresh development database; this seeder never deletes or overwrites records.');
   }
   // eslint-disable-next-line no-console
-  console.log('[seed] connected to an empty database; creating demo records');
+  console.log('[seed] connected to an empty *_demo database; creating synthetic demo records');
 
   /* ------------------------------------------------------------------ */
   /* Schemes + workflow definitions                                      */
@@ -156,6 +160,14 @@ async function seed() {
       schemes: [schemeByCode.VBGRAMG._id],
       jurisdiction: { district: 'Belagavi', block: 'Khanapur', gramPanchayat: 'Idnal' },
     },
+    {
+      name: 'Demo Worker One',
+      email: 'worker.demo@karmasetu.dev',
+      passwordHash,
+      role: 'Worker',
+      schemes: [schemeByCode.SBMG._id],
+      jurisdiction: { district: 'Ramanagara', block: 'Ramanagara', gramPanchayat: 'Chikkaballi' },
+    },
   ]);
 
   const byEmail = userDocs.reduce((acc, doc) => ({ ...acc, [doc.email]: doc }), {});
@@ -165,6 +177,7 @@ async function seed() {
   const supRam = byEmail['supervisor.ramanagar@karmasetu.dev'];
   const supMys = byEmail['supervisor.mysuru@karmasetu.dev'];
   const supBel = byEmail['supervisor.belagavi@karmasetu.dev'];
+  const demoWorker = byEmail['worker.demo@karmasetu.dev'];
 
   /* ------------------------------------------------------------------ */
   /* Tasks                                                               */
@@ -299,6 +312,20 @@ async function seed() {
       stageKey: 'assignment',
       deadline: new Date(now + 2 * DAY),
       externalRefs: { nmmsRef: '', eShramRef: 'ESHRAM-KA-4471' },
+    },
+    {
+      title: 'Demo worker task — Chikkaballi soak pit check',
+      description: 'Synthetic demonstration task assigned to the demo Worker account.',
+      code: 'SBMG',
+      worksite: { name: 'Demo worksite, Chikkaballi', lat: 12.729100, lng: 77.263900 },
+      jurisdiction: { district: 'Ramanagara', block: 'Ramanagara', gramPanchayat: 'Chikkaballi' },
+      assignedTo: demoWorker._id,
+      assignedBy: officerRam._id,
+      priority: 'medium',
+      status: 'assigned',
+      stageKey: 'assignment',
+      deadline: new Date(now + 4 * DAY),
+      externalRefs: { nmmsRef: '', eShramRef: '', misRef: '' },
     },
   ];
 
@@ -439,7 +466,27 @@ async function seed() {
       routedTo: admin._id,
       slaDueAt: new Date(now + 5 * DAY),
     },
+    {
+      isSynthetic: true,
+      task: taskDocs[9]._id,
+      raisedBy: officerRam._id,
+      type: 'quality',
+      severity: 'medium',
+      description: 'Synthetic demo issue raised for the Worker task; capture a follow-up inspection photo.',
+      status: 'corrective_action',
+      routedTo: officerRam._id,
+      slaDueAt: new Date(now + 3 * DAY),
+    },
   ]);
+  const correctiveActionDocs = await CorrectiveAction.create({
+    issue: issueDocs[4]._id,
+    assignedTo: demoWorker._id,
+    assignedBy: officerRam._id,
+    description: 'Revisit the synthetic Chikkaballi worksite and submit corrective inspection evidence.',
+    deadline: new Date(now + 2 * DAY),
+    status: 'pending',
+    history: [{ status: 'pending', at: new Date(now), by: officerRam._id, note: 'Synthetic demonstration assignment' }],
+  });
 
   /* ------------------------------------------------------------------ */
   /* Audit log — use the same production append-only writer              */
@@ -449,6 +496,7 @@ async function seed() {
     ...taskDocs.slice(0, 2).map((task) => ({ action: 'task.seed', entityType: 'Task', entityId: String(task._id), payload: { scheme: String(task.scheme), demo: true } })),
     ...evidenceDocs.map((evidence) => ({ action: 'evidence.seed', entityType: 'Evidence', entityId: String(evidence._id), payload: { task: String(evidence.task), demo: true } })),
     ...issueDocs.map((issue) => ({ action: 'issue.seed', entityType: 'Issue', entityId: String(issue._id), payload: { type: issue.type, demo: true } })),
+    ...correctiveActionDocs.map((action) => ({ action: 'corrective_action.seed', entityType: 'CorrectiveAction', entityId: String(action._id), payload: { issue: String(action.issue), assignedTo: String(action.assignedTo), demo: true } })),
   ];
   for (const entry of auditSeeds) {
     // eslint-disable-next-line no-await-in-loop
@@ -466,6 +514,7 @@ async function seed() {
     tasks: taskDocs.length,
     evidence: evidenceDocs.length,
     issues: issueDocs.length,
+    correctiveActions: correctiveActionDocs.length,
     auditEntries: auditCount,
   };
 
@@ -475,13 +524,14 @@ async function seed() {
   if (require.main === module) {
     // eslint-disable-next-line no-console
     console.log(`
-Demo credentials (password for all: ${PASSWORD})
+Demo credentials (password for all accounts is the local DEMO_PASSWORD)
   Admin       admin@karmasetu.dev
   Officer     officer.ramanagar@karmasetu.dev   (VB-G RAM G, SBM-G · Ramanagara)
   Officer     officer.mysuru@karmasetu.dev      (JJM, SBM-G · Mysuru)
   Supervisor  supervisor.ramanagar@karmasetu.dev
   Supervisor  supervisor.mysuru@karmasetu.dev
   Supervisor  supervisor.belagavi@karmasetu.dev
+  Worker      worker.demo@karmasetu.dev        (SBM-G · Ramanagara)
 `);
   }
 
