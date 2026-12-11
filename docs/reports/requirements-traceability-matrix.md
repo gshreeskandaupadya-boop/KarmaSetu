@@ -12,7 +12,7 @@
 | M1.2 | Live profile/session revalidation, logout/revocation | A; M1.1 | IMPLEMENTED | `Session` model; DB integration BLOCKED |
 | M1.3 | Admin user create, activation/deactivation, role/scheme/jurisdiction assignment | A; M2 | IMPLEMENTED (email provider/reset flow not included) | Syntax/build only; DB authorization BLOCKED |
 | M1.4 | User password change, admin reset, session invalidation | A; M1.1 | IMPLEMENTED (self-service password-change form now integrated at `/account/security`; email self-reset remains unconfigured) | MongoDB integration assertion added for change/current-password validation, old-session revocation, and new-password login; local DB unavailable, current-branch CI pending |
-| M1.5 | Failed login throttling | A; M1.1 | IMPLEMENTED (process-local only) | BLOCKED (needs HTTP/DB and multi-instance tests) |
+| M1.5 | Failed login throttling | A; M1.1 | INTEGRATED (MongoDB fixed-window buckets, unique index/TTL, HMAC-keyed IP identity; fail closed on shared-store failure) | HMAC-window unit test passes; DB test for eight failures/429 and hashed key added, awaiting MongoDB CI; multi-instance behavior not yet load-tested |
 | M2.1 | Controlled role set includes Admin/Officer/Supervisor/Worker | A; M1 | IMPLEMENTED | Unit checks Worker scope; end-to-end BLOCKED |
 | M2.2 | Scheme/district/block/GP query scope | A; M1 | IMPLEMENTED | Pure scope tests pass; full endpoint matrix BLOCKED |
 | M2.3 | Supervisor/Worker own-assignment restrictions and IDOR prevention | A+B; M2.2 | IMPLEMENTED | Pure unit tests pass; Mongo/API tests BLOCKED |
@@ -35,7 +35,7 @@
 | M6.2 | Rejected evidence creates typed issue and reference | C; M6.1 | IMPLEMENTED | DB lifecycle test BLOCKED |
 | M6.3 | Validation comments/discrepancy flag/complete decision history | C; M6.1 | IMPLEMENTED (Officer/Admin discrepancy flag; append-only review history for flag/validate/reject; issue console and task evidence viewer show flag/history) | Role-denial, flag, duplicate-conflict and audit assertions passed in MongoDB CI run 48741970551; flag resolution and wider task-scope tests outstanding |
 | M7.1 | Issue/grievance intake, reference number and category/severity | C; M2 | IMPLEMENTED | DB/API test BLOCKED |
-| M7.2 | Escalation routing and workflow matrix/history | C; M3/M7.1 | IN PROGRESS (configured transitions/routing role; no configurable role-to-user authority matrix UI) | DB/API test BLOCKED |
+| M7.2 | Escalation routing and workflow matrix/history | C; M3/M7.1 | IN PROGRESS (configured transition/routing role and per-issue assignment to an active scoped Officer/Admin with audit/history/notifications; global configurable role-to-user authority mapping remains absent) | Issue assignment DB test added for candidate scope, persistence and audit; pending MongoDB CI |
 | M7.3 | SLA due calculation, overdue processing, notifications | C; M7.2/M14 | IN PROGRESS (rule-derived SLA and process-local periodic monitor) | Scheduler/duplicate/DB tests BLOCKED; multi-instance unsafe without lease |
 | M8.1 | Corrective action assignment, deadline, progress | C; M7 | IMPLEMENTED API/UI | DB lifecycle tests BLOCKED |
 | M8.2 | Corrective evidence, rework, action history | C; M5/M8.1/M9 | IMPLEMENTED basic workflow; actions retain history; corrective evidence is linked | DB/file tests BLOCKED |
@@ -63,7 +63,7 @@
 
 | Test ID | Scenario | Status | Evidence / blocker |
 |---|---|---|---|
-| T01 | Invalid login / account enumeration | IN PROGRESS | Generic unknown-email/wrong-password 401 assertion passed in MongoDB CI run 48739902648; throttling/boundary tests outstanding |
+| T01 | Invalid login / account enumeration | IN PROGRESS | Generic unknown-email/wrong-password 401 passed in prior MongoDB CI; new shared Mongo login-throttle test for eight failures/429 added but current branch CI pending |
 | T02 | Expired/tampered/wrong-audience/revoked JWT | IN PROGRESS | Code checks/session; no integration test |
 | T03 | Unauthorized role | IN PROGRESS | Unauthenticated/invalid bearer and scheme-admin role denial cases passed in CI run 48739902648; full endpoint role matrix not tested |
 | T04 | Cross-jurisdiction and cross-scheme IDOR | IN PROGRESS | Worker task-list/foreign-task detail API assertions passed in CI run 48739403599; cross-scheme and broader endpoint matrix remain outstanding |
@@ -71,12 +71,12 @@
 | T06 | Invalid image / spoofed MIME / >5 MiB | IN PROGRESS | Magic-byte test passes; multipart/size integration blocked |
 | T07 | Duplicate evidence / before task start | IN PROGRESS | Guards exist; DB tests blocked |
 | T08 | Invalid workflow transition / version change | IN PROGRESS | Integration assertion added: invalid edge rejected and configured final edge persists closed status/stage/history; MongoDB run blocked locally; stale-version DB case outstanding |
-| T09 | Issue creation / unauthorized escalation | IN PROGRESS | Worker own-task and foreign-task issue assertions passed in CI run 48739403599; escalation role tests outstanding |
+| T09 | Issue creation / unauthorized escalation | IN PROGRESS | Worker own/foreign task creation checks passed in prior CI; current branch adds issue reviewer assignment role/scheme/jurisdiction checks with audit assertions, pending MongoDB run; escalation matrix tests remain outstanding |
 | T10 | SLA overdue detection and notification deduplication | BLOCKED | Monitor code exists; scheduler/DB tests unavailable |
 | T11 | Corrective rejection / failed verification / unauthorized close | IN PROGRESS | Corrective-action verified path now closes linked task with final stage/status history and audit; corrective-action lifecycle, failure, wrong-role/scope DB assertions not yet run |
 | T12 | Audit record tampering / concurrent writes | BLOCKED | Hash unit tests pass; Mongo concurrency/tamper run unavailable |
 | T13 | Offline sync / duplicate retry / conflict | BLOCKED | Client implementation exists; browser E2E unavailable |
-| T14 | Pagination/filtering and report authorization | IN PROGRESS | Query/report code exists; DB/API tests blocked |
+| T14 | Pagination/filtering and report authorization | IN PROGRESS | Issue search/pagination/scoped exclusion integration assertion added; MongoDB run pending; report authorization DB coverage remains outstanding |
 | T15 | CSV/PDF correctness | IN PROGRESS | 4 pure report/upload tests pass; real viewer tests absent |
 | T16 | DB failure and frontend API failure | BLOCKED | No API integration harness/browser test |
 | T17 | Full Officer→Worker→evidence→issue→corrective action→verification→closure | BLOCKED | No complete lifecycle test executed |

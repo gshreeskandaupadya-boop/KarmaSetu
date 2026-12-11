@@ -4,6 +4,8 @@ const { computeHash, canonicalPayload } = require('../../services/auditChain');
 const WorkflowDefinition = require('../../models/WorkflowDefinition');
 const { sameJurisdiction, canAccessTask, scopeFilter } = require('../../middleware/scope');
 const { validateWorkflow, resolveIssueTransition } = require('../../services/workflowEngine');
+const { bucketIdentity, MAX_FAILURES, WINDOW_MS } = require('../../middleware/loginRateLimit');
+const LoginAttemptBucket = require('../../models/LoginAttemptBucket');
 const { workflows } = require('../../seed/workflows.data');
 
 const baseAudit = {
@@ -35,6 +37,28 @@ test('audit hash binds sequence, actor, payload, timestamp, and previous link', 
 test('canonical payload sorts object keys recursively and preserves array order', () => {
   assert.deepEqual(canonicalPayload({ z: 1, a: { y: 2, b: 3 } }), { a: { b: 3, y: 2 }, z: 1 });
   assert.deepEqual(canonicalPayload([2, 1]), [2, 1]);
+});
+
+test('login throttle derives a privacy-preserving fixed-window identity', () => {
+  const previous = process.env.RATE_LIMIT_HMAC_SECRET;
+  process.env.RATE_LIMIT_HMAC_SECRET = 'unit-test-independent-throttle-secret-32-chars';
+  try {
+    const first = bucketIdentity({ ip: '192.0.2.10' }, 1234);
+    const same = bucketIdentity({ ip: '192.0.2.10' }, 1235);
+    const nextWindow = bucketIdentity({ ip: '192.0.2.10' }, WINDOW_MS + 1);
+    const otherIp = bucketIdentity({ ip: '192.0.2.11' }, 1234);
+    assert.equal(first.key, same.key);
+    assert.notEqual(first.window, nextWindow.window);
+    assert.notEqual(first.key, otherIp.key);
+    assert.match(first.key, /^[a-f0-9]{64}$/);
+    assert.equal(first.key.includes('192.0.2.10'), false);
+    assert.equal(MAX_FAILURES, 8);
+    assert.ok(Array.isArray(LoginAttemptBucket.schema.indexes()));
+    assert.ok(LoginAttemptBucket.schema.indexes().some(([fields, options]) => fields.key === 1 && fields.window === 1 && options.unique));
+  } finally {
+    if (previous === undefined) delete process.env.RATE_LIMIT_HMAC_SECRET;
+    else process.env.RATE_LIMIT_HMAC_SECRET = previous;
+  }
 });
 
 test('workflow validation rejects missing, duplicate, and unknown stages/transitions', () => {

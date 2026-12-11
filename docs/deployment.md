@@ -15,7 +15,7 @@ npm run install:all
 cp .env.example .env
 ```
 
-Set `MONGO_URI` to a development database dedicated to KarmaSetu. Set `JWT_SECRET` to a cryptographically random value of at least 32 characters. Set `CLIENT_ORIGIN` to the exact allowed browser origin(s), comma-separated. Never commit `.env` or uploaded files.
+Set `MONGO_URI` to a development database dedicated to KarmaSetu. Set `JWT_SECRET` to a cryptographically random value of at least 32 characters. Set `RATE_LIMIT_HMAC_SECRET` to a separate random value (recommended; the server falls back to `JWT_SECRET`) so login throttling stores keyed hashes rather than raw client IPs. Login-failure buckets are shared through MongoDB; the `/auth/login` route fails closed with HTTP 503 if the throttle store is unavailable. Set `CLIENT_ORIGIN` to the exact allowed browser origin(s), comma-separated. Never commit `.env` or uploaded files.
 
 ```bash
 # Create demo data only on an empty database. The seeder refuses a non-empty DB.
@@ -45,7 +45,7 @@ The repository currently has Node built-in unit tests and a GitHub Actions quali
 ## Production checklist (not automated yet)
 
 1. Build client: `npm --prefix client run build`; serve static assets from TLS-enabled web server.
-2. Run API behind trusted HTTPS reverse proxy; set strict `CLIENT_ORIGIN`, `MONGO_URI`, long random JWT secret, timeouts, DB auth/TLS, least-privilege DB user and backup policy.
+2. Run API behind a trusted HTTPS reverse proxy; set strict `CLIENT_ORIGIN`, `MONGO_URI`, independent random JWT and `RATE_LIMIT_HMAC_SECRET` values, timeouts, DB auth/TLS, least-privilege DB user and backup policy. Configure the ingress/static host to emit CSP, HSTS and other security headers; Vite preview/build CSP does not replace production ingress policy. Set Express `trust proxy` only to the exact trusted proxy topology before relying on forwarded client IPs for login throttling.
 3. Configure persistent shared evidence storage before multi-instance deployment.
 4. Deploy one designated SLA monitor or implement a distributed lease/queue; current timer is process-local.
 5. Configure production DB role permissions and independent audit-head anchoring.
