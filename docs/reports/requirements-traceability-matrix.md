@@ -57,7 +57,7 @@
 | M16.1 | Offline task cache and IndexedDB evidence queue | B; M15 | IMPLEMENTED basic client path | No browser IndexedDB/E2E test |
 | M16.2 | Auto sync/retry/duplicate reconciliation/conflict/status | B; M16.1 | IN PROGRESS (reconnect sync/reconcile/retry; upload progress/conflict resolution UI incomplete) | Browser network-loss tests BLOCKED |
 | M17.1 | Admin user/workflow configuration | A; M1/M3 | IMPLEMENTED basic User/Workflow admin views | DB test BLOCKED |
-| M17.2 | Admin scheme/SLA/escalation/system settings UI | A/C; M3/M7 | NOT STARTED (no scheme CRUD/settings UI) | — |
+| M17.2 | Admin scheme/SLA/escalation/system settings UI | A/C; M3/M7 | IN PROGRESS (Admin can manage fixed supported scheme catalogue and active state with safeguards; workflow JSON editor covers SLA/escalation; general system settings and arbitrary scheme creation intentionally absent) | New API/UI and integration assertions added; CI execution pending |
 
 ## Test scenario register (§13)
 
@@ -86,7 +86,7 @@
 | Gate | Result |
 |---|---|
 | `npm --prefix server run check` | PASS (all server JavaScript syntax) |
-| `npm --prefix server test` | PASS locally: 12 unit tests passed; 5 MongoDB integration cases skipped because no `KARMASETU_TEST_MONGO_URI` is available. CI is configured with disposable MongoDB; branch CI result pending. |
+| `npm --prefix server test` | GitHub Actions run 48739403599 passed with 12 unit + initial 5 integration cases against MongoDB 7. Current suite has 7 integration cases; 2 new scheme-admin tests await CI. Local run passes 12 units and skips all 7 integration cases without `KARMASETU_TEST_MONGO_URI`. |
 | `npm --prefix client run build` | PASS (Vite production build) |
 | `git diff --check` | PASS |
 | `npm --prefix server audit` + `npm --prefix client audit` | PASS (0 advisories) |

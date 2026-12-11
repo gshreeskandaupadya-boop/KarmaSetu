@@ -1,7 +1,14 @@
 import WorkflowAdmin from './pages/WorkflowAdmin';
 import UserAdmin from './pages/UserAdmin';
+import SchemeAdmin from './pages/SchemeAdmin';
 
 const routes = [
+  {
+    path: '/admin/schemes',
+    element: <SchemeAdmin />,
+    roles: ['Admin'],
+    nav: { label: 'Scheme Catalogue' },
+  },
   {
     path: '/admin/users',
     element: <UserAdmin />,
