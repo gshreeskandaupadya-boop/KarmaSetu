@@ -7,6 +7,8 @@ const { validateWorkflow, resolveIssueTransition } = require('../../services/wor
 const { bucketIdentity, MAX_FAILURES, WINDOW_MS } = require('../../middleware/loginRateLimit');
 const LoginAttemptBucket = require('../../models/LoginAttemptBucket');
 const { workflows } = require('../../seed/workflows.data');
+const { defaultMatrix, normalizeMatrix, permissionTarget, isPermissionAllowed } = require('../../config/permissionMatrix');
+const { validateSeedConfig } = require('../../seed/seedPolicy');
 
 const baseAudit = {
   sequence: 3,
@@ -94,6 +96,32 @@ test('non-admin scope denies missing scheme grants and cross-jurisdiction task I
   assert.deepEqual(scopeFilter(user).scheme, { $in: [] });
   assert.equal(canAccessTask(user, task), false);
   assert.equal(sameJurisdiction({ role: 'Officer', jurisdiction: {} }, task.jurisdiction), false);
+});
+
+test('permission matrix validates role/resource/action entries and never locks Admin out of its controls', () => {
+  const matrix = defaultMatrix();
+  assert.deepEqual(permissionTarget('/api/tasks', 'GET'), { resource: 'tasks', action: 'read' });
+  assert.deepEqual(permissionTarget('/api/issues', 'POST'), { resource: 'issues', action: 'create' });
+  assert.equal(isPermissionAllowed(matrix, 'Worker', 'tasks', 'read'), true);
+  assert.equal(isPermissionAllowed(matrix, 'Worker', 'tasks', 'delete'), false);
+  assert.equal(isPermissionAllowed(matrix, 'Worker', 'audit', 'read'), false);
+  assert.equal(isPermissionAllowed(matrix, 'Supervisor', 'users', 'update'), true);
+  assert.equal(isPermissionAllowed(matrix, 'Officer', 'permissions', 'read'), false);
+  matrix.Worker.tasks.read = false;
+  assert.equal(isPermissionAllowed(matrix, 'Worker', 'tasks', 'read'), false);
+  assert.throws(() => normalizeMatrix({ Alien: {} }), /Unknown role/);
+  assert.throws(() => normalizeMatrix({ Worker: { tasks: { read: 'yes' } } }), /must be boolean/);
+  const restricted = normalizeMatrix({ Admin: { permissions: { read: false, update: false } }, Worker: { tasks: { read: false } } });
+  assert.equal(restricted.Admin.permissions.read, true);
+  assert.equal(restricted.Admin.permissions.update, true);
+  assert.equal(restricted.Worker.tasks.read, false);
+});
+
+test('demo seeder requires a dedicated _demo database and a strong local password', () => {
+  assert.equal(validateSeedConfig('karmasetu_demo', 'unique-local-demo-password'), true);
+  assert.equal(validateSeedConfig('KARMASETU_DEMO', 'unique-local-demo-password'), true);
+  assert.throws(() => validateSeedConfig('karmasetu', 'unique-local-demo-password'), /must end in _demo/);
+  assert.throws(() => validateSeedConfig('karmasetu_demo', 'short'), /12–128/);
 });
 
 test('worker and supervisor task access is limited to the assigned account', () => {

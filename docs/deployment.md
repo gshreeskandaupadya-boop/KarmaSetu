@@ -12,13 +12,14 @@
 git clone <repository-url>
 cd Y_is_this_project
 npm run install:all
-cp .env.example .env
+cp .env.demo.example .env
+# Edit .env: use unique local-only JWT_SECRET, RATE_LIMIT_HMAC_SECRET, and DEMO_PASSWORD values.
 ```
 
-Set `MONGO_URI` to a development database dedicated to KarmaSetu. Set `JWT_SECRET` to a cryptographically random value of at least 32 characters. Set `RATE_LIMIT_HMAC_SECRET` to a separate random value (recommended; the server falls back to `JWT_SECRET`) so login throttling stores keyed hashes rather than raw client IPs. Login-failure buckets are shared through MongoDB; the `/auth/login` route fails closed with HTTP 503 if the throttle store is unavailable. Set `CLIENT_ORIGIN` to the exact allowed browser origin(s), comma-separated. Never commit `.env` or uploaded files.
+The demo template uses a separate `karmasetu_demo` database. Keep the database name suffix `_demo`; the seeder refuses all other database names. Set `JWT_SECRET` to a cryptographically random value of at least 32 characters, `RATE_LIMIT_HMAC_SECRET` to a different random value, and `DEMO_PASSWORD` to a unique 12–128 character local-only password. Login-failure buckets are shared through MongoDB; `/auth/login` fails closed with HTTP 503 if the throttle store is unavailable. Set `CLIENT_ORIGIN` to the exact allowed browser origin(s), comma-separated. Never commit `.env` or uploaded files. `.env.demo.example` is a template, not a credential store.
 
 ```bash
-# Create demo data only on an empty database. The seeder refuses a non-empty DB.
+# Seeder requires *_demo DB, DEMO_PASSWORD, and an empty database. It refuses non-empty DBs.
 npm run seed
 
 # Run client and API
@@ -30,7 +31,7 @@ npm run dev
 - Health (process/router only): `http://localhost:5000/api/health`
 - Uploads are private and returned through authenticated `/api/evidence/file/:id`.
 
-Demo password is `Test@1234` for all accounts listed in README. Use only on isolated development data and change passwords immediately if reusing accounts.
+The seed creates Admin, Officer, Supervisor, and Worker accounts using the local `DEMO_PASSWORD`; it prints the account emails but not the password value. Seeded evidence rows are metadata-only and contain no uploaded photo bytes. The synthetic issue/corrective-action fixtures are test/demo data, not authoritative government records.
 
 ## Quality gates
 

@@ -10,21 +10,21 @@
 - API: Node.js, Express, Mongoose, MongoDB, JWT, bcrypt, Multer.
 - File capture: local development storage behind authenticated API access; no public evidence directory serving.
 - Offline capture: IndexedDB task cache/evidence queue; local queue is distinct from server acceptance.
-- Testing: Node built-in test runner for pure unit tests. Integration and browser E2E harnesses remain future work.
+- Testing: Node built-in test runner for unit and MongoDB-backed integration tests. Browser E2E/offline automation remains absent.
 
 ## Quick start
 
-Prerequisites: Node.js 20+, npm, MongoDB. Use a development DB; the demo seeder **refuses a non-empty database** and never clears data/audit history.
+Prerequisites: Node.js 20+, npm, and MongoDB. For the repeatable demo, use the separate `karmasetu_demo` database and synthetic fixtures only. The seeder requires a database name ending in `_demo`, a 12–128 character `DEMO_PASSWORD`, and an entirely empty database; it refuses any non-empty database and never clears data/audit history.
 
 ```bash
 npm run install:all
-cp .env.example .env
-# Set MONGO_URI and a random JWT_SECRET of at least 32 characters.
+cp .env.demo.example .env
+# Replace JWT_SECRET, RATE_LIMIT_HMAC_SECRET, and DEMO_PASSWORD with unique local-only values.
 npm run seed
 npm run dev
 ```
 
-Client defaults to `http://localhost:5173`; API defaults to `http://localhost:5000/api`. `.env` is ignored by Git. Never commit secrets or uploaded evidence.
+Client defaults to `http://localhost:5173`; API defaults to `http://localhost:5000/api`. `.env` is ignored by Git. Never commit secrets or uploaded evidence. The seed contains Admin, Officer, Supervisor, and Worker accounts, synthetic workflow records, issues, and a pending corrective action. All demo accounts use the local `DEMO_PASSWORD`.
 
 Quality gates:
 
@@ -34,12 +34,12 @@ npm --prefix server test
 npm --prefix client run build
 ```
 
-The seeder creates synthetic demo records only on an empty dev database. Demo accounts use password `Test@1234`; never reuse them outside isolated development. See `docs/deployment.md`.
+The seeder creates synthetic demo records only on an empty database ending `_demo` and requires a local `DEMO_PASSWORD` (12–128 characters). It provisions Admin, Officer, Supervisor, and Worker accounts; never reuse the local demo password outside this isolated environment. See `docs/deployment.md`.
 
 ## Current integrated capabilities
 
 - Live-user JWT/session authentication; logout, password change, Admin password reset and account activation controls.
-- Role, scheme and jurisdiction scope enforcement at query/resource access level.
+- Role, scheme and jurisdiction scope enforcement at query/resource access level, with an Admin-managed server-enforced resource/action permission matrix as an additional configurable layer.
 - Per-scheme versioned workflows with explicit task/issue transitions and pinned versions.
 - Task create/assign/start, task comments, filtering/pagination, cross-scheme reference storage.
 - Evidence JPG/PNG upload (5 MiB), signature header check, geolocation/manual disclosure, private authenticated preview/download.
@@ -62,8 +62,8 @@ This feature list describes implemented code, **not a claim that all features ha
 
 ## Important limitations
 
-- MongoDB/API/E2E tests have not run in this sandbox. No `VERIFIED` feature is asserted here.
-- Audit append serialization and login throttling are process-local. Production multi-instance deployment requires replica-set transactions/central coordination and independent hash-head anchoring.
+- MongoDB/API integration tests were not run in this sandbox; all 18 DB-backed tests are skipped without `KARMASETU_TEST_MONGO_URI`. Browser/E2E tests have not run. The permission matrix integration test is also unverified.
+- Audit append serialization is process-local; login-failure throttling uses MongoDB-backed buckets. Production multi-instance deployment still requires audit sequencing/transaction review and independent hash-head anchoring.
 - The browser holds a bearer token in localStorage; XSS risk and cookie/CSRF alternatives require security review.
 - Email delivery, external government integrations, production object storage, and an official policy engine are not configured or claimed.
 - Password reset by email, complete edit/reassignment flows, all worker issue-reporting UI, comprehensive admin settings, a complete accessibility/browser audit, and E2E regression suite remain outstanding.

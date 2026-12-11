@@ -20,10 +20,21 @@ Base path: `/api`. All protected requests use `Authorization: Bearer <JWT>`. The
 | GET | `/users/:id` | Admin/Officer | Scope checked; passwords/secrets never selected. |
 | PATCH | `/users/:id/status` | Admin | `{isActive:boolean}`; disables active sessions; protects last active Admin. |
 | PATCH | `/users/:id/password` | Admin | `{newPassword}`; 12–128 chars; revokes sessions. |
+| PATCH | `/users/:id` | Admin | Allowlisted name/email/role/scheme/jurisdiction edits; access changes revoke sessions and write audit. |
+| PATCH | `/users/me/profile` | Authenticated | `{name}` only; callers cannot change role, email, scheme or jurisdiction. |
 | GET | `/users/me/summary` | Authenticated | Scoped task counts by status. |
 | GET | `/schemes` | Authenticated | Admin catalogue or only assigned active schemes. |
 | GET | `/schemes/admin` | Admin | Full catalogue including inactive records. |
 | PATCH | `/schemes/:id` | Admin | Update display name/description or active state; code is immutable. Deactivation is rejected while an active workflow, open task, or unresolved issue exists. Updates are audited. |
+
+## Permissions administration
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| GET | `/permissions` | Admin | Returns the saved role/resource/action matrix, or the default matrix if no override has been saved. |
+| PUT | `/permissions` | Admin | `{permissions}` updates booleans for the fixed role/resource/action vocabulary. Validation rejects unknown keys/types; Admin access to this control is retained. Update is audited. |
+
+The matrix is checked server-side on authenticated API requests. Explicit route-role gates and record-level scheme, jurisdiction, and assignment checks remain in effect; the matrix cannot bypass those checks. On endpoints without an explicit route-role list, this matrix is the role-level policy. The current implementation stores a single shared matrix document; verify DB behavior before relying on it.
 
 ## Workflows and tasks
 
@@ -82,4 +93,4 @@ Base path: `/api`. All protected requests use `Authorization: Bearer <JWT>`. The
 | GET | `/audit/:sequence` | Admin | Entry detail plus integrity result. |
 | GET | `/health` | Public | API process/routed path list; does not guarantee DB health. |
 
-**Operational note:** endpoints with persistent side effects must be tested against a MongoDB replica set before production. Current local development uses a process-local audit append queue and process-local login limiter; these are not distributed coordination mechanisms.
+**Operational note:** endpoints with persistent side effects must be tested against an isolated MongoDB `_test` database and a replica set before production. Login throttling uses MongoDB-backed buckets; audit append serialization is process-local and is not a distributed sequencing mechanism. Do not treat the audit hash chain as tamper-proof.

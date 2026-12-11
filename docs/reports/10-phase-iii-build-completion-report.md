@@ -35,3 +35,8 @@ The authoritative audit contains 461 unique entries and 417 actionable checklist
 - Complete critical RBAC permission-matrix behavior and its administration UI without weakening existing server route/scope guards.
 - Continue the remaining high- and medium-priority audit items, lifecycle coverage, cross-module integration, browser/accessibility checks, and operational hardening.
 - Keep reports 11–13 synchronized with subsequent implementation and verification evidence. They currently record the partial state and explicitly defer final acceptance.
+
+
+## Current execution addendum — 2026-12-11 UTC
+
+This report's header commit/branch records the prior Phase III increment. Current execution is on `arena/680777ce-y-is-this-project` at `e02ab0212eaf63d50e3ddb969543c83b0c7c1fe5`. Added the RBAC-08/09 and ADMIN-03 permission-matrix server/API/Admin UI paths, with unit and MongoDB integration tests. Current client build PASS (Vite 141 modules); server syntax PASS; app smoke PASS (`/api/health` 200, unauthenticated `/api/tasks` 401, 12 routers); local server tests report 15 PASS / 0 FAIL / 18 SKIP. The integration assertion is skipped locally. The safe demo seed now enforces `_demo` plus local `DEMO_PASSWORD` and includes Worker/corrective-action fixtures, but it was not executed without MongoDB. Latest main Actions run 48784954697 failed at server tests, so Phase III remains incomplete and acceptance is not claimed.

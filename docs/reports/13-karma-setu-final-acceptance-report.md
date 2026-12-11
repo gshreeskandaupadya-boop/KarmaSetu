@@ -13,7 +13,7 @@ The work in this branch is a partial implementation increment, not the completed
 ## Criteria not met
 
 - Not every actionable audit item has been implemented; 29 are NOT STARTED and 75 remain IN PROGRESS.
-- The critical RBAC permission matrix and permission-matrix administration UI are still outstanding.
+- The critical RBAC permission matrix and Admin UI have been implemented in the current execution, but their MongoDB persistence/authorization test is skipped locally, browser verification is absent, and current CI failed; they remain unverified and are not accepted.
 - Current-branch database integration tests have not passed. Seventeen DB-backed cases skip locally without `KARMASETU_TEST_MONGO_URI`; two PR checks failed during `npm --prefix server test` on earlier commits. The failed assertion details could not be obtained because Actions log retrieval returned EOF. A later email-regex fix and the latest lease/report changes have no successful current-head CI run.
 - The end-to-end Officer → Worker → evidence → review → issue/SLA/escalation → corrective action/rework → authorized closure → audit/notification/dashboard/report lifecycle has not been demonstrated as one verified journey.
 - Browser/E2E, accessibility, representative performance/load, production-header validation, backup/restore, and deployment acceptance remain unperformed.
@@ -47,3 +47,12 @@ The work in this branch is a partial implementation increment, not the completed
 6. Update tracker and reports with commit-specific evidence; only then reassess acceptance.
 
 Until those exit conditions are met, the project must not be represented as fully accepted or production-ready.
+
+
+## Current acceptance addendum — 2026-12-11 UTC
+
+**Current branch/HEAD:** `arena/680777ce-y-is-this-project` / `e02ab0212eaf63d50e3ddb969543c83b0c7c1fe5`. The report 08 execution inventory appended after this report contains all 461 feature IDs, allowed current statuses, original classifications/priorities, evidence anchors, readiness, and remaining work.
+
+**Decision remains NOT ACCEPTED.** Permission matrix paths (RBAC-08, RBAC-09, ADMIN-03) were implemented in this increment, but its database test was skipped locally. Current local evidence is 15 unit tests passed, 18 DB tests skipped, server syntax passed, and client build passed. Latest main CI run 48784954697 failed in server tests; log retrieval returned EOF and the underlying failure remains unknown. No actual browser/database demonstration was performed.
+
+**Display readiness:** 0 of 461 READY TO DISPLAY; 461 NOT READY TO DISPLAY. Required next work: obtain inspectable CI logs and green server tests; run all DB tests on isolated `_test` MongoDB; verify permission matrix role/scope behavior; add and execute browser/offline workflow tests; create and exercise the safe synthetic demo environment; then reassess each audit row. Production acceptance remains separate and unestablished.
