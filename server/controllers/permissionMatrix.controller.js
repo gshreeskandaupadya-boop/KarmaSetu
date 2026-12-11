@@ -16,7 +16,7 @@ const updatePermissionMatrix = asyncHandler(async (req, res) => {
   const updated = await PermissionMatrix.findOneAndUpdate(
     { _id: PermissionMatrix.GLOBAL_ID },
     { $set: { permissions, updatedBy: req.user._id } },
-    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true },
   ).lean();
   const changes = [];
   const before = previous?.permissions || defaultMatrix();

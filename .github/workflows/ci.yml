@@ -42,6 +42,34 @@ jobs:
           test_status=$?
           cat server-test.log
           cat server-test.log >> "$GITHUB_STEP_SUMMARY"
+          if [ "$test_status" -ne 0 ]; then
+            node <<'NODE'
+          const fs = require('node:fs');
+          const log = fs.readFileSync('server-test.log', 'utf8');
+          const lines = log.split(/\r?\n/);
+          const failures = [];
+          for (let i = 0; i < lines.length; i += 1) {
+            if (!/^not ok \d+ - /.test(lines[i])) continue;
+            let end = i + 1;
+            while (end < lines.length && !/^# Subtest: /.test(lines[end]) && !/^1\.\./.test(lines[end])) end += 1;
+            failures.push(lines.slice(i, end).join('\n'));
+            i = end - 1;
+          }
+          if (!failures.length) {
+            const errorLines = [];
+            for (let i = 0; i < lines.length; i += 1) {
+              if (/\b(Error|Exception):/.test(lines[i])) errorLines.push(lines.slice(i, Math.min(i + 8, lines.length)).join('\n'));
+            }
+            failures.push(...errorLines.slice(0, 5));
+          }
+          if (!failures.length) failures.push(log.slice(-5000));
+          const escape = (value) => value.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A').replace(/:/g, '%3A').replace(/,/g, '%2C');
+          for (const [index, failure] of failures.entries()) {
+            const message = failure.slice(0, 5000);
+            console.log(`::error file=.github/workflows/ci.yml,line=1,title=Server test failure ${index + 1}::${escape(message)}`);
+          }
+          NODE
+          fi
           exit "$test_status"
       - name: Upload server test log
         if: always()

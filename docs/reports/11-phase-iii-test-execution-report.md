@@ -61,3 +61,19 @@ The latest local test run includes unit tests for scoped report columns and form
 | Current CI gate | FAILED | Run 48784954697 failed in server tests; cause unknown due log retrieval EOF. |
 
 The test gate is NOT GREEN. No test was removed or changed to skip in this increment; current local skips are environment-gated DB integration cases.
+
+
+## Current continuation update — 2026-12-11 UTC
+
+**Current branch/HEAD:** `arena/4fa67783-y-is-this-project` / `26c1991` (application code `b1d4038471b314c762e26905adcc1ffd5b8a59e0`).
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Server syntax | PASS | `npm run check` on current workspace. |
+| Local server suite | 15 PASS / 0 FAIL / 18 SKIP | 18 database cases skip only because no local `KARMASETU_TEST_MONGO_URI`; not passes. |
+| Client build | PASS | `npm run build`, Vite 141 modules on current HEAD. |
+| Full MongoDB CI | PASS | Run [48815558635](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48815558635), application commit `b1d4038` plus report-only `26c1991`; job metadata shows MongoDB 7 initialization and successful server test, client build and audits (all 33 cases eligible: 15 unit + 18 integration). Logs and test artifact are still inaccessible (EOF). |
+| Current application-code CI | PASS | Run `48815284943` tested commit `b1d4038`; report-only commit `26c1991` followed. |
+| Browser/demo/offline/full lifecycle | NOT RUN | No browser interaction, seed execution, or integrated lifecycle evidence. |
+
+**CI failure diagnosis and fixes:** run `48814472398` annotations showed four failed assertions. The SLA lease helpers existed but were missing from module exports; they are now exported. The login-throttle integration case intentionally fills a shared bucket but did not clean it; a `finally` cleanup now keeps later auth cases isolated. The controller also now uses Mongoose `returnDocument: 'after'` for the permission-matrix upsert, but the available annotations did not establish that option as a cause of the 401 failure. After these changes, MongoDB CI run `48815284943` passed. The raw log/artifact receiver still returns EOF, so individual per-test output and precise causal chain behind the two 401 assertions cannot be confirmed; they are not attributed to a guessed root cause. No tests/security checks were weakened.

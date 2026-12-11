@@ -304,18 +304,23 @@ test('final task transition follows the pinned workflow and persists closed stat
 
 test('shared login failure throttle blocks repeated failures across requests', { skip: !canRun }, async () => {
   await LoginAttemptBucket.deleteMany({});
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const response = await request(app).post('/api/auth/login').send({ email: 'unknown@example.test', password: 'wrong-password' });
-    assert.equal(response.status, 401, response.text);
-  }
-  const bucket = await LoginAttemptBucket.findOne({}).lean();
-  assert.equal(bucket.failures, 8);
-  assert.match(bucket.key, /^[a-f0-9]{64}$/);
-  assert.equal(bucket.key.includes('127.0.0.1'), false);
+  try {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const response = await request(app).post('/api/auth/login').send({ email: 'unknown@example.test', password: 'wrong-password' });
+      assert.equal(response.status, 401, response.text);
+    }
+    const bucket = await LoginAttemptBucket.findOne({}).lean();
+    assert.equal(bucket.failures, 8);
+    assert.match(bucket.key, /^[a-f0-9]{64}$/);
+    assert.equal(bucket.key.includes('127.0.0.1'), false);
 
-  const blocked = await request(app).post('/api/auth/login').send({ email: worker.email, password: 'KarmaSetu-Integration-Password!' });
-  assert.equal(blocked.status, 429, blocked.text);
-  assert.ok(Number(blocked.headers['retry-after']) > 0);
+    const blocked = await request(app).post('/api/auth/login').send({ email: worker.email, password: 'KarmaSetu-Integration-Password!' });
+    assert.equal(blocked.status, 429, blocked.text);
+    assert.ok(Number(blocked.headers['retry-after']) > 0);
+  } finally {
+    // Keep this destructive throttle fixture isolated from later authentication tests.
+    await LoginAttemptBucket.deleteMany({});
+  }
 });
 
 test('password change validates the current secret and revokes active sessions', { skip: !canRun }, async () => {

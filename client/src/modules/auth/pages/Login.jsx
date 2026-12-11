@@ -8,18 +8,8 @@ export const LANDING_BY_ROLE = {
   Admin: '/admin/tasks',
   Officer: '/officer',
   Supervisor: '/supervisor',
+  Worker: '/worker',
 };
-
-const DEMO_ACCOUNTS = [
-  { label: 'Admin', email: 'admin@karmasetu.dev' },
-  { label: 'Officer · Ramanagar', email: 'officer.ramanagar@karmasetu.dev' },
-  { label: 'Officer · Mysuru', email: 'officer.mysuru@karmasetu.dev' },
-  { label: 'Supervisor · Ramanagar', email: 'supervisor.ramanagar@karmasetu.dev' },
-  { label: 'Supervisor · Mysuru', email: 'supervisor.mysuru@karmasetu.dev' },
-  { label: 'Supervisor · Belagavi', email: 'supervisor.belagavi@karmasetu.dev' },
-];
-
-const DEMO_PASSWORD = 'Test@1234';
 
 export default function Login() {
   const { user, loading, login } = useAuth();
@@ -63,11 +53,6 @@ export default function Login() {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const fillDemo = (email) => {
-    setForm({ email, password: DEMO_PASSWORD });
-    setFieldErrors({});
   };
 
   return (
@@ -128,7 +113,7 @@ export default function Login() {
           <div className="card p-6 sm:p-8">
             <h2 className="text-2xl font-bold text-slate-900">Sign in</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Use a demo account below or your own credentials.
+              Sign in with your account credentials.
             </p>
 
             <form className="mt-6 space-y-4" onSubmit={handleSubmit} noValidate>
@@ -185,26 +170,6 @@ export default function Login() {
                 {submitting ? 'Signing in…' : 'Sign in'}
               </button>
             </form>
-          </div>
-
-          <div className="mt-5 rounded-xl border border-dashed border-slate-300 bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Demo accounts · password Test@1234
-            </p>
-            <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
-              {DEMO_ACCOUNTS.map((account) => (
-                <button
-                  key={account.email}
-                  type="button"
-                  onClick={() => fillDemo(account.email)}
-                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-left text-xs text-slate-600 transition hover:border-brand-300 hover:bg-brand-50"
-                  title={account.email}
-                >
-                  <span className="block font-semibold text-slate-800">{account.label}</span>
-                  <span className="block truncate">{account.email}</span>
-                </button>
-              ))}
-            </div>
           </div>
         </div>
       </section>
