@@ -79,5 +79,10 @@ jobs:
           path: server-test.log
           if-no-files-found: ignore
       - run: npm --prefix client run build
+      - name: Run permission matrix browser tests
+        run: |
+          export CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)"
+          test -n "$CHROME_BIN" && test -x "$CHROME_BIN"
+          npm --prefix client run test:e2e
       - run: npm --prefix server audit --omit=dev
       - run: npm --prefix client audit

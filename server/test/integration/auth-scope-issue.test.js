@@ -21,13 +21,21 @@ let otherWorker;
 let admin;
 let officer;
 let foreignOfficer;
+let supervisor;
+let foreignSchemeTask;
+let foreignSchemeEvidence;
+let foreignSchemeIssue;
 let scheme;
 let task;
+let otherTask;
 let evidence;
+let otherTaskEvidence;
+let otherTaskIssue;
 let token;
 let otherToken;
 let adminToken;
 let officerToken;
+let supervisorToken;
 
 before(async (context) => {
   if (!canRun) {
@@ -64,9 +72,10 @@ before(async (context) => {
     { name: 'Worker Two', email: 'worker.two@example.test', passwordHash: generatedHash, role: 'Worker', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'South', gramPanchayat: 'GP-2' } },
   ]);
   admin = await User.create({ name: 'Test Admin', email: 'admin@example.test', passwordHash: generatedHash, role: 'Admin', schemes: [] });
-  [officer, foreignOfficer] = await User.create([
+  [officer, foreignOfficer, supervisor] = await User.create([
     { name: 'Scoped Officer', email: 'officer.scoped@example.test', passwordHash: generatedHash, role: 'Officer', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' } },
     { name: 'Foreign Officer', email: 'officer.foreign@example.test', passwordHash: generatedHash, role: 'Officer', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'South', gramPanchayat: 'GP-2' } },
+    { name: 'Scoped Supervisor', email: 'supervisor.scoped@example.test', passwordHash: generatedHash, role: 'Supervisor', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' } },
   ]);
   const workflow = await WorkflowDefinition.create({
     scheme: scheme._id,
@@ -87,11 +96,46 @@ before(async (context) => {
     escalationRules: [],
     isActive: true,
   });
-  [task] = await Task.create([
+  const foreignScheme = await Scheme.create({ code: 'SBMG', name: 'Foreign Scheme Scope Test' });
+  const foreignWorkflow = await WorkflowDefinition.create({
+    scheme: foreignScheme._id,
+    name: 'Foreign scheme test workflow',
+    version: 1,
+    stages: [
+      { key: 'assignment', label: 'Assigned', order: 0, permittedRoles: ['Officer', 'Admin'] },
+      { key: 'execution', label: 'Execution', order: 1, permittedRoles: ['Worker', 'Supervisor'] },
+      { key: 'complete', label: 'Complete', order: 2, permittedRoles: ['Officer', 'Admin'] },
+    ],
+    transitions: [{ from: 'assignment', to: 'execution', permittedRoles: ['Worker', 'Supervisor'] }],
+    issueTransitions: [{ from: 'new', to: 'open', permittedRoles: ['Worker', 'Supervisor', 'Officer', 'Admin'] }],
+    evidenceRequirements: { photo: false, geoTag: false, timestamp: true, remarks: false },
+    escalationRules: [],
+    isActive: true,
+  });
+  foreignSchemeTask = await Task.create({
+    title: 'Cross-scheme assigned fixture', description: 'Worker is deliberately assigned to an ungranted scheme for scope testing',
+    scheme: foreignScheme._id, worksite: { name: 'Foreign scheme site', lat: 12.8, lng: 77.5 },
+    jurisdiction: worker.jurisdiction, assignedTo: worker._id, assignedBy: officer._id,
+    status: 'assigned', currentStage: { key: 'assignment', label: 'Assigned' }, workflow: foreignWorkflow._id, workflowVersion: 1,
+  });
+  foreignSchemeEvidence = await Evidence.create({
+    task: foreignSchemeTask._id, submittedBy: worker._id, storageKey: 'foreign-scope-fixture.jpg',
+    originalName: 'foreign-scope-fixture.jpg', mimeType: 'image/jpeg', sizeBytes: 100,
+    lat: 12.8, lng: 77.5, capturedAt: new Date(), status: 'submitted', purpose: 'original',
+  });
+  foreignSchemeIssue = await Issue.create({
+    task: foreignSchemeTask._id, workflow: foreignWorkflow._id, workflowVersion: 1,
+    raisedBy: worker._id, referenceNumber: 'KS-TEST-CROSS-SCHEME', type: 'quality', severity: 'low',
+    description: 'Foreign scheme issue scope fixture', status: 'open',
+  });
+
+  [task, otherTask] = await Task.create([
     { title: 'Own task', description: 'Integration fixture', scheme: scheme._id, worksite: { name: 'Site One', lat: 12.9, lng: 77.6 }, jurisdiction: worker.jurisdiction, assignedTo: worker._id, assignedBy: worker._id, status: 'assigned', currentStage: { key: 'assignment', label: 'Assigned' }, workflow: workflow._id, workflowVersion: 1 },
     { title: 'Other task', description: 'Foreign scope fixture', scheme: scheme._id, worksite: { name: 'Site Two', lat: 13.0, lng: 77.7 }, jurisdiction: otherWorker.jurisdiction, assignedTo: otherWorker._id, assignedBy: otherWorker._id, status: 'assigned', currentStage: { key: 'assignment', label: 'Assigned' }, workflow: workflow._id, workflowVersion: 1 },
   ]);
   evidence = await Evidence.create({ task: task._id, submittedBy: worker._id, lat: 12.9, lng: 77.6, capturedAt: new Date(), status: 'submitted', purpose: 'original' });
+  otherTaskEvidence = await Evidence.create({ task: otherTask._id, submittedBy: otherWorker._id, storageKey: 'other-jurisdiction-fixture.jpg', originalName: 'other-jurisdiction-fixture.jpg', mimeType: 'image/jpeg', sizeBytes: 100, lat: 13.0, lng: 77.7, capturedAt: new Date(), status: 'submitted', purpose: 'original' });
+  otherTaskIssue = await Issue.create({ task: otherTask._id, workflow: otherTask.workflow, workflowVersion: 1, raisedBy: otherWorker._id, referenceNumber: 'KS-TEST-OTHER-JURISDICTION', type: 'quality', severity: 'low', description: 'Other jurisdiction issue scope fixture', status: 'open' });
 
   const login = async (email) => {
     const response = await request(app).post('/api/auth/login').send({ email, password: 'KarmaSetu-Integration-Password!' });
@@ -102,6 +146,7 @@ before(async (context) => {
   otherToken = await login(otherWorker.email);
   adminToken = await login(admin.email);
   officerToken = await login(officer.email);
+  supervisorToken = await login(supervisor.email);
 }, { timeout: 60000 });
 
 after(async () => {
@@ -139,6 +184,34 @@ test('Worker task listing is assignment-scoped and IDOR detail access is denied'
   const foreign = await Task.findOne({ assignedTo: otherWorker._id }).lean();
   const denied = await request(app).get(`/api/tasks/${foreign._id}`).set('Authorization', `Bearer ${token}`);
   assert.equal(denied.status, 403);
+});
+
+test('assigned Worker cannot cross scheme boundaries through tasks, evidence, issues, or reports', { skip: !canRun }, async () => {
+  const taskDetail = await request(app).get(`/api/tasks/${foreignSchemeTask._id}`).set('Authorization', `Bearer ${token}`);
+  assert.equal(taskDetail.status, 403, taskDetail.text);
+
+  const evidenceList = await request(app).get(`/api/evidence/task/${foreignSchemeTask._id}`).set('Authorization', `Bearer ${token}`);
+  assert.equal(evidenceList.status, 403, evidenceList.text);
+  const evidenceFile = await request(app).get(`/api/evidence/file/${foreignSchemeEvidence._id}`).set('Authorization', `Bearer ${token}`);
+  assert.equal(evidenceFile.status, 403, evidenceFile.text);
+
+  const issueDetail = await request(app).get(`/api/issues/${foreignSchemeIssue._id}`).set('Authorization', `Bearer ${token}`);
+  assert.equal(issueDetail.status, 403, issueDetail.text);
+
+  const report = await request(app).get('/api/reports/tasks.csv').set('Authorization', `Bearer ${token}`);
+  assert.equal(report.status, 200, report.text);
+  assert.match(report.text, /Own task/);
+  assert.doesNotMatch(report.text, /Cross-scheme assigned fixture|Other task/);
+
+  const officerTask = await request(app).get(`/api/tasks/${otherTask._id}`).set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(officerTask.status, 403, officerTask.text);
+  const officerEvidence = await request(app).get(`/api/evidence/file/${otherTaskEvidence._id}`).set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(officerEvidence.status, 403, officerEvidence.text);
+  const officerIssue = await request(app).get(`/api/issues/${otherTaskIssue._id}`).set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(officerIssue.status, 403, officerIssue.text);
+  const officerReport = await request(app).get('/api/reports/tasks.csv').set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(officerReport.status, 200, officerReport.text);
+  assert.doesNotMatch(officerReport.text, /Other task|Cross-scheme assigned fixture/);
 });
 
 test('Worker can report an issue for own assignment but cannot use another task ID', { skip: !canRun }, async () => {
@@ -378,27 +451,50 @@ test('SLA monitor lease serializes replicas and permits safe expiry takeover', {
   await releaseLease('integration-worker-3');
 });
 
-test('Admin permission matrix persists deny overrides without bypassing route-role gates', { skip: !canRun }, async () => {
+test('permission matrix persists Admin changes and denies all non-admin roles without bypassing route gates', { skip: !canRun }, async () => {
   const PermissionMatrix = require('../../models/PermissionMatrix');
-  const forbiddenAdminPage = await request(app).get('/api/permissions').set('Authorization', `Bearer ${officerToken}`);
-  assert.equal(forbiddenAdminPage.status, 403);
+  const tokensByRole = [
+    { role: 'Officer', token: officerToken, id: officer._id },
+    { role: 'Supervisor', token: supervisorToken, id: supervisor._id },
+    { role: 'Worker', token, id: worker._id },
+  ];
+  try {
+    const current = await request(app).get('/api/permissions').set('Authorization', `Bearer ${adminToken}`);
+    assert.equal(current.status, 200, current.text);
+    const permissions = current.body.data.permissions;
+    assert.equal(Object.keys(permissions).sort().join(','), 'Admin,Officer,Supervisor,Worker');
+    permissions.Worker.tasks.read = false;
+    // Even an explicit broad Officer grant cannot bypass this route's Admin-only role gate.
+    permissions.Officer.permissions.update = true;
+    const saved = await request(app).put('/api/permissions').set('Authorization', `Bearer ${adminToken}`).send({ permissions });
+    assert.equal(saved.status, 200, saved.text);
+    assert.equal(saved.body.data.permissions.Worker.tasks.read, false);
+    assert.equal(saved.body.data.permissions.Admin.permissions.update, true);
 
-  const current = await request(app).get('/api/permissions').set('Authorization', `Bearer ${adminToken}`);
-  assert.equal(current.status, 200, current.text);
-  const permissions = current.body.data.permissions;
-  permissions.Worker.tasks.read = false;
-  const saved = await request(app).put('/api/permissions').set('Authorization', `Bearer ${adminToken}`).send({ permissions });
-  assert.equal(saved.status, 200, saved.text);
-  assert.equal(saved.body.data.permissions.Worker.tasks.read, false);
-  assert.equal(saved.body.data.permissions.Admin.permissions.update, true);
+    const workerDenied = await request(app).get('/api/tasks').set('Authorization', `Bearer ${token}`);
+    assert.equal(workerDenied.status, 403, workerDenied.text);
+    const persisted = await PermissionMatrix.findById('global').lean();
+    assert.equal(persisted.permissions.Worker.tasks.read, false);
+    assert.equal(persisted.permissions.Officer.permissions.update, true);
 
-  const denied = await request(app).get('/api/tasks').set('Authorization', `Bearer ${token}`);
-  assert.equal(denied.status, 403);
-  const record = await PermissionMatrix.findById('global').lean();
-  assert.equal(record.permissions.Worker.tasks.read, false);
-  const audit = await require('../../models/AuditLog').findOne({ action: 'permissions.matrix.update' }).lean();
-  assert.ok(audit);
-  await PermissionMatrix.deleteMany({});
+    const audit = await require('../../models/AuditLog').findOne({ action: 'permissions.matrix.update' }).lean();
+    assert.ok(audit, 'permission changes must emit an audit event');
+    assert.deepEqual(audit.payload.changedPermissions.sort(), ['Officer.permissions.update', 'Worker.tasks.read']);
+
+    for (const { role, token: roleToken, id } of tokensByRole) {
+      const read = await request(app).get('/api/permissions').set('Authorization', `Bearer ${roleToken}`);
+      assert.equal(read.status, 403, `${role} cannot read the Admin permission matrix`);
+      const update = await request(app).put('/api/permissions').set('Authorization', `Bearer ${roleToken}`).send({ permissions: { Worker: { tasks: { read: true } } } });
+      assert.equal(update.status, 403, `${role} cannot change the permission matrix`);
+      const selfEscalation = await request(app).patch(`/api/users/${id}`).set('Authorization', `Bearer ${roleToken}`).send({ role: 'Admin' });
+      assert.equal(selfEscalation.status, 403, `${role} cannot escalate their own account`);
+    }
+
+    const stillPersisted = await PermissionMatrix.findById('global').lean();
+    assert.equal(stillPersisted.permissions.Worker.tasks.read, false, 'forbidden writes must not alter the stored matrix');
+  } finally {
+    await PermissionMatrix.deleteMany({});
+  }
 });
 
 test('Admin can edit scoped user details; non-admin edits and last-admin demotion are rejected', { skip: !canRun }, async () => {
