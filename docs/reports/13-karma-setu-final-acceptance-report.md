@@ -26,7 +26,7 @@ The work in this branch is a partial implementation increment, not the completed
 - Client production build passed (141 modules).
 - Latest server and client dependency audits reported 0 vulnerabilities; local `git diff --check` passed.
 - Historical successful Actions run 48769599805 is for merged HEAD `1f2c274` and predates the changes in this branch; it is not acceptance evidence for the current implementation.
-- PR checks 48779419591 and 48779718281 failed during server tests. Failure details remain unavailable. The current branch commit has no successful CI evidence.
+- PR checks 48779419591, 48779718281, and 48779909859 failed during server tests. Failure details remain unavailable. The current branch commit has no successful CI evidence; CI was updated to preserve server test logs as a step summary and artifact for the next run.
 
 ## Blockers and dispositions
 

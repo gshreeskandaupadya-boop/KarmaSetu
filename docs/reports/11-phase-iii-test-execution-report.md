@@ -24,8 +24,9 @@ The latest local test run includes unit tests for scoped report columns and form
 - Historical run [48769599805](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48769599805) succeeded on merged commit `1f2c274` before this continuation. It does not validate the current branch changes.
 - PR run [48779419591](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48779419591) failed at `npm --prefix server test` on commit `0b18f5b`.
 - PR run [48779718281](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48779718281) failed at `npm --prefix server test` on commit `998ac4f`.
-- Actions metadata confirmed the failing step, but not the individual assertion. Retrieval of failed logs returned EOF from the Actions log receiver. These failures are unresolved; no root cause is asserted. A discovered over-escaped Admin email-validation regex was corrected after those runs and a regression assertion was added, but that correction and later report changes have no successful CI result.
-- Current commit `81449dc` has no successful current-head CI evidence. A workflow-dispatch attempt was denied with HTTP 403 `Resource not accessible by integration`; the PR synchronization has not yielded a newer verifiable run at report time.
+- PR run [48779909859](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48779909859) failed at `npm --prefix server test` on commit `81449dc`, which included the email-regex correction and SLA/report additions.
+- Actions metadata confirmed the failing step, but not the individual assertion. Retrieval of failed logs returned EOF from the Actions log receiver. These failures are unresolved; no root cause is asserted. The email-regex correction and regression assertion were added in `998ac4f`; subsequent runs still failed, so that correction is not established as the cause or resolution.
+- Current documentation commit `0357827` has no successful current-head CI evidence. A workflow-dispatch attempt was denied with HTTP 403 `Resource not accessible by integration`. The CI workflow now prints the complete server test log to the step summary and uploads it as an artifact, to make the next failure diagnosable; this workflow change itself awaits CI validation.
 
 ## Test defects, product defects, and external constraints
 

@@ -35,7 +35,21 @@ jobs:
       - run: npm --prefix server ci
       - run: npm --prefix client ci
       - run: npm --prefix server run check
-      - run: npm --prefix server test
+      - name: Run server tests
+        run: |
+          set +e
+          npm --prefix server test > server-test.log 2>&1
+          test_status=$?
+          cat server-test.log
+          cat server-test.log >> "$GITHUB_STEP_SUMMARY"
+          exit "$test_status"
+      - name: Upload server test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-test-log
+          path: server-test.log
+          if-no-files-found: ignore
       - run: npm --prefix client run build
       - run: npm --prefix server audit --omit=dev
       - run: npm --prefix client audit
