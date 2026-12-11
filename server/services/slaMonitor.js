@@ -103,4 +103,4 @@ function stopSlaMonitor() {
   timer = null;
 }
 
-module.exports = { processOverdue, startSlaMonitor, stopSlaMonitor };
+module.exports = { processOverdue, startSlaMonitor, stopSlaMonitor, acquireLease, renewLease, releaseLease };
