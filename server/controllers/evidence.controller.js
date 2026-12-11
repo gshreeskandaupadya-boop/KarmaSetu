@@ -183,6 +183,9 @@ const listEvidenceForTask = asyncHandler(async (req, res) => {
 
   const evidence = await Evidence.find({ task: task._id })
     .populate('submittedBy', 'name role')
+    .populate('reviewHistory.by', 'name role')
+    .populate('discrepancyFlag.flaggedBy', 'name role')
+    .populate('discrepancyFlag.resolvedBy', 'name role')
     .sort({ createdAt: -1 })
     .lean();
 

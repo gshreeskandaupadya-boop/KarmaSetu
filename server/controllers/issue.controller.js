@@ -111,9 +111,17 @@ const decideEvidence = asyncHandler(async (req, res) => {
       destinationStage = workflowResult.stage;
     } catch (err) { if (err.status) return fail(res, err.status, err.message); throw err; }
   }
+  const reviewAt = new Date();
+  const reviewSet = { status: decision, verifiedBy: req.user._id, verifiedAt: reviewAt, rejectionReason: decision === 'rejected' ? String(reason).trim().slice(0, 1000) : '' };
+  if (evidence.discrepancyFlag?.active) {
+    reviewSet['discrepancyFlag.active'] = false;
+    reviewSet['discrepancyFlag.resolvedBy'] = req.user._id;
+    reviewSet['discrepancyFlag.resolvedAt'] = reviewAt;
+    reviewSet['discrepancyFlag.resolutionNote'] = String(reason || `Evidence ${decision}`).trim().slice(0, 1000);
+  }
   const reviewedEvidence = await Evidence.findOneAndUpdate(
     { _id: evidence._id, status: 'submitted' },
-    { $set: { status: decision, verifiedBy: req.user._id, verifiedAt: new Date(), rejectionReason: decision === 'rejected' ? String(reason).trim().slice(0, 1000) : '' } },
+    { $set: reviewSet, $push: { reviewHistory: { action: decision, by: req.user._id, at: reviewAt, reason: String(reason || '').trim().slice(0, 1000) } } },
     { new: true, runValidators: true }
   );
   if (!reviewedEvidence) return fail(res, 409, 'Evidence has already been reviewed');
@@ -133,7 +141,33 @@ const decideEvidence = asyncHandler(async (req, res) => {
     const issue = await createIssueRecord(issueReq);
     await notifyUser(task.assignedTo, { type: 'validation', title: 'Evidence needs correction', message: reviewedEvidence.rejectionReason, entityType: 'Issue', entityId: issue._id, link: `/issues/${issue._id}`, dedupeKey: `evidence-rejected:${evidence._id}` });
   }
-  return ok(res, evidence, decision === 'validated' ? 'Evidence validated' : 'Evidence rejected and issue created');
+  return ok(res, reviewedEvidence, decision === 'validated' ? 'Evidence validated' : 'Evidence rejected and issue created');
+});
+
+const flagEvidenceDiscrepancy = asyncHandler(async (req, res) => {
+  const reason = String(req.body?.reason || '').trim();
+  if (!reason || reason.length > 1000) return fail(res, 422, 'A discrepancy reason of 1–1000 characters is required');
+  const evidence = await Evidence.findById(req.params.evidenceId);
+  if (!evidence) return fail(res, 404, 'Evidence not found');
+  const task = await Task.findById(evidence.task);
+  if (!task) return fail(res, 404, 'Evidence task not found');
+  if (!canAccessTask(req.user, task) || !['Officer', 'Admin'].includes(req.user.role)) return fail(res, 403, 'You are not authorized to flag this evidence');
+  if (evidence.status !== 'submitted') return fail(res, 409, 'Only submitted evidence may be flagged');
+  if (evidence.discrepancyFlag?.active) return fail(res, 409, 'Evidence already has an active discrepancy flag');
+
+  const flaggedAt = new Date();
+  const flagged = await Evidence.findOneAndUpdate(
+    { _id: evidence._id, status: 'submitted', 'discrepancyFlag.active': { $ne: true } },
+    {
+      $set: { 'discrepancyFlag.active': true, 'discrepancyFlag.reason': reason, 'discrepancyFlag.flaggedBy': req.user._id, 'discrepancyFlag.flaggedAt': flaggedAt, 'discrepancyFlag.resolvedBy': null, 'discrepancyFlag.resolvedAt': null, 'discrepancyFlag.resolutionNote': '' },
+      $push: { reviewHistory: { action: 'flagged', by: req.user._id, at: flaggedAt, reason } },
+    },
+    { new: true, runValidators: true }
+  );
+  if (!flagged) return fail(res, 409, 'Evidence was already reviewed or flagged');
+  await logAudit('evidence.discrepancy.flag', 'Evidence', flagged._id, { task: String(task._id), reason }, req.user);
+  await notifyUser(flagged.submittedBy, { type: 'validation', title: 'Evidence discrepancy flagged', message: reason, entityType: 'Task', entityId: task._id, link: `/tasks/${task._id}`, dedupeKey: `evidence-flag:${flagged._id}:${flaggedAt.getTime()}` });
+  return ok(res, flagged, 'Evidence discrepancy flagged');
 });
 
 async function createIssueRecord({ body, user }) {
@@ -265,4 +299,4 @@ const getIssueSummary = asyncHandler(async (req, res) => {
   return ok(res, rows, 'Issue summary');
 });
 
-module.exports = { listIssues, getIssue, getIssueSummary, createIssue, decideEvidence, escalateIssue, createCorrectiveAction, submitCorrectiveAction, verifyCorrectiveAction };
+module.exports = { listIssues, getIssue, getIssueSummary, createIssue, decideEvidence, flagEvidenceDiscrepancy, escalateIssue, createCorrectiveAction, submitCorrectiveAction, verifyCorrectiveAction };
