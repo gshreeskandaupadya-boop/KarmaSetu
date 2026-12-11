@@ -15,10 +15,12 @@ let Task;
 let WorkflowDefinition;
 let worker;
 let otherWorker;
+let admin;
 let scheme;
 let task;
 let token;
 let otherToken;
+let adminToken;
 
 before(async (context) => {
   if (!canRun) {
@@ -51,6 +53,7 @@ before(async (context) => {
     { name: 'Worker One', email: 'worker.one@example.test', passwordHash: generatedHash, role: 'Worker', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' } },
     { name: 'Worker Two', email: 'worker.two@example.test', passwordHash: generatedHash, role: 'Worker', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'South', gramPanchayat: 'GP-2' } },
   ]);
+  admin = await User.create({ name: 'Test Admin', email: 'admin@example.test', passwordHash: generatedHash, role: 'Admin', schemes: [] });
   const workflow = await WorkflowDefinition.create({
     scheme: scheme._id,
     name: 'Integration test workflow',
@@ -77,6 +80,7 @@ before(async (context) => {
   };
   token = await login(worker.email);
   otherToken = await login(otherWorker.email);
+  adminToken = await login(admin.email);
 }, { timeout: 60000 });
 
 after(async () => {
@@ -128,4 +132,26 @@ test('Worker can report an issue for own assignment but cannot use another task 
     taskId: String(foreign._id), type: 'other', severity: 'low', description: 'Should not be accepted',
   });
   assert.equal(denied.status, 403);
+});
+
+test('scheme catalogue edits are Admin-only, audited, and retain fixed scheme codes', { skip: !canRun }, async () => {
+  const forbidden = await request(app).patch(`/api/schemes/${scheme._id}`).set('Authorization', `Bearer ${token}`).send({ name: 'Worker override' });
+  assert.equal(forbidden.status, 403);
+
+  const invalid = await request(app).patch(`/api/schemes/${scheme._id}`).set('Authorization', `Bearer ${adminToken}`).send({ code: 'UNAPPROVED' });
+  assert.equal(invalid.status, 422);
+
+  const update = await request(app).patch(`/api/schemes/${scheme._id}`).set('Authorization', `Bearer ${adminToken}`).send({ name: 'JJM Integration Catalogue', description: 'Updated test-only description' });
+  assert.equal(update.status, 200, update.text);
+  assert.equal(update.body.data.code, 'JJM');
+  assert.equal(update.body.data.name, 'JJM Integration Catalogue');
+  const audit = await require('../../models/AuditLog').findOne({ action: 'scheme.update', entityId: String(scheme._id) }).lean();
+  assert.ok(audit);
+});
+
+test('scheme deactivation is blocked while an active workflow or open assignment exists', { skip: !canRun }, async () => {
+  const response = await request(app).patch(`/api/schemes/${scheme._id}`).set('Authorization', `Bearer ${adminToken}`).send({ isActive: false });
+  assert.equal(response.status, 409);
+  const unchanged = await Scheme.findById(scheme._id).lean();
+  assert.equal(unchanged.isActive, true);
 });

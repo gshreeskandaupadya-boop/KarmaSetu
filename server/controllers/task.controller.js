@@ -63,6 +63,7 @@ const createTask = asyncHandler(async (req, res) => {
 
   const scheme = await Scheme.findById(schemeId).lean();
   if (!scheme) return fail(res, 404, 'Scheme not found');
+  if (!scheme.isActive) return fail(res, 409, 'Tasks cannot be created for an inactive scheme');
 
   if (req.user.role !== 'Admin') {
     const ids = schemeIds(req.user).map(String);

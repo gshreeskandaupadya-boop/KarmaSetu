@@ -22,6 +22,8 @@ Base path: `/api`. All protected requests use `Authorization: Bearer <JWT>`. The
 | PATCH | `/users/:id/password` | Admin | `{newPassword}`; 12–128 chars; revokes sessions. |
 | GET | `/users/me/summary` | Authenticated | Scoped task counts by status. |
 | GET | `/schemes` | Authenticated | Admin catalogue or only assigned active schemes. |
+| GET | `/schemes/admin` | Admin | Full catalogue including inactive records. |
+| PATCH | `/schemes/:id` | Admin | Update display name/description or active state; code is immutable. Deactivation is rejected while an active workflow, open task, or unresolved issue exists. Updates are audited. |
 
 ## Workflows and tasks
 
