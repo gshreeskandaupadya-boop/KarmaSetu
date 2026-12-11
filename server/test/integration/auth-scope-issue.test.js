@@ -338,6 +338,25 @@ test('user can update only their own display name', { skip: !canRun }, async () 
   assert.ok(audit);
 });
 
+test('SLA monitor lease serializes replicas and permits safe expiry takeover', { skip: !canRun }, async () => {
+  const { acquireLease, releaseLease } = require('../../services/slaMonitor');
+  const now = new Date();
+  const first = await acquireLease(now, 'integration-worker-1');
+  assert.equal(first, 'integration-worker-1');
+  const concurrent = await acquireLease(now, 'integration-worker-2');
+  assert.equal(concurrent, null);
+  await releaseLease('integration-worker-1');
+  const next = await acquireLease(now, 'integration-worker-2');
+  assert.equal(next, 'integration-worker-2');
+  const takeover = await acquireLease(new Date(now.getTime() + 11 * 60 * 1000), 'integration-worker-3');
+  assert.equal(takeover, 'integration-worker-3');
+  // A stale owner must never delete the lease acquired by a replacement.
+  await releaseLease('integration-worker-2');
+  const stillHeld = await require('../../models/SlaMonitorLease').findOne({ name: 'sla-monitor' }).lean();
+  assert.equal(stillHeld.owner, 'integration-worker-3');
+  await releaseLease('integration-worker-3');
+});
+
 test('Admin can edit scoped user details; non-admin edits and last-admin demotion are rejected', { skip: !canRun }, async () => {
   const forbidden = await request(app).patch(`/api/users/${foreignOfficer._id}`).set('Authorization', `Bearer ${officerToken}`).send({ name: 'Unauthorized edit' });
   assert.equal(forbidden.status, 403);
@@ -345,12 +364,14 @@ test('Admin can edit scoped user details; non-admin edits and last-admin demotio
   const lastAdmin = await request(app).patch(`/api/users/${admin._id}`).set('Authorization', `Bearer ${adminToken}`).send({ role: 'Officer', schemes: [scheme._id], jurisdiction: admin.jurisdiction });
   assert.equal(lastAdmin.status, 409);
 
-  const update = await request(app).patch(`/api/users/${foreignOfficer._id}`).set('Authorization', `Bearer ${adminToken}`).send({ name: 'Edited Foreign Officer', role: 'Supervisor' });
+  const update = await request(app).patch(`/api/users/${foreignOfficer._id}`).set('Authorization', `Bearer ${adminToken}`).send({ name: 'Edited Foreign Officer', email: 'officer.edited@example.test', role: 'Supervisor' });
   assert.equal(update.status, 200, update.text);
   assert.equal(update.body.data.name, 'Edited Foreign Officer');
+  assert.equal(update.body.data.email, 'officer.edited@example.test');
   assert.equal(update.body.data.role, 'Supervisor');
   const saved = await User.findById(foreignOfficer._id).lean();
   assert.equal(saved.name, 'Edited Foreign Officer');
+  assert.equal(saved.email, 'officer.edited@example.test');
   assert.equal(saved.role, 'Supervisor');
   const audit = await require('../../models/AuditLog').findOne({ action: 'user.admin.update', entityId: String(foreignOfficer._id) }).lean();
   assert.ok(audit);

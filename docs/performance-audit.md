@@ -15,7 +15,7 @@
 - Dashboard issue scope currently materializes scoped task IDs before aggregation; large jurisdiction datasets may require denormalized immutable scope keys or `$lookup`/compound-index query redesign.
 - Audit verifier currently reads up to 50,000 entries in one request; large chains should use streaming/incremental verification with independently anchored checkpoints.
 - PDF generation is synchronous and basic; large export workloads should be streamed/queued.
-- Process-local SLA scanning queries up to 500 overdue tasks/issues per minute; scale-out should use a single scheduled worker or distributed lease/outbox.
+- SLA scanning queries up to 500 overdue tasks and issues per pass. A MongoDB-backed, owner-checked 10-minute lease with one-minute renewal now serializes replicas; DB integration tests are present but require the isolated MongoDB CI service. This provides basic coordination, not a durable job queue/outbox or measured scale-out guarantee. A worker that exceeds the lease and cannot renew must stop before the next record; external side effects should remain idempotent.
 - Local evidence storage has no CDN/object-store integration and is unsuitable for multi-instance production without shared durable storage.
 
 ## Reproducible performance plan

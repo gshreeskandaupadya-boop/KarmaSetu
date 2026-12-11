@@ -105,7 +105,7 @@ const updateAdminUser = asyncHandler(async (req, res) => {
   }
   if (body.email !== undefined) {
     const email = String(body.email || '').trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return fail(res, 422, 'A valid email address is required');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(res, 422, 'A valid email address is required');
     if (email !== user.email) {
       if (await User.exists({ email, _id: { $ne: user._id } })) return fail(res, 409, 'Email address is already in use');
       user.email = email;
