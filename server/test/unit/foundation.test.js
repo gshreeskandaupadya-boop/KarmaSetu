@@ -9,6 +9,10 @@ const LoginAttemptBucket = require('../../models/LoginAttemptBucket');
 const { workflows } = require('../../seed/workflows.data');
 const { defaultMatrix, normalizeMatrix, permissionTarget, isPermissionAllowed } = require('../../config/permissionMatrix');
 const { validateSeedConfig } = require('../../seed/seedPolicy');
+const { normalizeLoginEmail } = require('../../controllers/auth.controller');
+const { validateSecurityConfig } = require('../../config/security');
+const { configuredOrigins, isAllowedCorsOrigin } = require('../../config/corsPolicy');
+const User = require('../../models/User');
 
 const baseAudit = {
   sequence: 3,
@@ -115,6 +119,47 @@ test('permission matrix validates role/resource/action entries and never locks A
   assert.equal(restricted.Admin.permissions.read, true);
   assert.equal(restricted.Admin.permissions.update, true);
   assert.equal(restricted.Worker.tasks.read, false);
+});
+
+test('User schema constrains account identity, role, password hash, and jurisdiction fields', async () => {
+  const invalid = new User({ name: 'x'.repeat(121), email: 'not-an-email', passwordHash: 'plaintext', role: 'Alien', jurisdiction: { district: 'D'.repeat(121) } });
+  const validation = await invalid.validate().then(() => null, (error) => error);
+  assert.ok(validation.errors.name);
+  assert.ok(validation.errors.email);
+  assert.ok(validation.errors.passwordHash);
+  assert.ok(validation.errors.role);
+  assert.ok(validation.errors['jurisdiction.district']);
+  assert.equal(User.schema.path('passwordHash').options.select, false);
+  assert.ok(User.schema.indexes().some(([fields, options]) => fields.email === 1 && options.unique));
+});
+
+test('server security configuration rejects missing/placeholder secrets and ambiguous JWT lifetimes', () => {
+  assert.equal(validateSecurityConfig({ JWT_SECRET: 'a-random-test-secret-long-enough-for-validation', JWT_EXPIRES_IN: '8h' }), true);
+  assert.throws(() => validateSecurityConfig({ JWT_SECRET: 'short', JWT_EXPIRES_IN: '8h' }), /JWT_SECRET/);
+  assert.throws(() => validateSecurityConfig({ JWT_SECRET: 'replace-this-with-a-real-random-secret-1234', JWT_EXPIRES_IN: '8h' }), /non-placeholder/);
+  assert.throws(() => validateSecurityConfig({ JWT_SECRET: 'a-random-test-secret-long-enough-for-validation', RATE_LIMIT_HMAC_SECRET: 'short', JWT_EXPIRES_IN: '8h' }), /RATE_LIMIT_HMAC_SECRET/);
+  assert.throws(() => validateSecurityConfig({ JWT_SECRET: 'a-random-test-secret-long-enough-for-validation', JWT_EXPIRES_IN: '3600' }), /duration/);
+});
+
+test('CORS permits exact production origins and denies development wildcard origins in production', () => {
+  const production = { NODE_ENV: 'production', CLIENT_ORIGIN: 'https://app.example.gov,https://admin.example.gov' };
+  assert.deepEqual(configuredOrigins(production), ['https://app.example.gov', 'https://admin.example.gov']);
+  assert.equal(isAllowedCorsOrigin('https://app.example.gov', production), true);
+  assert.equal(isAllowedCorsOrigin('https://preview-123.e2b.app', production), false);
+  assert.equal(isAllowedCorsOrigin('http://localhost:5173', production), false);
+  assert.equal(isAllowedCorsOrigin('https://attacker.invalid', production), false);
+  assert.equal(isAllowedCorsOrigin(undefined, production), true);
+  assert.equal(configuredOrigins({ NODE_ENV: 'production' }).length, 0);
+
+  const development = { NODE_ENV: 'test' };
+  assert.equal(isAllowedCorsOrigin('http://localhost:4174', development), true);
+  assert.equal(isAllowedCorsOrigin('https://preview-123.e2b.app', development), true);
+  assert.equal(isAllowedCorsOrigin('https://attacker.invalid', development), false);
+});
+
+test('login email normalization matches account creation without provider-specific rewriting', () => {
+  assert.equal(normalizeLoginEmail('  Jane.Doe+Karma@gmail.com  '), 'jane.doe+karma@gmail.com');
+  assert.equal(normalizeLoginEmail('Worker@Example.TEST'), 'worker@example.test');
 });
 
 test('demo seeder requires a dedicated _demo database and a strong local password', () => {

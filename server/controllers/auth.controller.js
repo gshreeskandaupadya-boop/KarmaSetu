@@ -5,10 +5,17 @@ const { signToken, registerSession } = require('../middleware/auth');
 const Session = require('../models/Session');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { logAudit } = require('../utils/audit');
-const { recordFailedLogin } = require('../middleware/loginRateLimit');
+const { recordSuccessfulLogin } = require('../middleware/loginRateLimit');
+
+function normalizeLoginEmail(value) {
+  // Keep the account identifier semantics consistent with Admin provisioning:
+  // email addresses are trimmed and lower-cased, not rewritten using provider-
+  // specific Gmail dot/plus rules that could target a different stored account.
+  return typeof value === 'string' ? value.trim().toLowerCase() : value;
+}
 
 const loginRules = [
-  body('email').isEmail().withMessage('A valid email is required').normalizeEmail(),
+  body('email').customSanitizer(normalizeLoginEmail).isEmail().withMessage('A valid email is required'),
   body('password').isString().isLength({ min: 1 }).withMessage('Password is required'),
 ];
 
@@ -24,18 +31,13 @@ const login = asyncHandler(async (req, res) => {
     .populate('schemes', 'code name');
 
   // Same message for unknown email and wrong password (no account enumeration).
-  if (!user || !user.isActive) {
-    try { await recordFailedLogin(req); }
-    catch { return fail(res, 503, 'Login service is temporarily unavailable'); }
-    return fail(res, 401, 'Invalid email or password');
-  }
+  if (!user || !user.isActive) return fail(res, 401, 'Invalid email or password');
 
   const matches = await bcrypt.compare(password, user.passwordHash);
-  if (!matches) {
-    try { await recordFailedLogin(req); }
-    catch { return fail(res, 503, 'Login service is temporarily unavailable'); }
-    return fail(res, 401, 'Invalid email or password');
-  }
+  if (!matches) return fail(res, 401, 'Invalid email or password');
+
+  try { await recordSuccessfulLogin(req); }
+  catch { return fail(res, 503, 'Login service is temporarily unavailable'); }
 
   const token = signToken(user);
   await registerSession(token, user, req);
@@ -72,4 +74,4 @@ const changePassword = asyncHandler(async (req, res) => {
   return ok(res, null, 'Password changed. Please log in again.');
 });
 
-module.exports = { login, me, logout, changePassword, loginRules, changePasswordRules };
+module.exports = { login, me, logout, changePassword, loginRules, changePasswordRules, normalizeLoginEmail };

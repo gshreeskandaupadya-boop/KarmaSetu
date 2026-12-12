@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
+const { isAllowedCorsOrigin } = require('./config/corsPolicy');
 
 const app = express();
 const trustedProxyHops = String(process.env.TRUST_PROXY || '').trim();
@@ -19,22 +20,12 @@ if (trustedProxyHops && trustedProxyHops !== 'false') {
 /* -------------------------------------------------------------------------- */
 /* Core middleware                                                            */
 /* -------------------------------------------------------------------------- */
-const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
-
 app.use(
   cors({
     origin(origin, callback) {
-      // Same-origin / server-to-server requests have no Origin header.
-      if (!origin) return callback(null, true);
-      if (allowedOrigins.includes(origin)) return callback(null, true);
-      // Preview + LAN hosts: allow any *.e2b.app host and localhost/127.0.0.1
-      // on any port so the Vite proxy and hosted preview both work in dev.
-      if (/^https?:\/\/[a-z0-9-]+\.e2b\.app$/i.test(origin)) return callback(null, true);
-      if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return callback(null, true);
-      return callback(null, false);
+      // Exact configured origins always apply. Broad localhost/preview
+      // allowances exist only outside production; production fails closed.
+      return callback(null, isAllowedCorsOrigin(origin, process.env));
     },
     credentials: true,
   })

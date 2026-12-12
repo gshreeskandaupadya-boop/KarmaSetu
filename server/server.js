@@ -3,10 +3,12 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') }
 const app = require('./app');
 const connectDB = require('./config/db');
 const { startSlaMonitor, stopSlaMonitor } = require('./services/slaMonitor');
+const { validateSecurityConfig } = require('./config/security');
 
 const PORT = process.env.PORT || 5000;
 
 async function start() {
+  validateSecurityConfig(process.env);
   await connectDB();
   startSlaMonitor();
   const server = app.listen(PORT, '0.0.0.0', () => {

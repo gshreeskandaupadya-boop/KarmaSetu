@@ -168,11 +168,56 @@ test('unknown email and wrong password use the same authentication error', { ski
   assert.equal(unknown.body.message, wrongPassword.body.message);
 });
 
-test('login and profile return a safe live-user projection', { skip: !canRun }, async () => {
+test('login preserves provider-significant dots and plus-addressing in account email', { skip: !canRun }, async () => {
+  const email = 'jane.doe+field@gmail.com';
+  await User.create({
+    name: 'Email Normalization Fixture', email, passwordHash: worker.passwordHash,
+    role: 'Worker', schemes: [scheme._id], jurisdiction: worker.jurisdiction,
+  });
+  const response = await request(app).post('/api/auth/login').send({
+    email: '  JANE.DOE+FIELD@GMAIL.COM  ', password: 'KarmaSetu-Integration-Password!',
+  });
+  assert.equal(response.status, 200, response.text);
+  assert.equal(response.body.data.user.email, email);
+});
+
+test('login and profile return a safe live-user projection and persist JWT session claims', { skip: !canRun }, async () => {
   const response = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
   assert.equal(response.status, 200, response.text);
   assert.equal(response.body.data.email, worker.email);
   assert.equal(Object.hasOwn(response.body.data, 'passwordHash'), false);
+  const jwt = require('jsonwebtoken');
+  const decoded = jwt.decode(token);
+  assert.equal(decoded.sub, String(worker._id));
+  assert.equal(decoded.iss, 'karmasetu');
+  assert.equal(decoded.aud, 'karmasetu-client');
+  assert.ok(decoded.exp > Math.floor(Date.now() / 1000));
+  assert.ok(decoded.jti);
+  const session = await require('../../models/Session').findOne({ tokenId: decoded.jti, user: worker._id }).lean();
+  assert.ok(session);
+  assert.equal(session.revokedAt, null);
+  assert.equal(session.expiresAt.getTime(), decoded.exp * 1000);
+});
+
+test('logout revokes only the presented session and expired JWTs are rejected', { skip: !canRun }, async () => {
+  const jwt = require('jsonwebtoken');
+  const secondLogin = await request(app).post('/api/auth/login').send({ email: worker.email, password: 'KarmaSetu-Integration-Password!' });
+  assert.equal(secondLogin.status, 200, secondLogin.text);
+  const secondToken = secondLogin.body.data.token;
+  const decoded = jwt.decode(secondToken);
+  const loggedOut = await request(app).post('/api/auth/logout').set('Authorization', `Bearer ${secondToken}`);
+  assert.equal(loggedOut.status, 200, loggedOut.text);
+  const revokedSession = await require('../../models/Session').findOne({ tokenId: decoded.jti }).lean();
+  assert.ok(revokedSession.revokedAt);
+  assert.equal((await request(app).get('/api/auth/me').set('Authorization', `Bearer ${secondToken}`)).status, 401);
+  assert.equal((await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`)).status, 200, 'another valid session remains active');
+
+  const expired = jwt.sign({ sub: String(worker._id), jti: 'expired-session-test' }, process.env.JWT_SECRET, {
+    expiresIn: -1, issuer: 'karmasetu', audience: 'karmasetu-client',
+  });
+  const expiredResponse = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${expired}`);
+  assert.equal(expiredResponse.status, 401);
+  assert.match(expiredResponse.body.message, /expired/i);
 });
 
 test('Worker task listing is assignment-scoped and IDOR detail access is denied', { skip: !canRun }, async () => {
@@ -396,6 +441,40 @@ test('shared login failure throttle blocks repeated failures across requests', {
   }
 });
 
+test('login throttle atomically limits concurrent failures to the configured window maximum', { skip: !canRun }, async () => {
+  await LoginAttemptBucket.deleteMany({});
+  try {
+    const responses = await Promise.all(Array.from({ length: 20 }, () => request(app).post('/api/auth/login').send({ email: 'parallel-unknown@example.test', password: 'wrong-password' })));
+    assert.equal(responses.filter((response) => response.status === 401).length, 8);
+    assert.equal(responses.filter((response) => response.status === 429).length, 12);
+    assert.equal(responses.filter((response) => response.status === 503).length, 0);
+    const bucket = await LoginAttemptBucket.findOne({}).lean();
+    assert.equal(bucket.failures, 8);
+  } finally {
+    await LoginAttemptBucket.deleteMany({});
+  }
+});
+
+test('successful login releases its throttle reservation without erasing prior failures', { skip: !canRun }, async () => {
+  await LoginAttemptBucket.deleteMany({});
+  try {
+    for (let attempt = 0; attempt < 7; attempt += 1) {
+      const failed = await request(app).post('/api/auth/login').send({ email: 'unknown@example.test', password: 'wrong-password' });
+      assert.equal(failed.status, 401);
+    }
+    const success = await request(app).post('/api/auth/login').send({ email: worker.email, password: 'KarmaSetu-Integration-Password!' });
+    assert.equal(success.status, 200, success.text);
+    const bucket = await LoginAttemptBucket.findOne({}).lean();
+    assert.equal(bucket.failures, 7);
+    const eighthFailure = await request(app).post('/api/auth/login').send({ email: 'unknown@example.test', password: 'wrong-password' });
+    assert.equal(eighthFailure.status, 401);
+    const blocked = await request(app).post('/api/auth/login').send({ email: worker.email, password: 'KarmaSetu-Integration-Password!' });
+    assert.equal(blocked.status, 429);
+  } finally {
+    await LoginAttemptBucket.deleteMany({});
+  }
+});
+
 test('password change validates the current secret and revokes active sessions', { skip: !canRun }, async () => {
   const newPassword = 'KarmaSetu-Changed-Password-2026!';
   const changed = await request(app).post('/api/auth/change-password')
@@ -497,14 +576,97 @@ test('permission matrix persists Admin changes and denies all non-admin roles wi
   }
 });
 
+test('Admin can create a system-wide Admin without a scheme assignment; scoped roles require one', { skip: !canRun }, async () => {
+  const password = 'KarmaSetu-New-Admin-Password!';
+  let createdUserId;
+  try {
+    const created = await request(app).post('/api/users').set('Authorization', `Bearer ${adminToken}`).send({
+      name: 'Additional Admin', email: 'additional.admin@example.test', password, role: 'Admin',
+    });
+    assert.equal(created.status, 201, created.text);
+    createdUserId = created.body.data.id;
+    assert.equal(created.body.data.role, 'Admin');
+    assert.deepEqual(created.body.data.schemeIds, []);
+    assert.ok(Object.values(created.body.data.jurisdiction).every((value) => !value), 'Admin jurisdiction is empty/system-wide');
+    const saved = await User.findById(createdUserId).select('+passwordHash').lean();
+    assert.ok(saved);
+    assert.equal(await require('bcrypt').compare(password, saved.passwordHash), true);
+    assert.ok(await require('../../models/AuditLog').findOne({ action: 'user.create', entityId: String(saved._id) }).lean());
+  } finally {
+    // Ensure a failed assertion cannot leave an extra active Admin and mask
+    // the independent last-Admin protection regression that follows.
+    if (createdUserId) await User.deleteOne({ _id: createdUserId });
+  }
+
+  const missingScope = await request(app).post('/api/users').set('Authorization', `Bearer ${adminToken}`).send({
+    name: 'Unscoped Worker', email: 'unscoped.worker@example.test', password, role: 'Worker',
+    jurisdiction: { district: 'Test District' },
+  });
+  assert.equal(missingScope.status, 422, missingScope.text);
+  assert.equal(await User.exists({ email: 'unscoped.worker@example.test' }), null);
+
+  const nullJurisdiction = await request(app).post('/api/users').set('Authorization', `Bearer ${adminToken}`).send({
+    name: 'Invalid Jurisdiction Worker', email: 'invalid.jurisdiction@example.test', password, role: 'Worker',
+    schemes: [scheme._id], jurisdiction: null,
+  });
+  assert.equal(nullJurisdiction.status, 422, nullJurisdiction.text);
+  const invalidField = await request(app).post('/api/users').set('Authorization', `Bearer ${adminToken}`).send({
+    name: 'Invalid Field Worker', email: 'invalid.field@example.test', password, role: 'Worker',
+    schemes: [scheme._id], jurisdiction: { district: 'Test District', secretScope: 'no' },
+  });
+  assert.equal(invalidField.status, 422, invalidField.text);
+});
+
+test('Admin activation and deactivation update persisted state and revoke old sessions', { skip: !canRun }, async () => {
+  const invalidId = await request(app).patch('/api/users/not-an-object-id/status').set('Authorization', `Bearer ${adminToken}`).send({ isActive: false });
+  assert.equal(invalidId.status, 404);
+  const selfDeactivation = await request(app).patch(`/api/users/${admin._id}/status`).set('Authorization', `Bearer ${adminToken}`).send({ isActive: false });
+  assert.equal(selfDeactivation.status, 409);
+
+  const password = 'KarmaSetu-Activation-Password!';
+  const created = await request(app).post('/api/users').set('Authorization', `Bearer ${adminToken}`).send({
+    name: 'Activation Fixture', email: 'activation.fixture@example.test', password, role: 'Worker',
+    schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' },
+  });
+  assert.equal(created.status, 201, created.text);
+  const userId = created.body.data.id;
+  const unexpectedField = await request(app).patch(`/api/users/${userId}/status`).set('Authorization', `Bearer ${adminToken}`).send({ isActive: false, role: 'Admin' });
+  assert.equal(unexpectedField.status, 422);
+  const login = await request(app).post('/api/auth/login').send({ email: 'activation.fixture@example.test', password });
+  assert.equal(login.status, 200, login.text);
+  const tokenBeforeDeactivation = login.body.data.token;
+
+  const selfEdit = await request(app).patch(`/api/users/${userId}/status`).set('Authorization', `Bearer ${tokenBeforeDeactivation}`).send({ isActive: false });
+  assert.equal(selfEdit.status, 403);
+  const deactivated = await request(app).patch(`/api/users/${userId}/status`).set('Authorization', `Bearer ${adminToken}`).send({ isActive: false });
+  assert.equal(deactivated.status, 200, deactivated.text);
+  assert.equal(deactivated.body.data.isActive, false);
+  assert.equal((await request(app).get('/api/auth/me').set('Authorization', `Bearer ${tokenBeforeDeactivation}`)).status, 401);
+  const failedLogin = await request(app).post('/api/auth/login').send({ email: 'activation.fixture@example.test', password });
+  assert.equal(failedLogin.status, 401);
+
+  const activated = await request(app).patch(`/api/users/${userId}/status`).set('Authorization', `Bearer ${adminToken}`).send({ isActive: true });
+  assert.equal(activated.status, 200, activated.text);
+  assert.equal(activated.body.data.isActive, true);
+  assert.equal((await request(app).get('/api/auth/me').set('Authorization', `Bearer ${tokenBeforeDeactivation}`)).status, 401, 'reactivation does not resurrect revoked sessions');
+  const nextLogin = await request(app).post('/api/auth/login').send({ email: 'activation.fixture@example.test', password });
+  assert.equal(nextLogin.status, 200, nextLogin.text);
+  assert.equal((await request(app).get('/api/auth/me').set('Authorization', `Bearer ${nextLogin.body.data.token}`)).status, 200);
+});
+
 test('Admin can edit scoped user details; non-admin edits and last-admin demotion are rejected', { skip: !canRun }, async () => {
   const forbidden = await request(app).patch(`/api/users/${foreignOfficer._id}`).set('Authorization', `Bearer ${officerToken}`).send({ name: 'Unauthorized edit' });
   assert.equal(forbidden.status, 403);
 
-  const lastAdmin = await request(app).patch(`/api/users/${admin._id}`).set('Authorization', `Bearer ${adminToken}`).send({ role: 'Officer', schemes: [scheme._id], jurisdiction: admin.jurisdiction });
+  const lastAdmin = await request(app).patch(`/api/users/${admin._id}`).set('Authorization', `Bearer ${adminToken}`).send({ role: 'Officer', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' } });
   assert.equal(lastAdmin.status, 409);
 
-  const update = await request(app).patch(`/api/users/${foreignOfficer._id}`).set('Authorization', `Bearer ${adminToken}`).send({ name: 'Edited Foreign Officer', email: 'officer.edited@example.test', role: 'Supervisor' });
+  const existingSession = await request(app).post('/api/auth/login').send({ email: foreignOfficer.email, password: 'KarmaSetu-Integration-Password!' });
+  assert.equal(existingSession.status, 200, existingSession.text);
+  const update = await request(app).patch(`/api/users/${foreignOfficer._id}`).set('Authorization', `Bearer ${adminToken}`).send({
+    name: 'Edited Foreign Officer', email: 'officer.edited@example.test', role: 'Supervisor',
+    jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' },
+  });
   assert.equal(update.status, 200, update.text);
   assert.equal(update.body.data.name, 'Edited Foreign Officer');
   assert.equal(update.body.data.email, 'officer.edited@example.test');
@@ -513,6 +675,8 @@ test('Admin can edit scoped user details; non-admin edits and last-admin demotio
   assert.equal(saved.name, 'Edited Foreign Officer');
   assert.equal(saved.email, 'officer.edited@example.test');
   assert.equal(saved.role, 'Supervisor');
+  assert.equal(saved.jurisdiction.block, 'North');
+  assert.equal((await request(app).get('/api/auth/me').set('Authorization', `Bearer ${existingSession.body.data.token}`)).status, 401, 'access changes revoke existing sessions');
   const audit = await require('../../models/AuditLog').findOne({ action: 'user.admin.update', entityId: String(foreignOfficer._id) }).lean();
   assert.ok(audit);
 });
