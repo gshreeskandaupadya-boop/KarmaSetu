@@ -285,7 +285,7 @@ try {
   const changedAdminPassword = 'KarmaSetu-Phase1-Changed-Password!';
   await adminPage.getByRole('link', { name: 'Account security' }).click();
   await adminPage.getByLabel('Current password').fill(originalAdminPassword);
-  await adminPage.getByLabel('New password').fill(changedAdminPassword);
+  await adminPage.getByLabel('New password', { exact: true }).fill(changedAdminPassword);
   await adminPage.getByLabel('Confirm new password').fill(changedAdminPassword);
   await adminPage.getByRole('button', { name: 'Change password and sign out' }).click();
   await adminPage.waitForURL((url) => url.pathname === '/login');
@@ -293,7 +293,7 @@ try {
   await login(adminPage, 'Admin');
   await adminPage.getByRole('link', { name: 'Account security' }).click();
   await adminPage.getByLabel('Current password').fill(changedAdminPassword);
-  await adminPage.getByLabel('New password').fill(originalAdminPassword);
+  await adminPage.getByLabel('New password', { exact: true }).fill(originalAdminPassword);
   await adminPage.getByLabel('Confirm new password').fill(originalAdminPassword);
   await adminPage.getByRole('button', { name: 'Change password and sign out' }).click();
   await adminPage.waitForURL((url) => url.pathname === '/login');
