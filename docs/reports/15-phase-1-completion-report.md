@@ -179,3 +179,7 @@ Chromium also reported that the `frame-ancestors` CSP directive in a meta tag is
 ### Latest CI checkpoint — run 48944547469
 
 Server tests and production build passed again. The browser journey progressed further: invalid-login handling, role/permission and sampled scope checks, Admin create/edit/activation/deactivation, pagination, and profile-update assertions all completed before it stopped in password rotation. Playwright treated `New password` as a substring and matched both new-password fields. Both `New password` locators now use exact matching. Password change, re-login, explicit logout, and the final audits were not reached. This is partial browser progress, not overall E2E acceptance. Next action is to rerun PR #14 CI and continue fixing only evidenced test or product failures.
+
+### Latest CI checkpoint — run 48944750205
+
+The server suite/build passed and the browser completed Admin account lifecycle, pagination, profile update, password rotation, re-login, and navigation after explicit logout. The final assertion raced asynchronous logout cleanup: the app navigates immediately, while token removal runs after offline-store cleanup. The test now waits for the token key to disappear before asserting the anonymous `/auth/me` response. Neither browser completion nor dependency audits have yet passed on the current head; Phase 1 remains not accepted pending a full rerun.
