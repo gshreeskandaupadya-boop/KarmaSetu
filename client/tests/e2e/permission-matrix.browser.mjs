@@ -123,7 +123,7 @@ try {
   await invalidLoginPage.getByLabel('Email').fill('admin@example.test');
   await invalidLoginPage.getByLabel('Password').fill('Definitely-Wrong-Password!');
   await invalidLoginPage.getByRole('button', { name: 'Sign in' }).click();
-  await invalidLoginPage.getByText('Invalid email or password', { exact: true }).waitFor();
+  await invalidLoginPage.getByRole('status').getByText('Invalid email or password', { exact: true }).waitFor();
   assert.equal(new URL(invalidLoginPage.url()).pathname, '/login');
   assert.equal(await invalidLoginPage.evaluate(() => localStorage.getItem('karmasetu_token')), null);
   await invalidLoginPage.close();
