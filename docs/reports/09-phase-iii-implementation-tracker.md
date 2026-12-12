@@ -574,3 +574,26 @@ CI run [48944547469](https://github.com/gshreeskandaupadya-boop/Y_is_this_projec
 Run [48944750205](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48944750205) passed MongoDB-backed server tests/build and reached the end of the browser flow, including profile update, password rotation/restoration, re-login and navigation after logout. It failed only because the test read localStorage immediately after route navigation while the logout promise was still clearing local credentials. The test now waits for the token key to disappear before checking anonymous API rejection. Audits were skipped after that assertion failure; full passing rerun required.
 
 Run [48944918414](https://github.com/gshreeskandaupadya-boop/Y_is-this-project/actions/runs/48944918414) confirmed the initial logout wait helper was incompatible with the strict CSP: Playwright `waitForFunction` attempts string evaluation forbidden without `unsafe-eval`. Replaced it with bounded Node-side polling of ordinary page evaluation, without changing CSP. Browser and audits remain not passed.
+
+## Current-head Phase 1 verification checkpoint — 2026-12-11 UTC
+
+PR #14 CI run [48945060478](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48945060478), commit `1831646f305a4e63129fff5de5357fff7eb337f9`, passed all workflow steps: server syntax; MongoDB 7-backed server tests using the isolated `karmasetu_test` DB; client build; the entire defined Playwright Chromium flow; server production dependency audit; client dependency audit. Exact CI test totals cannot be cited because GitHub's result artifact endpoint returned EOF. Local audit commands separately returned zero vulnerabilities; local test invocation still skips its 26 MongoDB cases because local MongoDB is unavailable. Earlier checkpoint failures in this report are historical and superseded by this successful run.
+
+Evidence supports the defined auth/admin/browser assertions, not blanket verification of every Phase 1 requirement or every role × endpoint × scope combination. Keep broad authorization/edge coverage and deployment security findings open. The HIGH localStorage bearer-token/XSS risk is not fixed; Phase 1 remains not accepted.
+
+### Narrow Phase 1 evidence mapping from run 48945060478
+
+The current CI run supports these behaviors only as exercised by the named integration/browser suite; it is not a claim that each whole feature ID is fully covered. Do not promote the parent IDs to fully VERIFIED when their stated remaining matrix/edge criteria remain open.
+
+| Feature IDs | Current-head passing evidence | Boundary of the evidence |
+|---|---|---|
+| AUTH-03, AUTH-09 | MongoDB logout/session revocation integration test and browser logout cleanup + anonymous `/api/auth/me` rejection | Does not prove all-session logout, every revocation trigger, or DB outage behavior. |
+| AUTH-11 | MongoDB password change/session invalidation plus Chromium password rotation, re-login and restoration | UI error/boundary combinations remain broader than this journey. |
+| AUTH-14 | MongoDB shared throttle, atomic concurrency, and successful reservation-release tests | Does not establish upstream abuse protection or production multi-region behavior. |
+| AUTH-15, AUTH-16 | Chromium My Profile display and update persisted through `/api/auth/me`; MongoDB self-profile test | Does not cover all attempted protected-field mutations or every role. |
+| AUTH-17, AUTH-18, AUTH-19, AUTH-20; ADMIN-01 | MongoDB Admin create/edit/activate/deactivate tests and browser provisioning, lifecycle, safe-list and pagination assertions | E2E edits display name only; broader server test covers scoped edits. Does not cover every validation/error permutation. |
+| RBAC-08, RBAC-09; ADMIN-03 | Chromium matrix save/reload/audit and enforcement assertions; MongoDB persistence tests | No stress/concurrency or persistence-failure injection. |
+| RBAC-19, RBAC-20, RBAC-22; AUTH-23, AUTH-24; BACK-12 | Four-role denials, direct route/API restrictions, and synthetic sampled cross-scheme/jurisdiction task/evidence/issue/report negatives | Sampled endpoints are not a complete route × role × scope matrix. |
+| BACK-08 | Chromium next/previous list pagination with synthetic page-two fixture | No scale/performance/explain plan evidence. |
+
+All other status rows retain their existing conservative state unless separately supported. The local 26 DB-dependent test skips are still explicitly recorded but are not CI skips: the current-head CI job supplied MongoDB 7 and the server test step passed.

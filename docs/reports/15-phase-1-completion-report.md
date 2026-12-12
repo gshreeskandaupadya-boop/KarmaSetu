@@ -3,12 +3,12 @@
 **Report date:** 2026-12-11 UTC
 **Branch:** `arena/8b7d92eb-y-is-this-project`
 **Base commit:** `94554dda138fdfbc6be27791e99dd4bef8e77604`
-**Decision:** **NOT ACCEPTED — implementation and local static/unit checks are not a substitute for required database and browser verification.**
+**Decision:** **NOT ACCEPTED — current-head MongoDB, full defined browser acceptance, and dependency audits now pass in CI, but the high residual localStorage bearer-token/XSS risk and broader production-security/authorization coverage remain unresolved.**
 **Scope:** Phase 1 authentication, user administration, RBAC/permissions, scheme and jurisdiction access, and supporting foundation. No Phase 2 feature is included.
 
 ## 1. Executive result
 
-This increment addressed identified source defects and expanded regression coverage, documentation, and the Admin account-list experience. The client production build, server syntax check, available unit tests, and dependency audits pass. However, no isolated MongoDB service or browser executable is available in the workspace. The current-head MongoDB integration and Chromium journeys therefore remain unexecuted. They are **blocked**, not passed. Phase 1 acceptance is conjunctive and remains **NOT ACCEPTED**.
+This increment addressed identified source defects and expanded regression coverage, documentation, and the Admin account-list experience. Current-head GitHub Actions run [48945060478](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48945060478) passed server syntax, the complete MongoDB-backed server test step, production client build, the complete defined Chromium browser journey, and both dependency audits using the workflow's isolated `karmasetu_test` database. Local workspace still lacks MongoDB/Chromium, so local server execution reports 26 DB-dependent skips; CI is the current integrated evidence. Phase 1 remains **NOT ACCEPTED** because the HIGH localStorage bearer-token/XSS exposure remains unresolved, deployment security controls and broad authorization coverage remain open.
 
 The initial analysis in report 14 contains **72 applicable, unique requirement rows**: AUTH 25, RBAC 22, ADMIN 7 and BACK 18. IDs and original priorities are preserved. Public registration remains N/A under the documented Admin-provisioned account model. No Phase 2 implementation was authorized or performed.
 
@@ -60,21 +60,22 @@ Updated `docs/api-reference.md`, `docs/user-manual.md`, and `.env.example` to de
 | `npm --prefix client audit` | PASS | 0 vulnerabilities |
 | `node --check client/tests/e2e/permission-matrix.browser.mjs` | PASS | Syntax only; does not execute browser behaviors |
 | `git diff --check` | PASS | Whitespace/patch validation |
-| MongoDB integration tests | BLOCKED / NOT RUN | No local `mongod`, container runtime, or isolated test URI available |
-| Browser E2E | BLOCKED / NOT RUN | No Chrome/Chromium executable and no live isolated MongoDB available |
-| Current-head CI as of initial checkpoint | FAILED | PR #14 run 48943720880 reached MongoDB server tests and failed three tests; later build/browser/audit steps did not run. Failure details and fixes are recorded in the continuation section below. |
+| Local MongoDB integration tests | BLOCKED / SKIPPED | Local `npm test`: 48 total, 22 passed, 0 failed, 26 skipped because MongoDB is unavailable. The skipped test names are listed in the continuation record below. |
+| Current-head MongoDB integration tests | PASS | PR #14 run 48945060478; CI uses MongoDB 7 at `mongodb://127.0.0.1:27017/karmasetu_test`; full server-test step passed. Raw artifact download returned EOF, so exact CI TAP counts are unavailable. |
+| Current-head browser E2E | PASS | Same CI run; entire `permission-matrix.browser.mjs` completed in Chromium against the isolated `_test` DB, including role/permission/scope checks, account create/edit/status/pagination, profile update, password rotation/re-login, and logout/API rejection. |
+| Current-head CI client build and audits | PASS | Same run; Vite production build and server `npm audit --omit=dev` + client `npm audit` all passed. Each audit reported zero vulnerabilities in local reruns as well. |
+| Earlier CI run 48943720880 | FAILED (superseded) | Earlier failure details and fixes are historical in the continuation section below; latest current-head evidence is run 48945060478. |
 
 No production database or real user data was used. Destructive test setup is guarded to require a database name ending in `_test`; the browser test similarly requires an isolated `_test` URI and uses synthetic fixtures.
 
 ## 5. Remaining acceptance work and exceptions
 
-1. Run `npm --prefix server test` with `KARMASETU_TEST_MONGO_URI` pointed only at an isolated disposable `_test` database. Confirm all current MongoDB integration cases execute (no unexpected skips), including login normalization, atomic/concurrent throttle behavior, session lifecycle, Admin creation/edit/activation/deactivation, permission-matrix persistence/audit, and scheme/jurisdiction denial paths. Record exact output and fix failures.
-2. Run the production-preview Playwright test against that isolated database and real Chromium. Validate four role experiences, permission-matrix save/reload/audit, Admin account creation and pagination, profile update, password rotation/re-login, and the defined cross-scheme/cross-jurisdiction denials. Capture actual run output.
-3. Perform source-level review of the complete diff and reconcile tracker rows to actual evidence. Keep inherited baseline CI evidence distinct from current-head proof.
-4. Maintain the documented localStorage bearer-token/XSS exposure as an explicit production-security exception. A cookie/CSRF architecture review and production threat/security review have not been performed here. Do not claim production readiness.
-5. Do not treat broader Phase III administration/task/report requirements as Phase 1 work unless directly necessary for auth/RBAC; public registration remains out of scope. Do not start Phase 2.
+1. Reconcile the 72-row Phase 1 traceability table to the current-head CI evidence without overstating coverage: the full defined integration/browser journeys pass, but these are not a complete API-route × role × scope authorization matrix. Continue targeted edge coverage for token expiry/revocation/inactive users, validation boundaries, permission-matrix concurrency/failure, and transaction/audit atomicity where not directly covered.
+2. Close or obtain explicit risk acceptance for the HIGH localStorage bearer-token/XSS finding before Phase 1 acceptance. Production ingress CSP/HSTS/TLS/exact-origin configuration, secret rotation/management, and security-owner review remain deployment gates; no cookie architecture change is authorized by this work.
+3. Preserve the audit-chain consistency and database-operator limitations recorded in `docs/security-audit.md`; current CI validates app behavior but does not prove production database least privilege, external audit anchoring, or deployment resilience.
+4. Do not treat broader Phase III administration/task/report requirements as Phase 1 work unless directly necessary for auth/RBAC; public registration remains out of scope. Do not start Phase 2.
 
-**Acceptance criteria not met:** current-head MongoDB integration evidence; current-head browser/frontend-backend verification; complete evidence for all four role authorization and jurisdiction/scheme controls after the modifications; production security review and disposition of the XSS/token-storage exception. This report does not state that Phase 1 is complete or production-ready.
+**Acceptance criteria not met:** although current-head MongoDB integration, defined browser journeys, build, and audits now pass, the test suite is not a complete role × endpoint × jurisdiction/scheme matrix; the localStorage bearer-token/XSS HIGH finding remains open; and production ingress/security-owner controls are not verified. This report does not state that Phase 1 is complete or production-ready.
 
 ## 6. Files changed in this increment
 
@@ -143,9 +144,9 @@ A fresh local server run after the first round of fixes passed syntax and availa
 25. Admin can edit scoped user details; non-admin edits and last-admin demotion are rejected.
 26. Safe demo seed creates linked synthetic fixtures and refuses unsafe/repeated runs.
 
-### Exact current-branch browser journeys not yet executed
+### Browser journeys in the initial checkpoint (historical)
 
-No current-branch Playwright journey has run. The E2E file asserts these combined flows, each still unverified:
+Before CI became available, no current-branch Playwright journey had run locally. The E2E file asserted these combined flows. Their current-head CI status is now recorded in the final checkpoint below; the suite's successful run covers the defined assertions, but not every feature in the wider 72-row audit:
 
 - Invalid Admin credentials remain on `/login`, show the generic auth error, and do not store a token; valid Admin sign-in and landing.
 - Admin permission matrix renders 4 roles × 14 resources × 4 actions, saves/reloads changes, queries audit evidence, and verifies the policy’s backend effect.
@@ -185,3 +186,11 @@ Server tests and production build passed again. The browser journey progressed f
 The server suite/build passed and the browser completed Admin account lifecycle, pagination, profile update, password rotation, re-login, and navigation after explicit logout. The final assertion raced asynchronous logout cleanup: the app navigates immediately, while token removal runs after offline-store cleanup. The test now waits for the token key to disappear before asserting the anonymous `/auth/me` response. Neither browser completion nor dependency audits have yet passed on the current head; Phase 1 remains not accepted pending a full rerun.
 
 The follow-up run [48944918414](https://github.com/gshreeskandaupadya-boop/Y_is-this-project/actions/runs/48944918414) rejected Playwright's `waitForFunction` under the app's strict CSP because it uses string evaluation. The app's CSP remains intact; the test now uses bounded Node-side polling through normal browser evaluations. A new full CI run is needed to verify logout and reach dependency audits.
+
+### Final current-head CI checkpoint — run 48945060478
+
+Run [48945060478](https://github.com/gshreeskandaupadya-boop/Y_is-this-project/actions/runs/48945060478) passed every configured workflow step on head `1831646f305a4e63129fff5de5357fff7eb337f9`: server syntax; all MongoDB-backed server tests against CI MongoDB 7 and `karmasetu_test`; production client build; complete defined Playwright/Chromium flow; server production-only dependency audit; client dependency audit. GitHub logs/artifact download returned EOF, so exact CI TAP totals are not claimed. Local `npm test` remains 48 total / 22 pass / 0 fail / 26 MongoDB skips due to unavailable local daemon; that local limitation is superseded for integration execution by passing CI, not by a local run. Local audits independently returned zero vulnerabilities each.
+
+Current E2E completed its assertions for invalid login and no token storage, four-role permission checks, permission-matrix save/reload/audit, sampled cross-scheme/cross-jurisdiction denials, Admin global provisioning, safe listing, edit, activation/deactivation, pagination, profile persistence, password rotation and session invalidation, re-login, explicit logout cleanup, and anonymous API rejection. The expected unauthorized 401/403 responses are negative authorization checks, not test failures. This is evidence for the defined suite only; the full Phase 1 route/scope matrix and other unimplemented edge cases remain open.
+
+**Decision remains NOT ACCEPTED.** The targeted security review is documented, but the HIGH residual localStorage bearer-token/XSS exposure is unresolved, production ingress HTTPS/HSTS/response CSP/exact CORS and secret management are unverified, and broad authorization/transactional consistency gates remain open. No Phase 2 work has begun.
