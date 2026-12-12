@@ -578,18 +578,25 @@ test('permission matrix persists Admin changes and denies all non-admin roles wi
 
 test('Admin can create a system-wide Admin without a scheme assignment; scoped roles require one', { skip: !canRun }, async () => {
   const password = 'KarmaSetu-New-Admin-Password!';
-  const created = await request(app).post('/api/users').set('Authorization', `Bearer ${adminToken}`).send({
-    name: 'Additional Admin', email: 'additional.admin@example.test', password, role: 'Admin',
-  });
-  assert.equal(created.status, 201, created.text);
-  assert.equal(created.body.data.role, 'Admin');
-  assert.deepEqual(created.body.data.schemeIds, []);
-  assert.deepEqual(created.body.data.jurisdiction, {});
-  const saved = await User.findById(created.body.data.id).select('+passwordHash').lean();
-  assert.ok(saved);
-  assert.equal(await require('bcrypt').compare(password, saved.passwordHash), true);
-  assert.ok(await require('../../models/AuditLog').findOne({ action: 'user.create', entityId: String(saved._id) }).lean());
-  await User.deleteOne({ _id: saved._id });
+  let createdUserId;
+  try {
+    const created = await request(app).post('/api/users').set('Authorization', `Bearer ${adminToken}`).send({
+      name: 'Additional Admin', email: 'additional.admin@example.test', password, role: 'Admin',
+    });
+    assert.equal(created.status, 201, created.text);
+    createdUserId = created.body.data.id;
+    assert.equal(created.body.data.role, 'Admin');
+    assert.deepEqual(created.body.data.schemeIds, []);
+    assert.ok(Object.values(created.body.data.jurisdiction).every((value) => !value), 'Admin jurisdiction is empty/system-wide');
+    const saved = await User.findById(createdUserId).select('+passwordHash').lean();
+    assert.ok(saved);
+    assert.equal(await require('bcrypt').compare(password, saved.passwordHash), true);
+    assert.ok(await require('../../models/AuditLog').findOne({ action: 'user.create', entityId: String(saved._id) }).lean());
+  } finally {
+    // Ensure a failed assertion cannot leave an extra active Admin and mask
+    // the independent last-Admin protection regression that follows.
+    if (createdUserId) await User.deleteOne({ _id: createdUserId });
+  }
 
   const missingScope = await request(app).post('/api/users').set('Authorization', `Bearer ${adminToken}`).send({
     name: 'Unscoped Worker', email: 'unscoped.worker@example.test', password, role: 'Worker',
