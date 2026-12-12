@@ -62,7 +62,7 @@ Updated `docs/api-reference.md`, `docs/user-manual.md`, and `.env.example` to de
 | `git diff --check` | PASS | Whitespace/patch validation |
 | MongoDB integration tests | BLOCKED / NOT RUN | No local `mongod`, container runtime, or isolated test URI available |
 | Browser E2E | BLOCKED / NOT RUN | No Chrome/Chromium executable and no live isolated MongoDB available |
-| Current-head CI | NOT YET AVAILABLE | Prior run 48834235142 is on the base commit before this increment; its logs could not be retrieved (EOF) |
+| Current-head CI as of initial checkpoint | FAILED | PR #14 run 48943720880 reached MongoDB server tests and failed three tests; later build/browser/audit steps did not run. Failure details and fixes are recorded in the continuation section below. |
 
 No production database or real user data was used. Destructive test setup is guarded to require a database name ending in `_test`; the browser test similarly requires an isolated `_test` URI and uses synthetic fixtures.
 
@@ -86,6 +86,8 @@ No production database or real user data was used. Destructive test setup is gua
 - `docs/reports/14-phase-1-initial-gap-analysis.md`
 - `docs/reports/09-phase-iii-implementation-tracker.md`
 - `docs/reports/15-phase-1-completion-report.md`
+- `docs/security-audit.md`
+- `server/config/corsPolicy.js`
 - `server/config/security.js`
 - `server/controllers/auth.controller.js`
 - `server/controllers/user.controller.js`
@@ -100,3 +102,63 @@ No production database or real user data was used. Destructive test setup is gua
 ## 7. Completion estimate and next action
 
 Implementation and static verification have made substantial progress, but completion cannot be responsibly expressed as a single percentage because required MongoDB and browser acceptance gates have not run. Remaining effort is primarily the two blocked verification tracks, remediation of any failures, and final evidence reconciliation. The next exact action is to run the server integration suite and Playwright browser journey on CI or provisioned isolated MongoDB `_test` + Chromium services, then update this report and tracker only from the resulting logs. Until then, the decision remains **NOT ACCEPTED**.
+
+## Continuation checkpoint — CI failure analysis and security review (2026-12-11 UTC)
+
+The prior commit was pushed to the same branch and draft PR #14 was opened to use the repository’s isolated MongoDB 7 and Chromium services. CI run [48943720880](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/48943720880) ran server syntax successfully, then failed the MongoDB server-test step; browser/build/audit steps did not run. GitHub log and uploaded test-artifact downloads returned EOF, but check annotations exposed all three failed test names and diagnostic stacks. Findings and fixes:
+
+- **Failure:** `Admin can create a system-wide Admin without a scheme assignment; scoped roles require one` returned 500, with a stack overflow in `auditChain.canonicalPayload`. **Root cause:** `user.create` audit payload included a Mongoose nested jurisdiction subdocument with circular enumerable document references. **Fix:** pass the normalized plain-data jurisdiction to the audit record. The test already asserts successful account creation and persisted audit event; it must be re-run in DB CI.
+- **Failure:** `Admin activation and deactivation update persisted state and revoke old sessions` returned 500 on setup account creation for the same audit payload issue. The shared fix covers this path; re-run required.
+- **Failure:** `Admin can edit scoped user details; non-admin edits and last-admin demotion are rejected` expected 409 but got 422. **Root cause:** its proposed demotion fixture had empty jurisdiction and correctly failed scoped-role validation before reaching the last-Admin guard. **Fix:** provide valid test scheme and district so the test reaches the intended 409 guard. Validation/security behavior was not weakened.
+
+A fresh local server run after these changes passes syntax and available tests: **48 total / 22 passed / 0 failed / 26 skipped**; all 26 skips require MongoDB. Client build (142 modules), server production dependency audit, client audit, and E2E syntax check pass. This does not verify the three fixed cases: the local MongoDB tests still skip. The next PR CI run must execute them before these fixes can be considered verified.
+
+### Exact skipped MongoDB-backed cases from the local server test run
+
+1. API requires authentication and rejects invalid bearer tokens.
+2. Unknown email and wrong password use the same authentication error.
+3. Login preserves provider-significant dots and plus-addressing in account email.
+4. Login and profile return a safe live-user projection and persist JWT session claims.
+5. Logout revokes only the presented session and expired JWTs are rejected.
+6. Worker task listing is assignment-scoped and IDOR detail access is denied.
+7. Assigned Worker cannot cross scheme boundaries through tasks, evidence, issues, or reports.
+8. Worker can report an issue for own assignment but cannot use another task ID.
+9. Issue search and pagination stay within the caller task scope.
+10. SLA and escalation exports include only records in the worker task scope.
+11. Issue assignment is limited to active staff in the task scheme and jurisdiction.
+12. Evidence discrepancy flag is role-gated, auditable, and cannot be duplicated.
+13. Scheme catalogue edits are Admin-only, audited, and retain fixed scheme codes.
+14. Scheme deactivation is blocked while an active workflow or open assignment exists.
+15. Final task transition follows the pinned workflow and persists closed status.
+16. Shared login failure throttle blocks repeated failures across requests.
+17. Login throttle atomically limits concurrent failures to the configured window maximum.
+18. Successful login releases its throttle reservation without erasing prior failures.
+19. Password change validates the current secret and revokes active sessions.
+20. User can update only their own display name.
+21. SLA monitor lease serializes replicas and permits safe expiry takeover.
+22. Permission matrix persists Admin changes and denies all non-admin roles without bypassing route gates.
+23. Admin can create a system-wide Admin without a scheme assignment; scoped roles require one.
+24. Admin activation and deactivation update persisted state and revoke old sessions.
+25. Admin can edit scoped user details; non-admin edits and last-admin demotion are rejected.
+26. Safe demo seed creates linked synthetic fixtures and refuses unsafe/repeated runs.
+
+### Exact current-branch browser journeys not yet executed
+
+No current-branch Playwright journey has run. The E2E file asserts these combined flows, each still unverified:
+
+- Invalid Admin credentials remain on `/login`, show the generic auth error, and do not store a token; valid Admin sign-in and landing.
+- Admin permission matrix renders 4 roles × 14 resources × 4 actions, saves/reloads changes, queries audit evidence, and verifies the policy’s backend effect.
+- Worker/Officer/Supervisor/Admin role landing and UI/API denial of permission administration and self-escalation attempts.
+- Worker/Officer cross-scheme and cross-jurisdiction task/evidence/issue/report denials using synthetic MongoDB fixtures, with scoped report content.
+- Admin provisions a global Admin without schemes; UI list shows safe data; next/previous pagination displays synthetic page-two fixtures.
+- Admin edits a provisioned user, deactivates and reactivates the account, then verifies visible status.
+- Admin profile display-name update persists through `/api/auth/me`.
+- Self-service password rotation invalidates the session, permits re-login with the new password, rotates back to the known synthetic fixture password, and then explicit logout clears local token and is rejected by the API.
+
+### Security review disposition
+
+A targeted source review is recorded in `docs/security-audit.md`. The current token is a Bearer JWT stored in `localStorage`, so a successful same-origin script injection can read and exfiltrate it until expiry/revocation. A source scan found no `dangerouslySetInnerHTML`, `innerHTML`, `document.write`, `eval`, or `new Function` in client source, but that is not proof of XSS absence. Existing production CSP constrains scripts to `'self'`; a meta CSP cannot enforce `frame-ancestors`, so response headers are still required. No cookie migration was made: Bearer headers are not ambient browser credentials, reducing conventional CSRF exposure; a future cookie design must add `Secure`, `HttpOnly`, reviewed `SameSite`, CSRF token/Origin validation, exact credentialed CORS, and session regression coverage.
+
+The review found and fixed broad localhost/preview CORS allowances in production: production now permits exact `CLIENT_ORIGIN` entries only and fails closed without configured origins; development-only preview/localhost allowances have a unit policy test. Express emits `nosniff`, frame/referrer/permissions/CORP headers but does not enforce TLS or HSTS; those remain ingress deployment requirements. Secrets are environment-supplied with minimum length/placeholder/duration checks but no secret-manager, entropy, uniqueness, or rotation proof exists. Password hash, session and throttle source controls were reviewed but current DB behavior remains unverified. This finding set is **reviewed and dispositioned, not closed**; no production readiness claim is made.
+
+**Current status remains NOT ACCEPTED.** Exact next action: rerun PR #14’s CI after committing/pushing the source/test/CORS changes; inspect server test output, then let build, Chromium E2E and audits execute. Fix any new failures, rerun the full suite, and only then update per-ID verification statuses.

@@ -117,6 +117,17 @@ try {
 
   browser = await playwrightChromium.launch({ headless: true, executablePath: chromePath, args: ['--no-sandbox'] });
 
+  // Negative credential handling is a browser-visible regression, not only an API assertion.
+  const invalidLoginPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await invalidLoginPage.goto(`${webBase}/login`);
+  await invalidLoginPage.getByLabel('Email').fill('admin@example.test');
+  await invalidLoginPage.getByLabel('Password').fill('Definitely-Wrong-Password!');
+  await invalidLoginPage.getByRole('button', { name: 'Sign in' }).click();
+  await invalidLoginPage.getByText('Invalid email or password', { exact: true }).waitFor();
+  assert.equal(new URL(invalidLoginPage.url()).pathname, '/login');
+  assert.equal(await invalidLoginPage.evaluate(() => localStorage.getItem('karmasetu_token')), null);
+  await invalidLoginPage.close();
+
   // Start with the application’s actual integration fixtures so every route,
   // role decision, save, audit entry, and reload hits Express + MongoDB.
   adminPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
@@ -240,6 +251,20 @@ try {
   assert.deepEqual(createdAdmin.schemeIds, [], 'system-wide Admin must not need an artificial scheme grant');
   assert.equal(Object.hasOwn(createdAdmin, 'passwordHash'), false);
 
+  const createdAdminRow = () => adminPage.getByRole('row').filter({ hasText: createdAdminEmail });
+  await createdAdminRow().getByRole('button', { name: 'Edit' }).click();
+  const editSection = adminPage.locator('section').filter({ has: adminPage.getByLabel('Login email') });
+  await editSection.getByLabel('Full name').fill('Phase One UI Admin Edited');
+  await editSection.getByRole('button', { name: 'Save user changes' }).click();
+  await adminPage.getByText('Phase One UI Admin Edited', { exact: true }).waitFor();
+  await adminPage.getByRole('status').filter({ hasText: 'User updated' }).waitFor();
+  await createdAdminRow().getByRole('button', { name: 'Deactivate' }).click();
+  await adminPage.getByRole('status').filter({ hasText: 'Account deactivated' }).waitFor();
+  await createdAdminRow().getByText('Inactive', { exact: true }).waitFor();
+  await createdAdminRow().getByRole('button', { name: 'Activate' }).click();
+  await adminPage.getByRole('status').filter({ hasText: 'Account activated' }).waitFor();
+  await createdAdminRow().getByText('Active', { exact: true }).waitFor();
+
   await adminPage.getByRole('button', { name: 'Next' }).click();
   await adminPage.getByText(/Page 2 of 2/).waitFor();
   await adminPage.getByText('ZZ Pagination Fixture 044', { exact: true }).waitFor();
@@ -274,7 +299,13 @@ try {
   await adminPage.waitForURL((url) => url.pathname === '/login');
   accounts.Admin.password = originalAdminPassword;
 
-  console.log('BROWSER E2E PASS: four-role RBAC, permission matrix CRUD/persistence/audit, sampled scope denials, Admin account creation without scheme, paginated user list, profile update, password change, session invalidation, and re-login.');
+  await login(adminPage, 'Admin');
+  await adminPage.getByRole('button', { name: 'Log out' }).click();
+  await adminPage.waitForURL((url) => url.pathname === '/login');
+  assert.equal(await adminPage.evaluate(() => localStorage.getItem('karmasetu_token')), null);
+  assert.equal((await authorizedJson(adminPage, '/api/auth/me')).status, 401, 'logout clears the bearer token and the API rejects anonymous access');
+
+  console.log('BROWSER E2E PASS: invalid login, four-role RBAC, permission matrix CRUD/persistence/audit, scope denials, Admin account create/edit/activate/deactivate, pagination, profile update, password rotation, session invalidation, re-login, and logout.');
 } finally {
   if (browser) await browser.close();
   if (fixtureConnection?.readyState) await fixtureConnection.close();

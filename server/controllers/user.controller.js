@@ -79,7 +79,9 @@ const createUser = asyncHandler(async (req, res) => {
   }
   if (role !== 'Admin' && !normalizedJurisdiction.district) return fail(res, 422, 'District jurisdiction is required for non-administrator accounts');
   const doc = await User.create({ name: name.trim(), email: normalizedEmail, passwordHash: await bcrypt.hash(password, 12), role, schemes: activeSchemes.map((item) => item._id), jurisdiction: role === 'Admin' ? {} : normalizedJurisdiction, isActive: true });
-  await logAudit('user.create', 'User', doc._id, { role, schemes: activeSchemes.map((item) => String(item._id)), jurisdiction: doc.jurisdiction }, req.user);
+  // Audit a plain-data projection. A Mongoose nested subdocument carries
+  // parent/document references and is not safe to recurse as a JSON payload.
+  await logAudit('user.create', 'User', doc._id, { role, schemes: activeSchemes.map((item) => String(item._id)), jurisdiction: role === 'Admin' ? {} : normalizedJurisdiction }, req.user);
   return created(res, publicShape(doc, true), 'User created');
 });
 

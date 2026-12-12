@@ -651,7 +651,7 @@ test('Admin can edit scoped user details; non-admin edits and last-admin demotio
   const forbidden = await request(app).patch(`/api/users/${foreignOfficer._id}`).set('Authorization', `Bearer ${officerToken}`).send({ name: 'Unauthorized edit' });
   assert.equal(forbidden.status, 403);
 
-  const lastAdmin = await request(app).patch(`/api/users/${admin._id}`).set('Authorization', `Bearer ${adminToken}`).send({ role: 'Officer', schemes: [scheme._id], jurisdiction: admin.jurisdiction });
+  const lastAdmin = await request(app).patch(`/api/users/${admin._id}`).set('Authorization', `Bearer ${adminToken}`).send({ role: 'Officer', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' } });
   assert.equal(lastAdmin.status, 409);
 
   const existingSession = await request(app).post('/api/auth/login').send({ email: foreignOfficer.email, password: 'KarmaSetu-Integration-Password!' });
