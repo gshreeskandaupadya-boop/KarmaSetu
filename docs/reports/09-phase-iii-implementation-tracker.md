@@ -532,3 +532,29 @@ The initial implementation status is not the audit category: it is the explicit 
 This increment hardens the demo seed against accidental production or remote database targets and adds unit/process negative tests. Current checks: server syntax PASS; server tests 18 PASS / 20 SKIP / 0 FAIL, all 20 skips database-backed; client build PASS (142 modules); dependency audits PASS (0 vulnerabilities each). The attempted browser E2E is BLOCKED because `CHROME_BIN` and the isolated test MongoDB service are unavailable. No positive `_demo` seed, four-role browser tour, full lifecycle acceptance, offline acceptance, load/security assessment, or restore drill ran. No row-level status is advanced on this evidence.
 
 **Next:** arrange a separate loopback `_demo` database plus local `DEMO_PASSWORD` and a browser; execute and inspect seed integrity and four-role Officer→Worker→evidence→review→issue/corrective-action→verification/closure. Then run full MongoDB tests and browser journey on synthetic fixtures. Continue 417-ID work according to preserved priorities; keep all external-approval blockers explicit.
+
+## Phase 1 continuation evidence update — 2026-12-11 UTC
+
+**Active branch/base:** `arena/8b7d92eb-y-is-this-project`, based on `94554dda138fdfbc6be27791e99dd4bef8e77604`. This update preserves the existing 417 tracker IDs, their audit classifications, priorities, owners, dependencies and row format. The dated historical snapshots above remain historical; this continuation is the latest execution record for this branch.
+
+**Phase 1 scope delta:** Findings in `docs/reports/14-phase-1-initial-gap-analysis.md` prompted login normalization correction (trim/lowercase without provider-specific Gmail rewriting), atomic shared throttle reservation/release, global-scope Admin provisioning, paginated Admin user list, stronger API/schema/security configuration validation, and expanded DB/browser test definitions. Supporting auth/API/manual/environment documentation was updated. Public registration remains out of scope under the Admin-provisioned account model; no Phase 2 feature was implemented.
+
+**Rows touched by this increment (original IDs and priorities unchanged):**
+
+| Existing audit ID(s) | Current implementation stage | Increment evidence / remaining verification |
+|---|---|---|
+| AUTH-02 | IMPLEMENTED | Login normalization source corrected; pure normalization test passes. Dotted/plus Gmail login with whitespace is a MongoDB integration test and remains skipped. |
+| AUTH-03, AUTH-06, AUTH-09 | IMPLEMENTED | Added logout, expiry, session persistence and revocation integration assertions; all are MongoDB-dependent and remain skipped locally. |
+| AUTH-14 | IMPLEMENTED | Atomic reservation, successful-login release and concurrency paths implemented; DB integration tests remain skipped. |
+| AUTH-17, ADMIN-01 | IMPLEMENTED | Scheme-less Admin provisioning and paginated account UI implemented; API/DB and current browser flows remain unverified. |
+| AUTH-18–20 | INTEGRATED | Existing Admin edit/status UI and API retained; extended edit/session-revocation and activation/deactivation tests are MongoDB-dependent and remain skipped. |
+| AUTH-21, BACK-18, BACK-19, ADMIN-10 | IMPLEMENTED | Startup security configuration and schema limits added; unit checks pass. Production threat review is not performed. |
+| RBAC-08, RBAC-09, ADMIN-03 | VERIFIED (inherited, narrow base-commit evidence only) | Prior successful CI evidence remains recorded above; this increment’s extended current browser run and current-head regression are not verified. Do not expand the prior narrow claim. |
+| RBAC-10, RBAC-11 | IMPLEMENTED | Scheme/district creation requirements are source-enforced and negative/positive DB tests are present but skipped. Existing endpoint boundary tests also remain unexecuted locally. |
+| BACK-08, BACK-09 | IMPLEMENTED | Paginated user listing and stricter request/schema validation implemented; build and unit/schema tests pass, but DB/UI acceptance is pending. |
+
+**Tracker disposition for this increment:** No Phase 1 item is newly VERIFIED on this working tree. Keep AUTH-03/06/09/12–14/17/19–24 and RBAC-01–07/10–20 and ADMIN-01/02/08 at their existing implementation/integration lifecycle stage, with current-head verification pending for the new/modified account and login paths. ADMIN-03 and RBAC-08/RBAC-09 retain the prior exact-commit CI evidence recorded above for the permission-matrix UI/API narrow journey; that inherited evidence is not proof of the newly added user lifecycle or the extended current browser flow. AUTH-01 remains N/A (Admin provisioning); ADMIN-09 remains outside this Phase 1 scope. Supporting BACK rows are not blanket-accepted by these checks.
+
+**Current checks:** `npm --prefix server run check` PASS; server test run 47 total / 21 passed / 0 failed / 26 skipped (all 26 MongoDB-dependent); client production build PASS (142 transformed modules); server production dependency audit and full client audit PASS (0 vulnerabilities each); browser E2E syntax and `git diff --check` PASS. These results are recorded precisely in report 15. No test skip is counted as a pass.
+
+**Blockers and next evidence:** No isolated MongoDB service/URI or Chrome/Chromium executable is present in the workspace. Thus DB integration, current-head E2E, database-backed permission persistence, and browser account lifecycle are NOT RUN, not passed. Run the suite and the production-preview browser journey against isolated `_test` MongoDB and Chromium in CI or provisioned isolated services, inspect exact logs, fix any defects, then update affected master rows with exact evidence. Phase 1 and production readiness remain NOT ACCEPTED.

@@ -53,20 +53,32 @@ const getUserById = asyncHandler(async (req, res) => {
 });
 
 const createUser = asyncHandler(async (req, res) => {
-  const { name, email, password, role, schemes, jurisdiction = {} } = req.body || {};
-  if (!String(name || '').trim() || !String(email || '').trim() || !String(password || '')) return fail(res, 422, 'Name, email, and an initial password are required');
+  const { name, email, password, role, schemes } = req.body || {};
+  if (typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) return fail(res, 422, 'Name, email, and an initial password are required');
+  if (name.trim().length > 120) return fail(res, 422, 'Name must contain 1–120 characters');
   if (!User.APP_ROLES.includes(role)) return fail(res, 422, 'Unknown role');
-  if (String(password).length < 12 || String(password).length > 128) return fail(res, 422, 'Initial password must be 12–128 characters');
-  const normalizedEmail = String(email).trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return fail(res, 422, 'A valid email address is required');
+  if (password.length < 12 || password.length > 128) return fail(res, 422, 'Initial password must be 12–128 characters');
+  const normalizedEmail = email.trim().toLowerCase();
+  if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return fail(res, 422, 'A valid email address is required');
+  if (schemes !== undefined && !Array.isArray(schemes)) return fail(res, 422, 'schemes must be an array');
   const schemeList = Array.isArray(schemes) ? schemes : [];
-  if (!schemeList.length) return fail(res, 422, 'Assign at least one scheme');
+  if (role !== 'Admin' && !schemeList.length) return fail(res, 422, 'Assign at least one scheme to non-administrator accounts');
   if (schemeList.some((id) => !mongoose.isValidObjectId(id))) return fail(res, 422, 'Invalid scheme assignment');
   const activeSchemes = await Scheme.find({ _id: { $in: schemeList }, isActive: true }).select('_id').lean();
   if (activeSchemes.length !== new Set(schemeList.map(String)).size) return fail(res, 422, 'One or more selected schemes are invalid or inactive');
-  if (role !== 'Admin' && !jurisdiction.district) return fail(res, 422, 'District jurisdiction is required for non-administrator accounts');
-  for (const field of ['district', 'block', 'gramPanchayat']) if (jurisdiction[field] && typeof jurisdiction[field] !== 'string') return fail(res, 422, `jurisdiction.${field} must be text`);
-  const doc = await User.create({ name: String(name).trim().slice(0, 120), email: normalizedEmail, passwordHash: await bcrypt.hash(password, 12), role, schemes: activeSchemes.map((item) => item._id), jurisdiction: role === 'Admin' ? {} : jurisdiction, isActive: true });
+
+  const jurisdiction = req.body?.jurisdiction === undefined ? {} : req.body.jurisdiction;
+  if (!jurisdiction || typeof jurisdiction !== 'object' || Array.isArray(jurisdiction)) return fail(res, 422, 'jurisdiction must be an object');
+  const allowedJurisdiction = new Set(['district', 'block', 'gramPanchayat']);
+  if (Object.keys(jurisdiction).some((key) => !allowedJurisdiction.has(key))) return fail(res, 422, 'Unknown jurisdiction field');
+  const normalizedJurisdiction = {};
+  for (const field of allowedJurisdiction) {
+    const value = jurisdiction[field] === undefined ? '' : jurisdiction[field];
+    if (typeof value !== 'string' || value.trim().length > 120) return fail(res, 422, `jurisdiction.${field} must be text up to 120 characters`);
+    normalizedJurisdiction[field] = value.trim();
+  }
+  if (role !== 'Admin' && !normalizedJurisdiction.district) return fail(res, 422, 'District jurisdiction is required for non-administrator accounts');
+  const doc = await User.create({ name: name.trim(), email: normalizedEmail, passwordHash: await bcrypt.hash(password, 12), role, schemes: activeSchemes.map((item) => item._id), jurisdiction: role === 'Admin' ? {} : normalizedJurisdiction, isActive: true });
   await logAudit('user.create', 'User', doc._id, { role, schemes: activeSchemes.map((item) => String(item._id)), jurisdiction: doc.jurisdiction }, req.user);
   return created(res, publicShape(doc, true), 'User created');
 });
@@ -174,7 +186,10 @@ const updateAdminUser = asyncHandler(async (req, res) => {
 });
 
 const setUserStatus = asyncHandler(async (req, res) => {
-  const { isActive } = req.body || {};
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'User not found');
+  const body = req.body || {};
+  if (Object.keys(body).some((key) => key !== 'isActive')) return fail(res, 422, 'Only isActive may be changed by this endpoint');
+  const { isActive } = body;
   if (typeof isActive !== 'boolean') return fail(res, 422, 'isActive must be a boolean');
   const user = await User.findById(req.params.id);
   if (!user) return fail(res, 404, 'User not found');
@@ -192,7 +207,10 @@ const setUserStatus = asyncHandler(async (req, res) => {
 });
 
 const resetUserPassword = asyncHandler(async (req, res) => {
-  const password = String(req.body?.newPassword || '');
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'User not found');
+  const body = req.body || {};
+  if (Object.keys(body).some((key) => key !== 'newPassword')) return fail(res, 422, 'Only newPassword may be changed by this endpoint');
+  const password = String(body.newPassword || '');
   if (password.length < 12 || password.length > 128) return fail(res, 422, 'New password must be 12–128 characters');
   const user = await User.findById(req.params.id);
   if (!user) return fail(res, 404, 'User not found');

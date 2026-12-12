@@ -6,8 +6,9 @@ import path from 'node:path';
 import { chromium as playwrightChromium } from 'playwright-core';
 
 const require = createRequire(import.meta.url);
-const { ROLES, RESOURCES, ACTIONS, defaultMatrix } = require('../../../server/config/permissionMatrix.js');
 const root = path.resolve(process.cwd(), '..');
+const serverRequire = createRequire(path.join(root, 'server', 'package.json'));
+const { ROLES, RESOURCES, ACTIONS, defaultMatrix } = serverRequire('./config/permissionMatrix.js');
 const apiBase = 'http://127.0.0.1:5000';
 const webBase = 'http://127.0.0.1:4174';
 const chromePath = process.env.CHROME_BIN;
@@ -48,6 +49,7 @@ vite.stdout.on('data', (chunk) => { viteOutput += chunk; });
 vite.stderr.on('data', (chunk) => { viteOutput += chunk; });
 let browser;
 let adminPage;
+let fixtureConnection;
 
 async function waitForHttp(child, url, name, output) {
   const deadline = Date.now() + 45000;
@@ -95,6 +97,24 @@ const authorizedJson = (page, pathname, method = 'GET', body) => authorizedRespo
 try {
   await waitForHttp(api, `${apiBase}/api/health`, 'Express API', () => apiOutput);
   await waitForHttp(vite, `${webBase}/login`, 'Vite production preview', () => viteOutput);
+
+  // Add enough synthetic _test-only accounts to exercise the Admin UI's
+  // server-backed pagination without calling user-creation APIs in a loop.
+  const mongoose = serverRequire('mongoose');
+  const UserModel = serverRequire('./models/User');
+  fixtureConnection = await mongoose.createConnection(testMongoUri, { serverSelectionTimeoutMS: 10000 }).asPromise();
+  assert.match(fixtureConnection.name, /_test$/i, 'browser fixtures must use an isolated _test database');
+  const FixtureUser = fixtureConnection.model('User', UserModel.schema);
+  const passwordSource = await FixtureUser.findOne({ email: 'worker.one@example.test' }).select('+passwordHash').lean();
+  assert.ok(passwordSource?.passwordHash, 'integration tests must have created the test worker fixture');
+  await FixtureUser.insertMany(Array.from({ length: 45 }, (_, index) => ({
+    name: `ZZ Pagination Fixture ${String(index).padStart(3, '0')}`,
+    email: `zz-pagination-${String(index).padStart(3, '0')}@example.test`,
+    passwordHash: passwordSource.passwordHash,
+    role: 'Worker', schemes: passwordSource.schemes,
+    jurisdiction: passwordSource.jurisdiction,
+  })));
+
   browser = await playwrightChromium.launch({ headless: true, executablePath: chromePath, args: ['--no-sandbox'] });
 
   // Start with the application’s actual integration fixtures so every route,
@@ -201,9 +221,63 @@ try {
   const reset = await authorizedJson(adminPage, '/api/permissions', 'PUT', { permissions: defaultMatrix() });
   assert.equal(reset.status, 200);
   assert.equal((await authorizedJson(adminPage, '/api/tasks')).status, 200);
-  console.log('BROWSER E2E PASS: live Express + MongoDB permission matrix UI/login, complete 4×14×4 matrix, persist-and-reload, audit query, all four role gates, privilege escalation denial, and cross-jurisdiction/cross-scheme task/evidence/issue/report scope checks.');
+
+  // Exercise Phase 1 account creation and the paginated user-administration UI.
+  await adminPage.getByRole('link', { name: 'Users & Access' }).click();
+  await adminPage.getByRole('heading', { name: 'User & access administration' }).waitFor();
+  const createdAdminEmail = 'phase1-ui-admin@example.test';
+  await adminPage.getByLabel('Full name').fill('Phase One UI Admin');
+  await adminPage.getByLabel('Email').fill(createdAdminEmail);
+  await adminPage.getByLabel('Initial password (12+ characters)').fill('KarmaSetu-UI-Admin-Password!');
+  await adminPage.getByLabel('Role').selectOption('Admin');
+  await adminPage.getByRole('button', { name: 'Create account' }).click();
+  await adminPage.getByRole('status').filter({ hasText: 'User created.' }).waitFor();
+  await adminPage.getByText(createdAdminEmail, { exact: true }).waitFor();
+  const listedAdmins = await authorizedJson(adminPage, '/api/users?role=Admin&limit=50');
+  assert.equal(listedAdmins.status, 200, listedAdmins.body?.message);
+  const createdAdmin = listedAdmins.body.data.items.find((item) => item.email === createdAdminEmail);
+  assert.ok(createdAdmin, 'Admin account must be persisted and visible to the Admin list');
+  assert.deepEqual(createdAdmin.schemeIds, [], 'system-wide Admin must not need an artificial scheme grant');
+  assert.equal(Object.hasOwn(createdAdmin, 'passwordHash'), false);
+
+  await adminPage.getByRole('button', { name: 'Next' }).click();
+  await adminPage.getByText(/Page 2 of 2/).waitFor();
+  await adminPage.getByText('ZZ Pagination Fixture 044', { exact: true }).waitFor();
+  await adminPage.getByRole('button', { name: 'Previous' }).click();
+  await adminPage.getByText(/Page 1 of 2/).waitFor();
+
+  await adminPage.getByRole('link', { name: 'My profile' }).click();
+  await adminPage.getByRole('heading', { name: 'My profile' }).waitFor();
+  await adminPage.getByLabel('Display name').fill('Test Admin Phase1 UI');
+  await adminPage.getByRole('button', { name: 'Save profile' }).click();
+  await adminPage.getByRole('status').filter({ hasText: 'Profile updated' }).waitFor();
+  const liveProfile = await authorizedJson(adminPage, '/api/auth/me');
+  assert.equal(liveProfile.body.data.name, 'Test Admin Phase1 UI');
+
+  // Exercise self-service password change, server session invalidation, re-login,
+  // and restore the known synthetic fixture secret before leaving the _test DB.
+  const originalAdminPassword = accounts.Admin.password;
+  const changedAdminPassword = 'KarmaSetu-Phase1-Changed-Password!';
+  await adminPage.getByRole('link', { name: 'Account security' }).click();
+  await adminPage.getByLabel('Current password').fill(originalAdminPassword);
+  await adminPage.getByLabel('New password').fill(changedAdminPassword);
+  await adminPage.getByLabel('Confirm new password').fill(changedAdminPassword);
+  await adminPage.getByRole('button', { name: 'Change password and sign out' }).click();
+  await adminPage.waitForURL((url) => url.pathname === '/login');
+  accounts.Admin.password = changedAdminPassword;
+  await login(adminPage, 'Admin');
+  await adminPage.getByRole('link', { name: 'Account security' }).click();
+  await adminPage.getByLabel('Current password').fill(changedAdminPassword);
+  await adminPage.getByLabel('New password').fill(originalAdminPassword);
+  await adminPage.getByLabel('Confirm new password').fill(originalAdminPassword);
+  await adminPage.getByRole('button', { name: 'Change password and sign out' }).click();
+  await adminPage.waitForURL((url) => url.pathname === '/login');
+  accounts.Admin.password = originalAdminPassword;
+
+  console.log('BROWSER E2E PASS: four-role RBAC, permission matrix CRUD/persistence/audit, sampled scope denials, Admin account creation without scheme, paginated user list, profile update, password change, session invalidation, and re-login.');
 } finally {
   if (browser) await browser.close();
+  if (fixtureConnection?.readyState) await fixtureConnection.close();
   if (adminPage && !adminPage.isClosed()) {
     // Best-effort restoration is not used to suppress a failing test.
     await adminPage.close().catch(() => {});

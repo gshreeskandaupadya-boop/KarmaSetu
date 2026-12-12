@@ -16,7 +16,7 @@ Base path: `/api`. All protected requests use `Authorization: Bearer <JWT>`. The
 | Method | Path | Access | Notes |
 |---|---|---|---|
 | GET | `/users` | Admin/Officer/Supervisor | `role`, `scheme`, `active`, `q`, `page`, `limit`. Returns safe public projections. |
-| POST | `/users` | Admin | Creates account. Requires name/email/password/role/non-empty scheme IDs and jurisdiction for non-Admin. |
+| POST | `/users` | Admin | Creates account. Requires name/email/password/role. Non-Admin accounts require one or more active scheme IDs and a district jurisdiction; Admin accounts have system-wide scope and may use an empty/omitted scheme list. Password length is 12–128 characters. |
 | GET | `/users/:id` | Admin/Officer | Scope checked; passwords/secrets never selected. |
 | PATCH | `/users/:id/status` | Admin | `{isActive:boolean}`; disables active sessions; protects last active Admin. |
 | PATCH | `/users/:id/password` | Admin | `{newPassword}`; 12–128 chars; revokes sessions. |

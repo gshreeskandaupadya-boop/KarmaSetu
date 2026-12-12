@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
 
-/** Shared fixed-window login failure counters; key is a keyed hash of client IP. */
+/** Shared fixed-window login-attempt counters; successful credential checks release their atomic reservation. */
 const loginAttemptBucketSchema = new Schema({
   key: { type: String, required: true },
   window: { type: Number, required: true },

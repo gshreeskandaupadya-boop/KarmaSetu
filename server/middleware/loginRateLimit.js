@@ -23,18 +23,42 @@ function bucketIdentity(req, now = Date.now()) {
   return { key, window: Math.floor(now / WINDOW_MS) };
 }
 
-async function loginRateLimit(req, res, next) {
-  let identity;
-  try {
-    identity = bucketIdentity(req);
-    await ensureIndexes();
-    const bucket = await LoginAttemptBucket.findOne(identity).select('failures').lean();
-    if (bucket?.failures >= MAX_FAILURES) {
-      const retryAfter = WINDOW_MS - (Date.now() % WINDOW_MS);
-      res.set('Retry-After', String(Math.ceil(retryAfter / 1000)));
-      return res.status(429).json({ success: false, message: 'Too many failed login attempts. Try again later.' });
+function rateLimited(res) {
+  const retryAfter = WINDOW_MS - (Date.now() % WINDOW_MS);
+  res.set('Retry-After', String(Math.ceil(retryAfter / 1000)));
+  return res.status(429).json({ success: false, message: 'Too many failed login attempts. Try again later.' });
+}
+
+async function reserveLoginAttempt(identity) {
+  const expiresAt = new Date((identity.window + 2) * WINDOW_MS);
+  // Reserve a slot atomically before doing password work. A read-then-increment
+  // counter lets concurrent requests all pass while the bucket is below limit.
+  for (let retry = 0; retry < 5; retry += 1) {
+    try {
+      const bucket = await LoginAttemptBucket.findOneAndUpdate(
+        { ...identity, failures: { $lt: MAX_FAILURES } },
+        { $inc: { failures: 1 }, $setOnInsert: { expiresAt } },
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, runValidators: true },
+      ).select('failures').lean();
+      if (bucket?.failures <= MAX_FAILURES) return true;
+    } catch (err) {
+      if (err.code !== 11000) throw err;
+      // A concurrent upsert may have won the unique identity key. Re-read
+      // atomically on the next loop; a saturated bucket is a normal denial.
+      const current = await LoginAttemptBucket.findOne(identity).select('failures').lean();
+      if (current?.failures >= MAX_FAILURES) return false;
     }
+  }
+  throw new Error('Could not reserve a login attempt after concurrent writes');
+}
+
+async function loginRateLimit(req, res, next) {
+  try {
+    const identity = bucketIdentity(req);
+    await ensureIndexes();
+    if (!(await reserveLoginAttempt(identity))) return rateLimited(res);
     req.loginThrottleIdentity = identity;
+    req.loginAttemptReserved = true;
     return next();
   } catch (err) {
     // Fail closed: a shared throttle store outage must not silently disable the guard.
@@ -42,20 +66,14 @@ async function loginRateLimit(req, res, next) {
   }
 }
 
-async function recordFailedLogin(req) {
-  const identity = req.loginThrottleIdentity || bucketIdentity(req);
-  const expiresAt = new Date((identity.window + 2) * WINDOW_MS);
-  try {
-    await LoginAttemptBucket.findOneAndUpdate(
-      identity,
-      { $inc: { failures: 1 }, $setOnInsert: { expiresAt } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-  } catch (err) {
-    // Concurrent first writes can race on the unique identity index; retry atomically.
-    if (err.code !== 11000) throw err;
-    await LoginAttemptBucket.updateOne(identity, { $inc: { failures: 1 } });
-  }
+async function recordSuccessfulLogin(req) {
+  if (!req.loginAttemptReserved || !req.loginThrottleIdentity) return;
+  const result = await LoginAttemptBucket.updateOne(
+    { ...req.loginThrottleIdentity, failures: { $gt: 0 } },
+    { $inc: { failures: -1 } },
+  );
+  if (result.modifiedCount !== 1) throw new Error('Unable to release reserved login throttle slot');
+  req.loginAttemptReserved = false;
 }
 
-module.exports = { loginRateLimit, recordFailedLogin, bucketIdentity, MAX_FAILURES, WINDOW_MS };
+module.exports = { loginRateLimit, recordSuccessfulLogin, bucketIdentity, MAX_FAILURES, WINDOW_MS };

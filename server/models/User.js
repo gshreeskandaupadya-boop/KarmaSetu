@@ -12,25 +12,27 @@ const APP_ROLES = ['Supervisor', 'Officer', 'Admin', 'Worker'];
 
 const jurisdictionSchema = new Schema(
   {
-    district: { type: String, trim: true, default: '' },
-    block: { type: String, trim: true, default: '' },
-    gramPanchayat: { type: String, trim: true, default: '' },
+    district: { type: String, trim: true, maxlength: 120, default: '' },
+    block: { type: String, trim: true, maxlength: 120, default: '' },
+    gramPanchayat: { type: String, trim: true, maxlength: 120, default: '' },
   },
   { _id: false }
 );
 
 const userSchema = new Schema(
   {
-    name: { type: String, required: true, trim: true },
+    name: { type: String, required: true, trim: true, minlength: 1, maxlength: 120 },
     email: {
       type: String,
       required: true,
       unique: true,
       lowercase: true,
       trim: true,
+      maxlength: 254,
+      match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
       index: true,
     },
-    passwordHash: { type: String, required: true, select: false },
+    passwordHash: { type: String, required: true, minlength: 60, maxlength: 60, match: /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/, select: false },
     role: { type: String, enum: APP_ROLES, required: true, index: true },
     schemes: [{ type: Schema.Types.ObjectId, ref: 'Scheme', index: true }],
     jurisdiction: { type: jurisdictionSchema, default: () => ({}) },
