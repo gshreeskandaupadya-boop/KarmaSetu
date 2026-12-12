@@ -55,3 +55,5 @@ No external government integration is present; reference values are stored as su
 ### Security review conclusion
 
 The localStorage token/XSS finding remains an explicit high-risk production exception; no authentication architecture change was made. Production readiness is not established. Before deployment, complete a threat-model/security-owner review, confirm CSP/HSTS/HTTPS/exact CORS at the real ingress, validate secret management and rotation, and perform DB-backed authorization/session/throttle tests plus security testing. Current status: **reviewed and dispositioned, not closed**.
+
+**CSP meta follow-up:** `frame-ancestors` has been removed from the production build's meta policy because browsers ignore it there; it remains configured on the Vite preview response header. A local production build verified that the meta tag no longer contains the ignored directive. A production hosting response header, HSTS, and TLS remain untested deployment requirements.

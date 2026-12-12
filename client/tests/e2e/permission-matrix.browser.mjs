@@ -238,7 +238,7 @@ try {
   await adminPage.getByRole('heading', { name: 'User & access administration' }).waitFor();
   const createdAdminEmail = 'phase1-ui-admin@example.test';
   await adminPage.getByLabel('Full name').fill('Phase One UI Admin');
-  await adminPage.getByLabel('Email').fill(createdAdminEmail);
+  await adminPage.getByLabel('Email', { exact: true }).fill(createdAdminEmail);
   await adminPage.getByLabel('Initial password (12+ characters)').fill('KarmaSetu-UI-Admin-Password!');
   await adminPage.getByLabel('Role').selectOption('Admin');
   await adminPage.getByRole('button', { name: 'Create account' }).click();

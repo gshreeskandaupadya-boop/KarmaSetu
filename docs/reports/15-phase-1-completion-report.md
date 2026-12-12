@@ -81,6 +81,7 @@ No production database or real user data was used. Destructive test setup is gua
 - `.env.example`
 - `client/src/modules/admin/pages/UserAdmin.jsx`
 - `client/tests/e2e/permission-matrix.browser.mjs`
+- `client/vite.config.js`
 - `docs/api-reference.md`
 - `docs/user-manual.md`
 - `docs/reports/14-phase-1-initial-gap-analysis.md`
@@ -168,3 +169,9 @@ The review found and fixed broad localhost/preview CORS allowances in production
 The subsequent run passed server syntax, the MongoDB-backed server test step, and client production build. The browser step launched and failed on the invalid-login assertion because Playwright strict mode found two exact message matches (inline form error and toast). The page displayed the expected text, but the rest of the browser journey did not execute. The test now selects the accessible status toast specifically. Server/client dependency audits were skipped after browser failure. The run’s raw logs/artifact downloads are still unavailable via GitHub’s log host (EOF); check-run metadata confirms step outcomes. The CI job’s successful server-test step is current evidence that the DB-backed server suite passed for that run; the exact TAP summary could not be retrieved. No Phase 1 status is advanced until the next full CI run passes.
 
 The exact browser journey list above is now qualified: the invalid-login page was exercised through click and message rendering but the assertion failed; URL/token assertions and every later flow remain unexecuted. Next exact action: commit/push the locator correction and rerun PR #14 CI through all steps.
+
+### Latest CI checkpoint — run 48944352856
+
+The MongoDB-backed server-test step and client production build both passed. The browser run passed the invalid-login assertion and advanced through the existing permission-matrix, role-gate and sampled scope checks into the Admin user form. It failed because the non-exact label selector `Email` also matched the reset-password input whose accessible name begins “New password for Email…”. The create form now uses exact label matching. Account creation, edit/status, pagination, profile update, password rotation/re-login, logout, and audits were not reached; this remains a failed partial E2E, not a pass.
+
+Chromium also reported that the `frame-ancestors` CSP directive in a meta tag is ignored. The production build now omits that directive from meta while keeping it in the preview response header; local build output was checked. Production ingress response headers remain unverified. Exact next action: commit/push the selector and CSP-meta fixes and rerun CI through server tests, full browser journey and both audits.
