@@ -7,7 +7,7 @@
 
 ## Decision summary
 
-Stage 1 implementation is substantially present, but acceptance is not established. Do not begin Stage 2. The mandatory S1-21 “Basic application settings” requirement remains undefined (fields, scope, ownership, defaults/reset, validation, audit and security behavior), so it is blocked and must not be guessed. In addition, the latest browser acceptance run is pending and the prior rerun failed without a usable final assertion in the truncated annotation. S1-20 UI error/loading checks, complete browser journeys, and exhaustive route × role × object-scope coverage remain unverified or partial.
+Stage 1 implementation is substantially present, but acceptance is not established. Do not begin Stage 2. Product owner has explicitly excluded standalone S1-21 “Basic application settings” from Stage 1; this is a scope decision, not an implementation or verification claim. Remaining gaps include exhaustive route × role × object-scope proof, complete Stage 1 browser journeys, and production ingress/security controls. The latest defined CI journey passes, but it does not cover every acceptance case.
 
 ## Evidence
 
@@ -31,20 +31,19 @@ Stage 1 implementation is substantially present, but acceptance is not establish
 
 - **S1-05 Models/relationships:** targeted refs/indexes/session TTL/populate assertions added; CI server suite passed on earlier corrected-fixture SHA. This is not proof of all transaction/cascade semantics.
 - **S1-15 RBAC:** executable mounted-route/method-to-permission inventory and four-role checks plus sampled database scope tests exist. Full live route × role × every object/scheme/jurisdiction scope matrix is not established.
-- **S1-17 Dashboards:** dedicated Admin aggregate dashboard and four-role summary DB assertions exist. Server tests passed in CI on the earlier corrected-fixture head; full browser journey remains pending.
+- **S1-17 Dashboards:** dedicated Admin aggregate dashboard and four-role summary DB assertions exist. CI `49291608504` on `118e969` passed the defined browser journey, including Admin and all four role landing pages.
 - **S1-19 Responsive UI:** initial 1440px overflow failed; responsive navigation fix is present but latest CI browser result is pending/previously inconclusive.
 - **S1-20 Errors/loading:** browser assertions are defined for loading, server/network failures and safe error display, but successful execution has not been demonstrated.
-- **S1-21 Settings:** NOT IMPLEMENTED; BLOCKED pending product requirements. Do not infer behavior.
+- **S1-21 Settings:** standalone general settings are OUT OF SCOPE for Stage 1 by explicit product-owner decision. No general settings are implemented or claimed. Preserve original ADMIN-09/S1-21 as historical HIGH audit evidence; reintroducing settings requires separately approved requirements.
 - **Auth/session cross-cut:** browser credential moved from localStorage bearer to HttpOnly cookie (`SameSite=Lax`, `/api`, expiration, production `Secure`), with exact-Origin checks on unsafe cookie-authenticated requests; server retains explicit Bearer support for approved API clients. CI server tests passed on corrected-fixture SHA, while current-head full browser and production ingress/TLS/CSP validation remain outstanding.
 - **Admin lifecycle:** DB-backed reset/session revocation coverage exists and passed in prior CI server suite; complete browser lifecycle has not been verified.
 
 ## Acceptance blockers and next steps
 
-1. Await and inspect CI run `49289536598` for exact current-head browser result and other gates. If it fails, use the uploaded browser-test log and fix the actual failing assertion before claiming acceptance.
-2. Run a successful current-head browser suite including responsive widths, error/loading assertions, and Admin lifecycle journey.
-3. Obtain product-owner definition for S1-21. If mandatory, implement only after scope and security semantics are approved, then test/document it.
-4. Close remaining route × role × object-scope verification gaps or explicitly obtain acceptance of a documented test boundary.
-5. Complete the requested historical authentication documentation review/reconciliation and production deployment controls review (TLS/HSTS, exact origins, CSP, cookie ingress, legacy client expectations).
+1. Inspect CI for the latest current-head invalid-cookie browser assertion and required jobs; exact current-head result remains pending in this report's initial evidence snapshot.
+2. Close remaining route × role × object-scope verification gaps or explicitly obtain acceptance of a documented test boundary.
+3. Complete the requested historical authentication documentation review/reconciliation and production deployment controls review (TLS/HSTS, exact origins, CSP, cookie ingress, legacy client expectations).
+4. Confirm final product-owner scope exclusion for general settings is carried through report 08's historical feature evidence and current tracker/RTM. No feature implementation is requested under this decision.
 
 **Acceptance outcome:** NOT ACCEPTED. No Stage 2 authorization is implied by the implementation or these partial verification results.
 
@@ -60,7 +59,7 @@ The source tree has no general settings model, controller, route, service, or ge
 
 The original ADMIN-09 row in report 08 says only “System settings” and asks for client/API/persistence/authorization/documentation plus tests. The requirements traceability matrix M17.2 groups “scheme/SLA/escalation/system settings UI” but gives no settings names or behavior. The architecture/reuse/roadmap reports likewise say requirements must be obtained. No source-linked approved SRS or field-level feature spec was found. Thus we can identify that S1-21 calls for some system-settings capability, but cannot truthfully derive fields, scope, reader/editor roles, storage, validation, defaults/reset, audit, or whether security-sensitive controls are allowed. This is a missing product definition, not a technical blocker. No settings were invented or implemented.
 
-**Product decision required:** choose whether to (A) exclude standalone general settings from Stage 1 and retain the existing scheme/workflow/permission administration as-is; (B) approve a narrowly defined organization-profile settings set; or (C) supply the exact settings list and per-setting scope/access/default/reset/audit requirements. See the direct clarification requested in the checkpoint communication. Until answered, ADMIN-09/S1-21 remains BLOCKED and mandatory acceptance cannot pass.
+**Product decision (resolved for Stage 1):** product owner selected “Exclude standalone settings from Stage 1.” Retain existing purpose-specific scheme/workflow/permission management and personal account settings; no new general settings model/UI/API is requested. Preserve ADMIN-09/S1-21 and its original HIGH classification in historical reports, but current Stage 1 disposition is OUT OF SCOPE BY OWNER DECISION, not BLOCKED and not implemented. Any future inclusion requires a separate field-level scope decision.
 
 ### Browser failure diagnosis and correction
 
@@ -79,4 +78,4 @@ Commit `118e969` now awaits logout cleanup before navigating and makes the E2E w
 
 ### Remaining Stage 1 gaps
 
-Even with the current defined CI workflow green on `118e969`, Stage 1 is **NOT ACCEPTED**: S1-21 lacks product requirements; exhaustive route × role × object-scope proof is still partial; the defined E2E is not the full set of requested user journeys; some error/loading states are not demonstrated; and deployed TLS/HSTS/CSP/origin/cookie-ingress controls and production security review remain external/unverified. The documentation follow-up commit `6e61d11f4b104cb8547e1a280be8e529782fe67e` was subsequently tested by exact-head CI run [49292525468](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49292525468), which passed every configured step (server syntax/tests with MongoDB service, client production build, Chromium E2E, and server/client audits). The CI run confirms the final report/tracker updates did not break the build; exact logs/counts remain unavailable because artifacts returned EOF. Stage 2 remains out of scope.
+Even with the defined CI workflow green on `118e969` and later documentation head `6e61d11`, Stage 1 is **NOT ACCEPTED**: exhaustive route × role × object-scope proof remains partial; the defined E2E does not encompass every requested user journey; and deployed TLS/HSTS/CSP/origin/cookie-ingress controls and production security review remain external/unverified. Product owner has resolved S1-21 by excluding standalone settings from Stage 1; no settings are claimed implemented. The invalid-cookie browser addition in commit `64b424f` was not yet verified: run [49293844912](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49293844912) failed before the application journey because Playwright `addCookies` received both `url` and `path`. The annotation identifies a test-fixture configuration error, not an application assertion; the fixture is corrected to use `domain` plus `/api` path and awaits CI rerun. Previous exact-head CI runs [49291608504](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49291608504) and [49292525468](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49292525468) passed every configured step on their respective exact SHAs, but exact TAP counts/browser logs remain unavailable because artifacts returned EOF. Stage 2 remains out of scope.

@@ -147,7 +147,7 @@ try {
   // must not leave a cached identity or expose protected content.
   const invalidSessionPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await invalidSessionPage.context().addCookies([{
-    name: 'karmasetu_session', value: 'not.a.valid.session', url: webBase,
+    name: 'karmasetu_session', value: 'not.a.valid.session', domain: '127.0.0.1',
     path: '/api', httpOnly: true, sameSite: 'Lax',
   }]);
   await invalidSessionPage.goto(`${webBase}/admin/dashboard`);
