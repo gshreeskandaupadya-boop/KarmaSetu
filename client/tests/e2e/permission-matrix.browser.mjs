@@ -156,7 +156,13 @@ try {
   for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
     await adminPage.setViewportSize(viewport);
     await adminPage.getByRole('heading', { name: 'Admin dashboard' }).waitFor();
-    assert.equal(await adminPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `no page-level horizontal overflow at ${viewport.width}px`);
+    const dimensions = await adminPage.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+      innerWidth: window.innerWidth,
+    }));
+    assert.equal(dimensions.scrollWidth <= dimensions.innerWidth, true, `no page-level horizontal overflow at ${viewport.width}px: ${JSON.stringify(dimensions)}`);
+    if (viewport.width < 1280) await adminPage.getByRole('button', { name: 'Toggle navigation' }).waitFor({ state: 'visible' });
   }
   await adminPage.setViewportSize({ width: 1440, height: 1000 });
 
