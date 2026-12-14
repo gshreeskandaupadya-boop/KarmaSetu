@@ -43,10 +43,7 @@ function scopeFilter(user) {
 function taskScopeFilter(user) {
   if (isAdmin(user)) return {};
   if (user.role === 'Supervisor' || user.role === 'Worker') {
-    const filter = { assignedTo: user._id };
-    const ids = schemeIds(user);
-    filter.scheme = { $in: ids };
-    return filter;
+    return { ...scopeFilter(user), assignedTo: user._id };
   }
   return scopeFilter(user);
 }
@@ -73,7 +70,7 @@ function canAccessTask(user, task) {
 
   if (user.role === 'Supervisor' || user.role === 'Worker') {
     const assignee = String(task.assignedTo?._id || task.assignedTo || '');
-    return assignee === String(user._id);
+    return assignee === String(user._id) && sameJurisdiction(user, task.jurisdiction || {});
   }
 
   return sameJurisdiction(user, task.jurisdiction || {});

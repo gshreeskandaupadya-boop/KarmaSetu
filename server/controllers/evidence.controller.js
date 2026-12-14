@@ -7,7 +7,7 @@ const WorkflowDefinition = require('../models/WorkflowDefinition');
 const Scheme = require('../models/Scheme');
 const { ok, created, fail, asyncHandler } = require('../utils/response');
 const { logAudit } = require('../utils/audit');
-const { canAccessTask } = require('../middleware/scope');
+const { canAccessTask, schemeIds } = require('../middleware/scope');
 const { notifyUser } = require('../services/notificationService');
 
 const UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
@@ -205,6 +205,9 @@ const getRequirements = asyncHandler(async (req, res) => {
     ? await Scheme.findById(scheme).lean()
     : await Scheme.findOne({ code: String(scheme).toUpperCase() }).lean();
   if (!schemeDoc) return fail(res, 404, 'Scheme not found');
+  if (req.user.role !== 'Admin' && !schemeIds(req.user).map(String).includes(String(schemeDoc._id))) {
+    return fail(res, 403, 'You are not assigned to this scheme');
+  }
 
   const workflow = await WorkflowDefinition.findOne({ scheme: schemeDoc._id, isActive: true })
     .sort({ version: -1 })

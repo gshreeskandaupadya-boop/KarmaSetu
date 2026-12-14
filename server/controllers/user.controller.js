@@ -9,7 +9,11 @@ const { scopeFilter, sameJurisdiction, taskScopeFilter, schemeIds } = require('.
 const { logAudit } = require('../utils/audit');
 
 const ROLE_QUERY = { supervisor: 'Supervisor', officer: 'Officer', admin: 'Admin', worker: 'Worker' };
-const publicShape = (user, includeEmail = false) => ({ id: user._id, name: user.name, ...(includeEmail ? { email: user.email } : {}), role: user.role, jurisdiction: user.jurisdiction || {}, schemeIds: (user.schemes || []).map((item) => String(item._id || item)), isActive: user.isActive });
+const publicShape = (user, includeEmail = false, visibleSchemeIds = null) => {
+  const userSchemeIds = (user.schemes || []).map((item) => String(item._id || item));
+  const schemeList = visibleSchemeIds ? userSchemeIds.filter((id) => visibleSchemeIds.includes(id)) : userSchemeIds;
+  return { id: user._id, name: user.name, ...(includeEmail ? { email: user.email } : {}), role: user.role, jurisdiction: user.jurisdiction || {}, schemeIds: schemeList, isActive: user.isActive };
+};
 
 const listUsers = asyncHandler(async (req, res) => {
   const { role, scheme, q } = req.query;
@@ -37,7 +41,8 @@ const listUsers = asyncHandler(async (req, res) => {
     User.find(filter).select('name email role jurisdiction schemes isActive createdAt').populate('schemes', 'code name').sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
     User.countDocuments(filter),
   ]);
-  return ok(res, { items: users.map((user) => publicShape(user, req.user.role === 'Admin')), pagination: { page, limit, total, pages: Math.ceil(total / limit) } }, 'Users');
+  const visibleSchemeIds = req.user.role === 'Admin' ? null : schemeIds(req.user).map(String);
+  return ok(res, { items: users.map((user) => publicShape(user, req.user.role === 'Admin', visibleSchemeIds)), pagination: { page, limit, total, pages: Math.ceil(total / limit) } }, 'Users');
 });
 
 const getUserById = asyncHandler(async (req, res) => {
@@ -49,7 +54,8 @@ const getUserById = asyncHandler(async (req, res) => {
     const allowed = schemeIds(req.user).map(String);
     if (!(user.schemes || []).some((scheme) => allowed.includes(String(scheme._id || scheme)))) return fail(res, 403, 'This user is outside your scheme access');
   }
-  return ok(res, publicShape(user, req.user.role === 'Admin'), 'User');
+  const visibleSchemeIds = req.user.role === 'Admin' ? null : schemeIds(req.user).map(String);
+  return ok(res, publicShape(user, req.user.role === 'Admin', visibleSchemeIds), 'User');
 });
 
 const createUser = asyncHandler(async (req, res) => {

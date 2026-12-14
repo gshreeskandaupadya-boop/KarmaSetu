@@ -113,3 +113,35 @@
 3. Browser location is device-reported; manually entered/worksite coordinates are not independently GPS verified.
 4. Local storage, single-process audit serialization, and process-local SLA scheduler are development configurations, not production guarantees.
 5. User-requested PDF and admin settings scope exceeds the current simple PDF renderer and configuration UI; report these as partial until reviewed.
+
+## Current active Stage 1 continuation (2026-12-11 UTC)
+
+Current branch `arena/da849dfd-y-is-this-project`, baseline `22609275ec46497f62e5539c773a466daacf67b8`; changes and required final report 24 are under active review. Exact-head CI has not run yet. New source hardening and DB-backed regression definitions cover Worker/Supervisor assignment+scheme+jurisdiction task scope, evidence-requirement scheme authorization, non-Admin scheme-grant redaction, cross-scope issue/action and notification recipient ownership; all DB-backed tests are locally skipped without MongoDB. Route inventory remains 56 protected HTTP method/path entries × four roles (224 cells), with explicit route gate/permission denial matrix defined but not current-SHA-executed. E2E script defines Admin role/jurisdiction lifecycle and malformed/expired cookie checks; only syntax was locally verified. See reports 22 and 23 for complete inventory/coverage limits, security audit and deployment checklist for controls.
+
+| Traceability theme | Current continuation status |
+|---|---|
+| Authentication/session and four roles | Existing implementation retained; malformed/expired session browser cases defined; current SHA execution pending. |
+| Backend authorization and scope | Code hardened and regressions added; route/object-level matrix remains PARTIAL until MongoDB CI executes and remaining object cases close. |
+| Admin user lifecycle / role scope | Browser create/edit and API persistence journey added; not executed. |
+| Deployment security | App review/checklist updated; production runtime **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**. |
+| S1-21 / ADMIN-09 general settings | **OUT OF SCOPE BY EXPLICIT OWNER DECISION**; historical ID retained; no generic feature implemented. |
+
+Local results: 26 pass / 0 fail / 37 skipped in server suite; client build and dependency audits pass; browser execution blocked locally. Overall Stage 1 remains **NOT ACCEPTED**. No Stage 2.
+
+### PR #18 CI correction status
+
+Exact-head PR run [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49298935974) on `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775` failed one database test due to incorrect test expectation: non-Admin user list intentionally does not return email. Test now locates by name and asserts no email; client build/browser/audits were not reached in that run. Follow-up exact-head CI pending. Stage 1 remains NOT ACCEPTED.
+
+
+Second CI attempt [49299306652](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299306652), SHA `6bec0c4fef66f047e1a04603055fc858b3b7a98a`, found populated workflow scheme-reference shape mismatch in regression assertion; corrected. Server tests stopped the job before browser/build/audits; exact-head rerun remains mandatory.
+
+
+### Exact-head CI evidence update
+
+Run [49300087233](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49300087233) passed all configured steps on `40c20bf505951e97e4a0ee55c7465fdf434a6949`, including MongoDB tests, client build, Chromium E2E and dependency audits. Artifact downloads returned EOF, so exact test counts and browser logs are unavailable. This verifies only the defined tests/journeys; broad object-scope evidence remains partial and production runtime **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**. Overall Stage 1 remains NOT ACCEPTED.
+
+
+Latest PR #18 exact-head run [49300770574](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49300770574) passed all configured CI steps on `e2f6cadfb13f7c0c201eb009c373623283cd538f`; artifacts unavailable, exact counts unknown. Remaining status: controller/object-scope breadth PARTIAL; deployment runtime BLOCKED; S1-21 settings OUT OF SCOPE BY OWNER DECISION; Stage 1 NOT ACCEPTED.
+
+
+Final exact-head run [49301231427](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49301231427) passed all configured CI steps on SHA `681fa81995b84fadb3e180eb0661362f13ca8664`. Exact artifacts unavailable; status remains partial object-scope coverage, blocked production deployment, NOT ACCEPTED.

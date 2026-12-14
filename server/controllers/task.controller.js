@@ -360,13 +360,12 @@ const updateStatus = asyncHandler(async (req, res) => {
 /** GET /api/tasks/meta/options — form support: schemes + assignable supervisors. */
 const getFormOptions = asyncHandler(async (req, res) => {
   const schemeFilter = { isActive: true };
-  if (req.user.role !== 'Admin') {
-    const ids = schemeIds(req.user);
-    schemeFilter._id = { $in: ids };
-  }
+  const visibleSchemeIds = req.user.role === 'Admin' ? null : schemeIds(req.user).map(String);
+  if (visibleSchemeIds) schemeFilter._id = { $in: visibleSchemeIds };
 
   const userFilter = { isActive: true, role: { $in: ['Supervisor', 'Worker'] } };
-  if (req.user.role !== 'Admin') {
+  if (visibleSchemeIds) {
+    userFilter.schemes = { $in: visibleSchemeIds };
     const own = req.user.jurisdiction || {};
     if (own.district) userFilter['jurisdiction.district'] = own.district;
     if (own.block) userFilter['jurisdiction.block'] = own.block;
@@ -387,7 +386,7 @@ const getFormOptions = asyncHandler(async (req, res) => {
         name: u.name,
         role: u.role,
         jurisdiction: u.jurisdiction || {},
-        schemeIds: (u.schemes || []).map(String),
+        schemeIds: (u.schemes || []).map(String).filter((id) => !visibleSchemeIds || visibleSchemeIds.includes(id)),
       })),
     },
     'Form options'
