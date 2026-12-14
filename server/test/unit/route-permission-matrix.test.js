@@ -49,8 +49,7 @@ test('every mounted API method maps through default permission and declared four
 
         // Every protected route must inherit authentication or carry it on its
         // route stack. Login is the only public mounted route by contract.
-        const authPresent = inheritedRoleGates.length > 0
-          || router.stack.some((item) => !item.route && item.handle?.name === 'authenticate')
+        const authPresent = router.stack.some((item) => !item.route && item.handle?.name === 'authenticate')
           || layer.route.stack.some((entry) => entry.handle?.name === 'authenticate');
         const publicLogin = basePath === '/auth' && method === 'POST' && layer.route.path === '/login';
         assert.equal(authPresent || publicLogin, true, `${mod.file} ${method} ${routePath} authentication declaration`);
