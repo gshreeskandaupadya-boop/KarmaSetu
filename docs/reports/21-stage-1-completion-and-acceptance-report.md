@@ -47,3 +47,36 @@ Stage 1 implementation is substantially present, but acceptance is not establish
 5. Complete the requested historical authentication documentation review/reconciliation and production deployment controls review (TLS/HSTS, exact origins, CSP, cookie ingress, legacy client expectations).
 
 **Acceptance outcome:** NOT ACCEPTED. No Stage 2 authorization is implied by the implementation or these partial verification results.
+
+## Continuation reassessment on the active branch
+
+**Active branch:** `arena/35f771a7-y-is-this-project` (branched from the PR #16 merge commit)
+**Current source/test commit verified by CI:** `118e9697071fc3d6933b2f00ae6858783fb106c7`
+**Follow-up PR:** [#17](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/pull/17), draft
+
+### S1-21 requirements investigation
+
+The source tree has no general settings model, controller, route, service, or general settings page. The existing configuration surfaces are purpose-specific: fixed scheme catalogue (`SchemeAdmin`), workflow/SLA/escalation JSON configuration (`WorkflowAdmin`), role permissions (`PermissionMatrixAdmin`), and personal profile/password pages. None defines or implements general application settings.
+
+The original ADMIN-09 row in report 08 says only “System settings” and asks for client/API/persistence/authorization/documentation plus tests. The requirements traceability matrix M17.2 groups “scheme/SLA/escalation/system settings UI” but gives no settings names or behavior. The architecture/reuse/roadmap reports likewise say requirements must be obtained. No source-linked approved SRS or field-level feature spec was found. Thus we can identify that S1-21 calls for some system-settings capability, but cannot truthfully derive fields, scope, reader/editor roles, storage, validation, defaults/reset, audit, or whether security-sensitive controls are allowed. This is a missing product definition, not a technical blocker. No settings were invented or implemented.
+
+**Product decision required:** choose whether to (A) exclude standalone general settings from Stage 1 and retain the existing scheme/workflow/permission administration as-is; (B) approve a narrowly defined organization-profile settings set; or (C) supply the exact settings list and per-setting scope/access/default/reset/audit requirements. See the direct clarification requested in the checkpoint communication. Until answered, ADMIN-09/S1-21 remains BLOCKED and mandatory acceptance cannot pass.
+
+### Browser failure diagnosis and correction
+
+The exact merged application run [49290012420](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49290012420), commit `2f504d3ab11b65aed3e0215ba02c8682f25cb4a0`, failed at the browser step, not due to missing browser, dependency, MongoDB, or test environment. GitHub's check annotation pinpointed the final logout assertion: the test expected cached `karmasetu_user` to be null immediately after URL navigation, but the app still had the user projection. `Navbar` started logout asynchronously and navigated before `AuthContext.logout()` finished its local/offline cleanup. This was a real ordering/synchronization defect in the UI flow and test evidence, not a reason to weaken the assertion.
+
+Commit `118e969` now awaits logout cleanup before navigating and makes the E2E wait for removal of cached user, assert the browser never stores a bearer token, and still require anonymous `/api/auth/me` to return 401. Exact current-head run [49291608504](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49291608504) tested that SHA and **passed all configured steps**, including clean installs, server syntax, server test step with MongoDB 7, production build, Chromium browser journey, browser-log upload, and both dependency audits. The server/browser artifact endpoints returned EOF, so the exact CI TAP counts and browser stdout are unavailable; no counts are invented. The successful browser-step conclusion is direct CI evidence for the defined E2E journey only, not every Stage 1 acceptance case.
+
+### Local verification on the active branch
+
+- `npm ci`, `npm --prefix server ci`, `npm --prefix client ci`: PASS; no lockfile changes.
+- Server syntax and browser-script syntax: PASS; `git diff --check`: PASS.
+- Server tests: **25 passed, 0 failed, 32 skipped** locally. MongoDB-gated integration tests were skipped because no local MongoDB URI/service was available; skips are not passes.
+- Client production build: PASS (142 modules).
+- Root/server-production/client dependency audits: PASS, each reported 0 vulnerabilities.
+- Local browser E2E: BLOCKED by absent local Chromium and MongoDB; CI run 49291608504 did execute Chromium + MongoDB-backed workflow successfully.
+
+### Remaining Stage 1 gaps
+
+Even with the current defined CI workflow green on `118e969`, Stage 1 is **NOT ACCEPTED**: S1-21 lacks product requirements; exhaustive route × role × object-scope proof is still partial; the defined E2E is not the full set of requested user journeys; some error/loading states are not demonstrated; and deployed TLS/HSTS/CSP/origin/cookie-ingress controls and production security review remain external/unverified. The current branch must re-run CI after the documentation follow-up commit if that becomes the final head. Stage 2 remains out of scope.

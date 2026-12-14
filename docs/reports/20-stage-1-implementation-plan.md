@@ -96,3 +96,9 @@ For every command/test, final reporting separates **Passed, Failed, Skipped, Blo
 ## 8. Exit gate
 
 The final report must map each Stage 1 feature to implementation status and current evidence; present test outcomes by the five required categories; list changed files, commit/branch, completion math and unresolved risks; and state **ACCEPTED** only if every mandatory criterion is met. Given currently unspecified S1-21 requirements, acceptance is provisionally **at risk / not yet decided** and will be **NOT ACCEPTED** if the settings item remains mandatory and unresolved. Do not start Stage 2 before the user's review and explicit approval.
+
+## Active-branch continuation evidence
+
+The current continuation branch is `arena/35f771a7-y-is-this-project`, based on PR #16 merge commit `2f504d3ab11b65aed3e0215ba02c8682f25cb4a0`. Review of the source and S1-21 references confirms no general settings store or approved field-level requirements. The original ADMIN-09 text (“System settings”) and M17.2 traceability entry do not specify settings or semantics. Keep S1-21 blocked pending product decision; no implementation implied by this plan.
+
+Browser run `49290012420` on merge SHA `2f504d3` did execute and failed at logout: navigation raced ahead of the async cleanup, so the test observed cached user data. The browser existed and MongoDB/server/build setup all completed. `Navbar` now awaits `logout()` before navigating; the E2E continues to require cached identity removal, absence of bearer token, and API 401 after logout. CI run `49291608504` on commit `118e9697071fc3d6933b2f00ae6858783fb106c7` passed every configured job, including MongoDB-backed server tests, production build, Chromium E2E and audits. Exact artifact logs/counts were unavailable (GitHub artifact downloads returned EOF). The plan's full acceptance matrix remains wider than this single sequential E2E journey and is not marked complete.
