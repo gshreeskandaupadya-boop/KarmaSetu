@@ -1,15 +1,15 @@
 # KarmaSetu API reference
 
-Base path: `/api`. All protected requests use `Authorization: Bearer <JWT>`. The server resolves the current account and permissions from the database on every request; JWT role claims are not used for authorization. JSON APIs use `{ success, message, data?, errors? }`; exports return file bytes. Dates are ISO-8601 UTC unless noted.
+Base path: `/api`. The browser client authenticates with the server-issued `karmasetu_session` HttpOnly cookie; it is not readable by JavaScript. Protected API clients may alternatively use `Authorization: Bearer <JWT>` when they obtain a token through an approved non-browser integration. The server resolves the current account and permissions from the database on every request; JWT role claims are not used for authorization. Cookie-authenticated unsafe methods require an exact allowed `Origin`; configure `CLIENT_ORIGIN` for the deployed browser origin. The cookie is `SameSite=Lax`, `Path=/api`, HttpOnly, and Secure in production, and expires with the server-side JWT/session. JSON APIs use `{ success, message, data?, errors? }`; exports return file bytes. Dates are ISO-8601 UTC unless noted.
 
 ## Authentication
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| POST | `/auth/login` | Public (rate-limited) | `{email,password}`; returns JWT + safe user projection. |
+| POST | `/auth/login` | Public (rate-limited) | `{email,password}`; sets HttpOnly session cookie and returns a safe user projection (no JWT in JSON). |
 | GET | `/auth/me` | Authenticated | Live user projection. |
-| POST | `/auth/logout` | Authenticated | Revokes current DB session; client should also clear token. |
-| POST | `/auth/change-password` | Authenticated | `{currentPassword,newPassword}`; minimum 12 characters, revokes all sessions. |
+| POST | `/auth/logout` | Authenticated | Revokes current DB session and clears the browser session cookie. |
+| POST | `/auth/change-password` | Authenticated | `{currentPassword,newPassword}`; minimum 12 characters, revokes all sessions and clears the browser cookie. |
 
 ## Users and schemes
 

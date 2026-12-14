@@ -1,7 +1,7 @@
 const bcrypt = require('bcrypt');
 const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
-const { signToken, registerSession } = require('../middleware/auth');
+const { signToken, registerSession, sessionCookie, clearedSessionCookie } = require('../middleware/auth');
 const Session = require('../models/Session');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { logAudit } = require('../utils/audit');
@@ -45,14 +45,21 @@ const login = asyncHandler(async (req, res) => {
   await user.save();
   await logAudit('auth.login', 'User', user._id, { role: user.role }, user);
 
-  return ok(res, { token, user: user.toSafeJSON() }, 'Logged in');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Set-Cookie', sessionCookie(token));
+  return ok(res, { user: user.toSafeJSON() }, 'Logged in');
 });
 
-const me = asyncHandler(async (req, res) => ok(res, req.user.toSafeJSON(), 'Current user'));
+const me = asyncHandler(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return ok(res, req.user.toSafeJSON(), 'Current user');
+});
 
 const logout = asyncHandler(async (req, res) => {
   await Session.updateOne({ tokenId: req.tokenId, user: req.user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
   await logAudit('auth.logout', 'User', req.user._id, {}, req.user);
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.authViaCookie) res.setHeader('Set-Cookie', clearedSessionCookie());
   return ok(res, null, 'Logged out');
 });
 
@@ -70,6 +77,8 @@ const changePassword = asyncHandler(async (req, res) => {
   user.passwordHash = await bcrypt.hash(req.body.newPassword, 12);
   await user.save();
   await Session.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.authViaCookie) res.setHeader('Set-Cookie', clearedSessionCookie());
   await logAudit('auth.password.change', 'User', user._id, {}, req.user);
   return ok(res, null, 'Password changed. Please log in again.');
 });

@@ -64,7 +64,7 @@ async function waitForHttp(child, url, name, output) {
   throw new Error(`Timed out waiting for ${name}: ${output()}`);
 }
 
-async function login(page, role) {
+async function login(page, role, account = accounts[role]) {
   page.on('pageerror', (error) => console.error(`[browser pageerror] ${error.stack || error.message}`));
   page.on('console', (message) => { if (message.type() === 'error') console.error(`[browser console] ${message.text()}`); });
   await page.goto(`${webBase}/login`);
@@ -74,18 +74,27 @@ async function login(page, role) {
     console.error(`[login diagnostic] url=${page.url()} title=${await page.title()} body=${(await page.locator('body').innerText()).slice(0, 2000)}`);
     throw error;
   }
-  await page.getByLabel('Email').fill(accounts[role].email);
-  await page.getByLabel('Password').fill(accounts[role].password);
+  await page.getByLabel('Email').fill(account.email);
+  await page.getByLabel('Password').fill(account.password);
+  const loginResponsePromise = page.waitForResponse((response) => response.url().endsWith('/api/auth/login') && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Sign in' }).click();
+  const loginResponse = await loginResponsePromise;
+  assert.equal(loginResponse.status(), 200);
+  const loginHeaders = await loginResponse.allHeaders();
+  assert.match(loginHeaders['set-cookie'] || '', /HttpOnly/i, 'session cookie must be unreadable to JavaScript');
+  assert.match(loginHeaders['set-cookie'] || '', /SameSite=Lax/i);
+  assert.match(loginHeaders['set-cookie'] || '', /Path=\/api/i);
+  const loginBody = await loginResponse.json();
+  assert.equal(Object.hasOwn(loginBody.data, 'token'), false, 'login must not expose a bearer token to browser JavaScript');
   await page.waitForURL((url) => !url.pathname.endsWith('/login'));
 }
 
 async function authorizedResponse(page, pathname, method = 'GET', body, responseType = 'json') {
   return page.evaluate(async ({ pathname, method, body, responseType }) => {
-    const token = localStorage.getItem('karmasetu_token');
     const response = await fetch(pathname, {
       method,
-      headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      credentials: 'include',
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     return { status: response.status, body: await (responseType === 'text' ? response.text() : response.json().catch(() => null)) };
@@ -125,7 +134,11 @@ try {
   await invalidLoginPage.getByRole('button', { name: 'Sign in' }).click();
   await invalidLoginPage.getByRole('status').getByText('Invalid email or password', { exact: true }).waitFor();
   assert.equal(new URL(invalidLoginPage.url()).pathname, '/login');
-  assert.equal(await invalidLoginPage.evaluate(() => localStorage.getItem('karmasetu_token')), null);
+  assert.equal(await invalidLoginPage.evaluate(() => localStorage.getItem('karmasetu_token')), null, 'browser never stores a bearer token');
+  await invalidLoginPage.setViewportSize({ width: 390, height: 844 });
+  await invalidLoginPage.getByLabel('Email').waitFor({ state: 'visible' });
+  await invalidLoginPage.getByRole('button', { name: 'Sign in' }).waitFor({ state: 'visible' });
+  assert.equal(await invalidLoginPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'login has no horizontal overflow at phone width');
   await invalidLoginPage.close();
 
   // Start with the application’s actual integration fixtures so every route,
@@ -133,7 +146,38 @@ try {
   adminPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await login(adminPage, 'Admin');
   const adminLanding = new URL(adminPage.url()).pathname;
-  assert.equal(adminLanding, '/admin/tasks');
+  assert.equal(adminLanding, '/admin/dashboard');
+  await adminPage.getByRole('heading', { name: 'Admin dashboard' }).waitFor();
+  await adminPage.getByRole('link', { name: 'Open all tasks' }).waitFor();
+  assert.equal(await adminPage.getByRole('link', { name: 'Open audit trail' }).count(), 1);
+
+  // Responsive shell smoke at phone/tablet/desktop widths; restore desktop for
+  // the rest of this browser journey.
+  for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
+    await adminPage.setViewportSize(viewport);
+    await adminPage.getByRole('heading', { name: 'Admin dashboard' }).waitFor();
+    assert.equal(await adminPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `no page-level horizontal overflow at ${viewport.width}px`);
+  }
+  await adminPage.setViewportSize({ width: 1440, height: 1000 });
+
+  // Exercise a real page-level API failure and a network failure, then restore
+  // the dashboard route before continuing normal Admin work.
+  await adminPage.route('**/api/dashboard/summary', async (route) => {
+    await delay(200);
+    await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'Simulated dashboard failure' }) });
+  });
+  await adminPage.goto(`${webBase}/admin/dashboard`);
+  await adminPage.getByText('Loading live dashboard…').waitFor();
+  await adminPage.getByRole('alert').getByText(/Simulated dashboard failure/).waitFor();
+  assert.doesNotMatch(await adminPage.locator('[role="alert"]').innerText(), /stack|JWT_SECRET|Bearer /i);
+  await adminPage.unroute('**/api/dashboard/summary');
+  await adminPage.route('**/api/dashboard/summary', (route) => route.abort('failed'));
+  await adminPage.goto(`${webBase}/admin/dashboard`);
+  await adminPage.getByRole('alert').getByText(/Cannot reach the server/).waitFor();
+  await adminPage.unroute('**/api/dashboard/summary');
+  await adminPage.goto(`${webBase}/admin/dashboard`);
+  await adminPage.getByRole('heading', { name: 'Admin dashboard' }).waitFor();
+
   await adminPage.getByRole('link', { name: 'Permission Matrix' }).click();
   await adminPage.getByRole('heading', { name: 'Role permission matrix' }).waitFor();
 
@@ -236,6 +280,10 @@ try {
   // Exercise Phase 1 account creation and the paginated user-administration UI.
   await adminPage.getByRole('link', { name: 'Users & Access' }).click();
   await adminPage.getByRole('heading', { name: 'User & access administration' }).waitFor();
+  await adminPage.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await adminPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'Admin user administration has no page-level horizontal overflow at phone width');
+  await adminPage.getByRole('button', { name: 'Create account' }).waitFor({ state: 'visible' });
+  await adminPage.setViewportSize({ width: 1440, height: 1000 });
   const createdAdminEmail = 'phase1-ui-admin@example.test';
   await adminPage.getByLabel('Full name').fill('Phase One UI Admin');
   await adminPage.getByLabel('Email', { exact: true }).fill(createdAdminEmail);
@@ -264,6 +312,17 @@ try {
   await createdAdminRow().getByRole('button', { name: 'Activate' }).click();
   await adminPage.getByRole('status').filter({ hasText: 'Account activated' }).waitFor();
   await createdAdminRow().getByText('Active', { exact: true }).waitFor();
+
+  const resetAdminPassword = 'KarmaSetu-UI-Reset-Admin-Password!';
+  await createdAdminRow().getByLabel('New password for Phase One UI Admin Edited').fill(resetAdminPassword);
+  await createdAdminRow().getByRole('button', { name: 'Reset' }).click();
+  await adminPage.getByRole('status').filter({ hasText: 'Password reset' }).waitFor();
+  const resetAdminPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await login(resetAdminPage, 'Admin', { email: createdAdminEmail, password: resetAdminPassword });
+  assert.equal(new URL(resetAdminPage.url()).pathname, '/admin/dashboard');
+  await resetAdminPage.getByRole('button', { name: 'Log out' }).click();
+  await resetAdminPage.waitForURL((url) => url.pathname === '/login');
+  await resetAdminPage.close();
 
   await adminPage.getByRole('button', { name: 'Next' }).click();
   await adminPage.getByText(/Page 2 of 2/).waitFor();
@@ -302,13 +361,8 @@ try {
   await login(adminPage, 'Admin');
   await adminPage.getByRole('button', { name: 'Log out' }).click();
   await adminPage.waitForURL((url) => url.pathname === '/login');
-  const logoutCleanupDeadline = Date.now() + 5000;
-  while (Date.now() < logoutCleanupDeadline
-    && await adminPage.evaluate(() => localStorage.getItem('karmasetu_token') !== null)) {
-    await delay(50);
-  }
-  assert.equal(await adminPage.evaluate(() => localStorage.getItem('karmasetu_token')), null);
-  assert.equal((await authorizedJson(adminPage, '/api/auth/me')).status, 401, 'logout clears the bearer token and the API rejects anonymous access');
+  assert.equal(await adminPage.evaluate(() => localStorage.getItem('karmasetu_user')), null);
+  assert.equal((await authorizedJson(adminPage, '/api/auth/me')).status, 401, 'logout clears the session cookie and the API rejects anonymous access');
 
   console.log('BROWSER E2E PASS: invalid login, four-role RBAC, permission matrix CRUD/persistence/audit, scope denials, Admin account create/edit/activate/deactivate, pagination, profile update, password rotation, session invalidation, re-login, and logout.');
 } finally {
