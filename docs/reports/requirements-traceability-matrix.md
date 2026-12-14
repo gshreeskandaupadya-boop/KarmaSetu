@@ -145,3 +145,20 @@ Latest PR #18 exact-head run [49300770574](https://github.com/gshreeskandaupadya
 
 
 Final exact-head run [49301231427](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49301231427) passed all configured CI steps on SHA `681fa81995b84fadb3e180eb0661362f13ca8664`. Exact artifacts unavailable; status remains partial object-scope coverage, blocked production deployment, NOT ACCEPTED.
+
+## Active branch object-level closure update — 2026-12-11 UTC
+
+Authoritative active branch: `arena/62214b2b-y-is-this-project`, base `49518309eda3120df17ab150b687ac960b00b3ca`. Closure source inventory, scenario ledger, limitations, and recommendation: `docs/reports/25-stage-1-object-authorization-closure.md`.
+
+| Requirement | Closure disposition |
+|---|---|
+| Current route/controller authorization review | Re-read all 12 route modules, 13 controllers, relevant middleware/services and 14 models. Current inventory is 57 method/path entries (26 GET, 18 POST, 12 PATCH, 1 PUT, no DELETE); 56 protected entries × four roles = 224 cells. |
+| Four-role route + resource permission enforcement | Existing integration route inventory tests every protected endpoint anonymously, role gates, and persisted permission denial; current dynamic counts 74 route-gate-denied cells and 150 route-eligible permission checks. |
+| Direct object scope | Existing and added DB API tests cover task assignment/scheme/jurisdiction, issue/evidence parents, users/schemes, recipient-owned notifications, reports and Admin-global controls. Gaps remain for valid task edit/reassignment, positive file streaming/multipart corrective evidence, evidence decision, full corrective-action verify/rework, and workflow version mutation. |
+| Current-source defect fix status | No additional controller-level defect confirmed during this source pass; no change to authorization policy was claimed. New tests are regression/coverage additions. |
+| Verification on test commit | CI run [49332051509](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49332051509) passed all configured MongoDB server tests, syntax, build, Chromium E2E, and audits on test commit `b9cc748e17daae1cac68f8e17cd53cd6f94f8131`. Artifacts/logs returned EOF; exact CI test counts unavailable. Local suite: 26 pass / 0 fail / 41 skipped; local skips include DB-gated cases. |
+| Standalone settings | S1-21 / ADMIN-09 general settings remain excluded by explicit owner decision; no generic settings feature added. |
+| Production runtime | TLS/HSTS/CSP/cookie-ingress/origin/proxy/secrets/database controls are **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**. |
+| Stage 1 recommendation | **NOT ACCEPTED** until listed applicable object-level direct API scenarios are closed and required application-level verification passes. No Stage 2. |
+
+Documentation-only closure commit `518fc08af6f42e88e9aae78ae4e2a6460ffec252` passed all configured exact-head CI steps in run [49332911425](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49332911425); the run confirms the report-only follow-up SHA, while detailed TAP/browser counts remain unavailable.

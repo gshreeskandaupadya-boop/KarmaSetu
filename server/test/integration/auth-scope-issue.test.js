@@ -410,6 +410,65 @@ test('dashboard summaries use the live role and task scope for all four roles', 
   assert.ok(adminSummary.body.data.totalUsers >= 5);
 });
 
+test('task detail and list scope distinguish Admin, Officer, Supervisor, and Worker ownership', { skip: !canRun }, async () => {
+  const supervisorTask = await Task.create({
+    title: 'Supervisor-owned scope fixture', description: 'Direct object authorization matrix fixture',
+    scheme: scheme._id, worksite: { name: 'Supervisor Site', lat: 12.91, lng: 77.61 },
+    jurisdiction: supervisor.jurisdiction, assignedTo: supervisor._id, assignedBy: officer._id,
+    status: 'assigned', currentStage: { key: 'assignment', label: 'Assigned' }, workflow: task.workflow, workflowVersion: task.workflowVersion,
+  });
+  const cases = [
+    { role: 'Admin', token: adminToken, taskStatus: 200, visible: true },
+    { role: 'Officer', token: officerToken, taskStatus: 200, visible: true },
+    { role: 'Supervisor', token: supervisorToken, taskStatus: 200, visible: true },
+    { role: 'Worker', token, taskStatus: 403, visible: false },
+  ];
+  for (const item of cases) {
+    const detail = await request(app).get(`/api/tasks/${supervisorTask._id}`).set('Authorization', `Bearer ${item.token}`);
+    assert.equal(detail.status, item.taskStatus, `${item.role} detail: ${detail.text}`);
+    const list = await request(app).get('/api/tasks').set('Authorization', `Bearer ${item.token}`);
+    assert.equal(list.status, 200, `${item.role} list: ${list.text}`);
+    assert.equal(list.body.data.items.some((row) => String(row._id) === String(supervisorTask._id)), item.visible, `${item.role} task-list scope`);
+  }
+
+  const supervisorCannotReadWorkerTask = await request(app).get(`/api/tasks/${task._id}`).set('Authorization', `Bearer ${supervisorToken}`);
+  assert.equal(supervisorCannotReadWorkerTask.status, 403, 'Supervisor access is bound to own assignment, not just jurisdiction/scheme');
+});
+
+test('task creation derives scheme, jurisdiction, workflow, and assignment metadata from authorized records', { skip: !canRun }, async () => {
+  const createdTask = await request(app).post('/api/tasks').set('Authorization', `Bearer ${officerToken}`).send({
+    title: 'Scoped task creation fixture', description: 'Valid Officer task creation', scheme: scheme._id,
+    worksite: { name: 'Creation Site', lat: 12.92, lng: 77.62 }, assignedTo: supervisor._id,
+    priority: 'medium',
+    // Attempts to supply server-owned scope/lifecycle fields must not override
+    // the scope derived from the scheme, assignee, actor, and active workflow.
+    jurisdiction: { district: 'Forged District', block: 'Forged Block', gramPanchayat: 'Forged GP' },
+    assignedBy: otherWorker._id, status: 'closed', currentStage: { key: 'complete', label: 'Complete' },
+    workflow: foreignSchemeTask.workflow, workflowVersion: 999,
+  });
+  assert.equal(createdTask.status, 201, createdTask.text);
+  assert.equal(String(createdTask.body.data.scheme._id || createdTask.body.data.scheme), String(scheme._id));
+  assert.equal(String(createdTask.body.data.assignedTo._id || createdTask.body.data.assignedTo), String(supervisor._id));
+  assert.equal(String(createdTask.body.data.assignedBy._id || createdTask.body.data.assignedBy), String(officer._id));
+  assert.deepEqual(createdTask.body.data.jurisdiction, {
+    district: supervisor.jurisdiction.district, block: supervisor.jurisdiction.block, gramPanchayat: supervisor.jurisdiction.gramPanchayat,
+  });
+  assert.equal(createdTask.body.data.status, 'assigned');
+  assert.equal(String(createdTask.body.data.workflow), String(task.workflow));
+  assert.equal(createdTask.body.data.workflowVersion, task.workflowVersion);
+
+  const crossScheme = await request(app).post('/api/tasks').set('Authorization', `Bearer ${officerToken}`).send({
+    title: 'Unauthorized scheme task', scheme: foreignSchemeTask.scheme,
+    worksite: { name: 'Foreign Site', lat: 12.9, lng: 77.6 }, assignedTo: supervisor._id,
+  });
+  assert.equal(crossScheme.status, 403, crossScheme.text);
+  const crossJurisdictionAssignee = await request(app).post('/api/tasks').set('Authorization', `Bearer ${officerToken}`).send({
+    title: 'Unauthorized jurisdiction assignment', scheme: scheme._id,
+    worksite: { name: 'Foreign Assignee Site', lat: 12.9, lng: 77.6 }, assignedTo: otherWorker._id,
+  });
+  assert.equal(crossJurisdictionAssignee.status, 403, crossJurisdictionAssignee.text);
+});
+
 test('scheme-scoped lookups do not disclose unassigned evidence rules, users, or assignee schemes', { skip: !canRun }, async () => {
   const foreignOnlyWorker = await User.create({
     name: 'Foreign-only scheme worker', email: 'foreign.only.worker@example.test', passwordHash: worker.passwordHash,
@@ -605,6 +664,30 @@ test('out-of-scope task and issue writes are denied and protected ownership fiel
   assert.equal(afterForeignIssue.status, foreignIssueBefore.status);
 });
 
+test('evidence submission is bound to the assigned in-scope task and ignores client ownership fields', { skip: !canRun }, async () => {
+  const submissionTask = await Task.create({
+    title: 'Evidence authorization fixture', scheme: scheme._id,
+    worksite: { name: 'Evidence Site', lat: 12.93, lng: 77.63 },
+    jurisdiction: worker.jurisdiction, assignedTo: worker._id, assignedBy: officer._id,
+    status: 'in_progress', currentStage: { key: 'execution', label: 'Execution' }, workflow: task.workflow, workflowVersion: task.workflowVersion,
+  });
+  const submitted = await request(app).post('/api/evidence').set('Authorization', `Bearer ${token}`).send({
+    taskId: submissionTask._id, lat: '12.93', lng: '77.63',
+    submittedBy: otherWorker._id, status: 'validated', purpose: 'original',
+  });
+  assert.equal(submitted.status, 201, submitted.text);
+  assert.equal(String(submitted.body.data.task), String(submissionTask._id));
+  assert.equal(String(submitted.body.data.submittedBy), String(worker._id));
+  assert.equal(submitted.body.data.status, 'submitted');
+  assert.equal((await Task.findById(submissionTask._id).lean()).status, 'evidence_submitted');
+
+  const foreign = await request(app).post('/api/evidence').set('Authorization', `Bearer ${token}`).send({
+    taskId: foreignSchemeTask._id, lat: '12.8', lng: '77.5', submittedBy: worker._id,
+  });
+  assert.equal(foreign.status, 403, foreign.text);
+  assert.equal(await Evidence.countDocuments({ task: foreignSchemeTask._id, submittedBy: worker._id }), 1, 'foreign task evidence was not created');
+});
+
 test('notification list and ID-based read updates are bound to the recipient account', { skip: !canRun }, async () => {
   const Notification = require('../../models/Notification');
   const [ownNotification, foreignNotification] = await Notification.create([
@@ -623,6 +706,15 @@ test('notification list and ID-based read updates are bound to the recipient acc
   const ownRead = await request(app).patch(`/api/notifications/${ownNotification._id}/read`).set('Authorization', `Bearer ${token}`);
   assert.equal(ownRead.status, 200, ownRead.text);
   assert.equal(ownRead.body.data.isRead, true);
+
+  const [ownUnread, foreignUnread] = await Notification.create([
+    { user: worker._id, type: 'system', title: 'Own bulk-read fixture', message: 'Must be marked read' },
+    { user: otherWorker._id, type: 'system', title: 'Foreign bulk-read fixture', message: 'Must remain unread' },
+  ]);
+  const allRead = await request(app).patch('/api/notifications/read-all').set('Authorization', `Bearer ${token}`).send({ user: otherWorker._id });
+  assert.equal(allRead.status, 200, allRead.text);
+  assert.equal((await Notification.findById(ownUnread._id).lean()).isRead, true);
+  assert.equal((await Notification.findById(foreignUnread._id).lean()).isRead, false, 'body-supplied recipient cannot broaden bulk update');
 });
 
 test('Worker can report an issue for own assignment but cannot use another task ID', { skip: !canRun }, async () => {
@@ -683,6 +775,38 @@ test('SLA and escalation exports include only records in the worker task scope',
     assert.match(response.headers['content-type'], /text\/csv/);
     assert.match(response.text, /KS-TEST-SLA-OWN/);
     assert.doesNotMatch(response.text, /KS-TEST-SLA-FOREIGN/);
+  }
+});
+
+test('task PDF exports retain the caller task scope and audit reads/exports are Admin-only', { skip: !canRun }, async () => {
+  const taskPdf = await request(app).get('/api/reports/tasks.pdf').set('Authorization', `Bearer ${token}`);
+  assert.equal(taskPdf.status, 200, taskPdf.text);
+  assert.match(taskPdf.headers['content-type'], /application\/pdf/);
+  const taskPdfText = taskPdf.body.toString('ascii');
+  assert.match(taskPdfText, /Own task/);
+  assert.doesNotMatch(taskPdfText, /Other task|Cross-scheme assigned fixture/);
+
+  for (const roleToken of [officerToken, supervisorToken, token]) {
+    for (const path of ['/api/audit', '/api/audit/chain', '/api/reports/audit.csv', '/api/reports/audit.pdf']) {
+      const denied = await request(app).get(path).set('Authorization', `Bearer ${roleToken}`);
+      assert.equal(denied.status, 403, `${path}: ${denied.text}`);
+    }
+  }
+  const auditList = await request(app).get('/api/audit').set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(auditList.status, 200, auditList.text);
+  assert.ok(Array.isArray(auditList.body.data.entries));
+  const auditChain = await request(app).get('/api/audit/chain').set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(auditChain.status, 200, auditChain.text);
+  assert.equal(auditChain.body.data.valid, true);
+  if (auditList.body.data.entries.length) {
+    const sequence = auditList.body.data.entries[0].sequence;
+    const detail = await request(app).get(`/api/audit/${sequence}`).set('Authorization', `Bearer ${adminToken}`);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(detail.body.data.sequence, sequence);
+  }
+  for (const format of ['csv', 'pdf']) {
+    const exportResponse = await request(app).get(`/api/reports/audit.${format}`).set('Authorization', `Bearer ${adminToken}`);
+    assert.equal(exportResponse.status, 200, exportResponse.text);
   }
 });
 
