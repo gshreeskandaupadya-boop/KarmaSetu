@@ -94,3 +94,6 @@ Current local verification after implementation edits: server syntax PASS; serve
 ### PR #18 current CI correction
 
 The first active-branch PR #18 run [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49298935974), exact SHA `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775`, failed the new MongoDB scheme/user regression assertion because it tried to locate a non-Admin user-list row by email. The API intentionally omits email in non-Admin projections. Test was corrected to match by name and assert email is absent. CI terminated before client build, browser E2E, and audits; no pass is claimed. Local rerun after correction: 26 passed, 0 failed, 37 skipped; MongoDB cases skipped. Follow-up exact-head CI remains pending; current acceptance remains NOT ACCEPTED.
+
+
+A second PR #18 run [49299306652](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299306652), exact SHA `6bec0c4fef66f047e1a04603055fc858b3b7a98a`, passed the prior test assertion then failed in the same test because `/api/workflows` populates the scheme reference as an object and the test compared its string coercion with an ID. Assertion now compares populated `_id` or scalar ID. Browser/build/audit did not run. Local suite remains 26 pass/37 skipped. New exact-head CI is required.

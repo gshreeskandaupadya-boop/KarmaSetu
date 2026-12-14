@@ -647,3 +647,6 @@ Current local test ledger: server syntax PASS; server tests 26 passed/0 failed/3
 ### PR #18 first exact-head CI outcome
 
 Run [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49298935974) on `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775` failed one new scheme/user DB test: it attempted to locate a non-Admin user by email although the safe API projection intentionally omits email. The test is corrected to match by name and assert email is absent. Downstream browser/build/audit steps did not execute. Local rerun reports 26 passed/0 failed/37 skipped. Follow-up commit/CI pending; no exact-head test pass claimed.
+
+
+Second CI attempt [49299306652](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299306652) on `6bec0c4fef66f047e1a04603055fc858b3b7a98a` found populated workflow scheme object shape mismatch in the new test; fixed to compare object `_id`. CI stopped before build/browser/audits. Local tests 26 pass/0 fail/37 skipped. Retest required.

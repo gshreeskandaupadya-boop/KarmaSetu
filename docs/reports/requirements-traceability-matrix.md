@@ -131,3 +131,6 @@ Local results: 26 pass / 0 fail / 37 skipped in server suite; client build and d
 ### PR #18 CI correction status
 
 Exact-head PR run [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49298935974) on `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775` failed one database test due to incorrect test expectation: non-Admin user list intentionally does not return email. Test now locates by name and asserts no email; client build/browser/audits were not reached in that run. Follow-up exact-head CI pending. Stage 1 remains NOT ACCEPTED.
+
+
+Second CI attempt [49299306652](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299306652), SHA `6bec0c4fef66f047e1a04603055fc858b3b7a98a`, found populated workflow scheme-reference shape mismatch in regression assertion; corrected. Server tests stopped the job before browser/build/audits; exact-head rerun remains mandatory.

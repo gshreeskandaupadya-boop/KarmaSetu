@@ -452,7 +452,7 @@ test('scheme-scoped lookups do not disclose unassigned evidence rules, users, or
   const visibleWorkflows = await request(app).get('/api/workflows?history=true').set('Authorization', `Bearer ${officerToken}`);
   assert.equal(visibleWorkflows.status, 200, visibleWorkflows.text);
   assert.ok(visibleWorkflows.body.data.length > 0);
-  assert.ok(visibleWorkflows.body.data.every((item) => String(item.scheme) === String(scheme._id)));
+  assert.ok(visibleWorkflows.body.data.every((item) => String(item.scheme?._id || item.scheme) === String(scheme._id)));
   const foreignWorkflow = await request(app).get(`/api/workflows/${String(foreignSchemeTask.scheme)}`).set('Authorization', `Bearer ${officerToken}`);
   assert.equal(foreignWorkflow.status, 403, foreignWorkflow.text);
 });

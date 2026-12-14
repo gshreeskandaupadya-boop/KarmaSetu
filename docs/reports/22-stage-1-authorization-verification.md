@@ -128,3 +128,6 @@ Run the new DB-backed authorization and scope tests on exact-head MongoDB 7 CI, 
 ## Exact-head CI follow-up
 
 PR #18 run [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49298935974) on commit `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775` failed the new scheme/user test: the test searched a non-Admin user-list response by email although the controller correctly omits email for non-Admins. The assertion is corrected to locate by name and assert email is absent. The rest of the CI workflow (build, browser, audits) did not run after that server-test failure. Correction is awaiting a follow-up commit and exact-head CI rerun. No MongoDB authorization test is currently claimed as CI-passed.
+
+
+A second exact-head run, [49299306652](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299306652) on `6bec0c4fef66f047e1a04603055fc858b3b7a98a`, reached the same test after the email assertion correction and found the workflow listing populates `scheme` as an object. The test compared `String(object)` with the scheme ID; corrected to compare populated `_id` or scalar ID. CI stopped before build/browser/audits. Retest on next exact SHA is pending; no pass claimed.

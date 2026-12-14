@@ -65,3 +65,6 @@ Run the expanded browser suite on the exact implementation commit with CI's Mong
 ## CI attempt note
 
 The first PR #18 exact-head run, [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49298935974) on `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775`, stopped at server tests because of an incorrect non-Admin user-list test assumption; browser E2E was not reached. The assertion now matches the actual safe projection (locate by name; email absent). Re-run browser coverage on the follow-up exact SHA before reporting any browser result.
+
+
+The second PR #18 CI attempt [49299306652](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299306652) on `6bec0c4fef66f047e1a04603055fc858b3b7a98a` stopped in server tests at a workflow assertion about populated scheme object shape; browser E2E was not reached. That assertion was corrected; a further CI run is required before any browser outcome can be reported.
