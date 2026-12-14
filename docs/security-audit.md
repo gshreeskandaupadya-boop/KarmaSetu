@@ -142,4 +142,4 @@ No DELETE endpoint exists, so DELETE testing is inapplicable in this source revi
 
 Production TLS, HSTS, response-header CSP, cookie behavior through the real ingress, deployed origins/CORS, trusted proxy topology, production secrets/database transport/backups, penetration testing and formal security sign-off remain **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**. This source review does not establish production readiness.
 
-The test commit was followed by documentation-only updates. The CI check for the resulting final document commit must be verified separately; a pass on the test commit is not represented as a check on a different final SHA.
+The test commit was followed by documentation-only updates. Documentation commit `518fc08af6f42e88e9aae78ae4e2a6460ffec252` passed all configured exact-head CI steps in run [49332911425](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49332911425). The report-only change did not alter application code. CI log/artifact retrieval returned EOF, so detailed counts remain unavailable.

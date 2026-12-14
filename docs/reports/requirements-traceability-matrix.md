@@ -161,4 +161,4 @@ Authoritative active branch: `arena/62214b2b-y-is-this-project`, base `49518309e
 | Production runtime | TLS/HSTS/CSP/cookie-ingress/origin/proxy/secrets/database controls are **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**. |
 | Stage 1 recommendation | **NOT ACCEPTED** until listed applicable object-level direct API scenarios are closed and required application-level verification passes. No Stage 2. |
 
-The exact-head check for the later documentation-only closure commit is tracked separately; do not treat the test-commit run as evidence for a different SHA.
+Documentation-only closure commit `518fc08af6f42e88e9aae78ae4e2a6460ffec252` passed all configured exact-head CI steps in run [49332911425](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49332911425); the run confirms the report-only follow-up SHA, while detailed TAP/browser counts remain unavailable.

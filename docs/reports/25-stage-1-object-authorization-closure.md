@@ -95,7 +95,7 @@ GitHub Actions run [49332051509](https://github.com/gshreeskandaupadya-boop/Y_is
 - `git diff --check`: **PASS** before the test commit.
 - Local browser E2E and Mongo-backed integration execution: unavailable locally (no Chromium or MongoDB executable/service); CI provided the MongoDB-backed and Chromium run above.
 
-The test commit was followed by documentation-only updates for this report and the tracker/traceability/security audit. Those documentation changes do not alter application code. The final document-commit exact-head CI result should be read from the branch's current check run and reported separately if it differs from the test-commit run above.
+The test commit was followed by documentation-only updates for this report and the tracker/traceability/security audit. Documentation commit `518fc08af6f42e88e9aae78ae4e2a6460ffec252` also passed all configured exact-head CI steps in run [49332911425](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49332911425). This was a documentation-only follow-up; CI log/artifact retrieval does not expose TAP/browser counts. No application code changed after the tested source/test commit.
 
 ## Applicability, limitations, and deployment blockers
 
