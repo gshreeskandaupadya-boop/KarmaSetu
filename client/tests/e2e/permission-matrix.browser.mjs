@@ -66,7 +66,9 @@ async function waitForHttp(child, url, name, output) {
 
 async function login(page, role, account = accounts[role]) {
   page.on('pageerror', (error) => console.error(`[browser pageerror] ${error.stack || error.message}`));
-  page.on('console', (message) => { if (message.type() === 'error') console.error(`[browser console] ${message.text()}`); });
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !/\b(401|403)\b/.test(message.text())) console.error(`[browser console] ${message.text()}`);
+  });
   await page.goto(`${webBase}/login`);
   try {
     await page.locator('#email').waitFor({ state: 'visible', timeout: 10000 });
