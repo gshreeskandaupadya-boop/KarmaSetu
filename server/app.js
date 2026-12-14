@@ -33,7 +33,6 @@ app.use(
 
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
-app.use(require('./middleware/csrf').protectCookieRequests);
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.set({
@@ -45,6 +44,7 @@ app.use((req, res, next) => {
   });
   next();
 });
+app.use(require('./middleware/csrf').protectCookieRequests);
 
 /* -------------------------------------------------------------------------- */
 /* Static uploads (Multer writes here)                                        */
