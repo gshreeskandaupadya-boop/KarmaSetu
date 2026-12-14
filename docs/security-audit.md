@@ -127,3 +127,19 @@ Latest active-branch exact-head CI [49300770574](https://github.com/gshreeskanda
 
 
 Final exact-head CI [49301231427](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49301231427) passed all configured steps on `681fa81995b84fadb3e180eb0661362f13ca8664`. Detailed logs unavailable; production security controls and penetration review remain unverified.
+
+## Active branch object-authorization closure review — 2026-12-11 UTC
+
+Current branch: `arena/62214b2b-y-is-this-project`; starting base `49518309eda3120df17ab150b687ac960b00b3ca`. See `docs/reports/25-stage-1-object-authorization-closure.md` for the full route/controller inventory and scope ledger.
+
+The current-source review re-read all 12 route modules, 13 controllers, relevant authentication/role/permission/scope/CSRF/upload middleware, report/notification services, 14 models, and related tests. The dynamically verified route inventory is 57 methods (56 protected + public login): 26 GET, 18 POST, 12 PATCH, 1 PUT, no DELETE; 224 protected endpoint × role cells. Existing controls include server-derived task scope, scheme and jurisdiction constraints, parent task resolution for issues/evidence/actions, recipient binding for notifications, self-account binding, Admin-only global control routes, and allowlisted/protected body fields.
+
+No additional controller-level object authorization defect was confirmed in this pass. No code change or security-risk closure is claimed. New direct MongoDB integration cases cover the four-role task object matrix, forged task-create scope fields, evidence submission ownership and foreign parent denial, bulk notification recipient binding, task PDF scope, and Admin-only audit reads/exports. Exact test commit `b9cc748e17daae1cac68f8e17cd53cd6f94f8131` passed configured CI run [49332051509](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49332051509), including MongoDB-backed tests, syntax, production build, Chromium E2E, and dependency audits. CI log/artifact retrieval returned EOF; do not infer exact CI test counts. Local suite on that commit reported 26 pass / 0 fail / 41 skipped (MongoDB-gated tests skipped locally); local dependency audits each reported 0 vulnerabilities.
+
+**Residual application-verification gaps:** valid task edit/reassignment; positive authorized file streaming and multipart corrective upload; positive evidence decision; full valid corrective-action verification/rework/closure lifecycle; and Admin workflow version mutation sequence are not directly exercised by the current closure tests. These are test-evidence gaps, not findings silently marked fixed. Consequently Stage 1 remains **NOT ACCEPTED** pending closure of applicable object-level scenarios and required verification.
+
+No DELETE endpoint exists, so DELETE testing is inapplicable in this source revision. PUT applies only to the Admin-only permission matrix and has direct integration coverage. Standalone S1-21 / ADMIN-09 general settings remain excluded by explicit product-owner decision; no generic settings feature was built. No Stage 2 work was started.
+
+Production TLS, HSTS, response-header CSP, cookie behavior through the real ingress, deployed origins/CORS, trusted proxy topology, production secrets/database transport/backups, penetration testing and formal security sign-off remain **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**. This source review does not establish production readiness.
+
+The test commit was followed by documentation-only updates. The CI check for the resulting final document commit must be verified separately; a pass on the test commit is not represented as a check on a different final SHA.
