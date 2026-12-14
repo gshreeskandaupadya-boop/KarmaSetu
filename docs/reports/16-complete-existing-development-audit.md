@@ -263,7 +263,7 @@ Existing documents disagree on whether browser E2E/DB integration was ever run. 
 - `docs/reports/18-five-stage-development-roadmap.md`
 - `docs/reports/19-existing-test-and-verification-report.md`
 
-## Stage 1 implementation follow-up — 2026-12-14 UTC
+## Stage 1 implementation follow-up — 2026-12-11 UTC
 
 This dated reassessment applies to the current Stage 1 branch, not the audit branch/SHA recorded above. The original table is retained as the baseline; its classifications and evidence are not silently rewritten. The pre-code plan is `docs/reports/20-stage-1-implementation-plan.md`.
 

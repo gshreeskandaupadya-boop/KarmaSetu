@@ -598,7 +598,7 @@ The current CI run supports these behaviors only as exercised by the named integ
 
 All other status rows retain their existing conservative state unless separately supported. The local 26 DB-dependent test skips are still explicitly recorded but are not CI skips: the current-head CI job supplied MongoDB 7 and the server test step passed.
 
-## Stage 1 tracker update — current branch `arena/87680a4b-y-is-this-project` — 2026-12-14 UTC
+## Stage 1 tracker update — current branch `arena/87680a4b-y-is-this-project` — 2026-12-11 UTC
 
 This execution update supersedes older “current” labels above for the Stage 1 scope only. Historical IDs, findings, priorities, and earlier evidence remain preserved. The implementation plan was committed before application changes at `0b4d2b6`; source implementation is in `76ea5b5`, followed by fixture/navigation corrections through `57d0895`. Latest pushed code is on the current branch. No Stage 2 work is included.
 

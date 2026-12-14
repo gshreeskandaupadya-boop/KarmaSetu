@@ -60,7 +60,7 @@ The localStorage token/XSS finding remains an explicit high-risk production exce
 
 **Current-head verification update (2026-12-11 UTC):** PR #14 CI run [48945060478](https://github.com/gshreeskandaupadya-boop/Y_is-this-project/actions/runs/48945060478) passed server syntax, the complete MongoDB 7-backed server-test step on isolated `karmasetu_test`, production client build, the defined Playwright/Chromium acceptance journey, and both server/client dependency audits. This provides current integrated evidence for the implemented auth/session/throttle/Admin flows and sampled permission/scope tests. CI result artifact retrieval returned EOF, so exact TAP totals are unavailable. It does not constitute penetration testing, full role × every endpoint coverage, production ingress validation, or closure of the localStorage/XSS risk. The earlier continuation review's statement that current-head DB/browser behavior was still unverified is superseded for the defined CI suite only; all deployment and HIGH residual-risk dispositions remain open.
 
-## Stage 1 security update — current branch — 2026-12-14 UTC
+## Stage 1 security update — current branch — 2026-12-11 UTC
 
 The browser no longer stores the JWT in localStorage and the login JSON no longer exposes it. Browser auth uses a JWT in the `karmasetu_session` HttpOnly cookie with `SameSite=Lax`, `/api` path, JWT-aligned `Max-Age`/`Expires`, and `Secure` in production. Logout, password change, and invalid/revoked sessions clear the cookie; the DB session remains the revocation source. An exact allowed `Origin` is required for cookie-authenticated unsafe methods, with SameSite and exact credentialed CORS as additional controls. Explicit Bearer support remains server-side for approved non-browser clients.
 
