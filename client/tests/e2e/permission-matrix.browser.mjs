@@ -143,6 +143,20 @@ try {
   assert.equal(await invalidLoginPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'login has no horizontal overflow at phone width');
   await invalidLoginPage.close();
 
+  // A malformed HttpOnly session must be rejected during app bootstrap and
+  // must not leave a cached identity or expose protected content.
+  const invalidSessionPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await invalidSessionPage.context().addCookies([{
+    name: 'karmasetu_session', value: 'not.a.valid.session', domain: '127.0.0.1',
+    path: '/api', httpOnly: true, sameSite: 'Lax',
+  }]);
+  await invalidSessionPage.goto(`${webBase}/admin/dashboard`);
+  await invalidSessionPage.waitForURL((url) => url.pathname === '/login');
+  assert.equal(await invalidSessionPage.evaluate(() => localStorage.getItem('karmasetu_user')), null, 'invalid cookie never authenticates a cached user');
+  assert.equal(await invalidSessionPage.evaluate(() => localStorage.getItem('karmasetu_token')), null, 'invalid cookie does not create a bearer token');
+  assert.equal((await authorizedJson(invalidSessionPage, '/api/auth/me')).status, 401, 'invalid HttpOnly cookie is rejected by protected API');
+  await invalidSessionPage.close();
+
   // Start with the application’s actual integration fixtures so every route,
   // role decision, save, audit entry, and reload hits Express + MongoDB.
   adminPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
@@ -369,10 +383,11 @@ try {
   await login(adminPage, 'Admin');
   await adminPage.getByRole('button', { name: 'Log out' }).click();
   await adminPage.waitForURL((url) => url.pathname === '/login');
-  assert.equal(await adminPage.evaluate(() => localStorage.getItem('karmasetu_user')), null);
+  await adminPage.waitForFunction(() => localStorage.getItem('karmasetu_user') === null);
+  assert.equal(await adminPage.evaluate(() => localStorage.getItem('karmasetu_token')), null, 'browser never stores a bearer token');
   assert.equal((await authorizedJson(adminPage, '/api/auth/me')).status, 401, 'logout clears the session cookie and the API rejects anonymous access');
 
-  console.log('BROWSER E2E PASS: invalid login, four-role RBAC, permission matrix CRUD/persistence/audit, scope denials, Admin account create/edit/activate/deactivate, pagination, profile update, password rotation, session invalidation, re-login, and logout.');
+  console.log('BROWSER E2E PASS: invalid login, invalid cookie session, four-role RBAC, permission matrix CRUD/persistence/audit, scope denials, Admin account create/edit/activate/deactivate, pagination, profile update, password rotation, session invalidation, re-login, and logout.');
 } finally {
   if (browser) await browser.close();
   if (fixtureConnection?.readyState) await fixtureConnection.close();

@@ -1,13 +1,15 @@
 # Stage 1 Completion and Acceptance Report
 
-**Status: NOT ACCEPTED**  
-**Branch:** `arena/87680a4b-y-is-this-project`  
-**Current pushed head:** `115dec0c7cd9748b37756dbcf4e0435c9d36f866`  
-**PR:** [#16](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/pull/16) (draft)
+**Status: NOT ACCEPTED**
+**Current branch:** `arena/35f771a7-y-is-this-project`
+**Source/test commit verified by CI:** `76f0f731667c2665ee4503d3f16d9e865794b420`
+**Follow-up PR:** [#17](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/pull/17) (draft)
+
+**Evidence note:** The initial checkpoint snapshot below is preserved for history. The active-branch continuation reassessment near the end is authoritative for current status and supersedes prior blocker/checkpoint statements.
 
 ## Decision summary
 
-Stage 1 implementation is substantially present, but acceptance is not established. Do not begin Stage 2. The mandatory S1-21 “Basic application settings” requirement remains undefined (fields, scope, ownership, defaults/reset, validation, audit and security behavior), so it is blocked and must not be guessed. In addition, the latest browser acceptance run is pending and the prior rerun failed without a usable final assertion in the truncated annotation. S1-20 UI error/loading checks, complete browser journeys, and exhaustive route × role × object-scope coverage remain unverified or partial.
+Stage 1 implementation is substantially present, but acceptance is not established. Do not begin Stage 2. Product owner has explicitly excluded standalone S1-21 “Basic application settings” from Stage 1; this is a scope decision, not an implementation or verification claim. Remaining gaps include exhaustive route × role × object-scope proof, complete Stage 1 browser journeys, and production ingress/security controls. The latest defined CI journey passes, but it does not cover every acceptance case.
 
 ## Evidence
 
@@ -31,19 +33,50 @@ Stage 1 implementation is substantially present, but acceptance is not establish
 
 - **S1-05 Models/relationships:** targeted refs/indexes/session TTL/populate assertions added; CI server suite passed on earlier corrected-fixture SHA. This is not proof of all transaction/cascade semantics.
 - **S1-15 RBAC:** executable mounted-route/method-to-permission inventory and four-role checks plus sampled database scope tests exist. Full live route × role × every object/scheme/jurisdiction scope matrix is not established.
-- **S1-17 Dashboards:** dedicated Admin aggregate dashboard and four-role summary DB assertions exist. Server tests passed in CI on the earlier corrected-fixture head; full browser journey remains pending.
+- **S1-17 Dashboards:** dedicated Admin aggregate dashboard and four-role summary DB assertions exist. CI `49291608504` on `118e969` passed the defined browser journey, including Admin and all four role landing pages.
 - **S1-19 Responsive UI:** initial 1440px overflow failed; responsive navigation fix is present but latest CI browser result is pending/previously inconclusive.
 - **S1-20 Errors/loading:** browser assertions are defined for loading, server/network failures and safe error display, but successful execution has not been demonstrated.
-- **S1-21 Settings:** NOT IMPLEMENTED; BLOCKED pending product requirements. Do not infer behavior.
+- **S1-21 Settings:** standalone general settings are OUT OF SCOPE for Stage 1 by explicit product-owner decision. No general settings are implemented or claimed. Preserve original ADMIN-09/S1-21 as historical HIGH audit evidence; reintroducing settings requires separately approved requirements.
 - **Auth/session cross-cut:** browser credential moved from localStorage bearer to HttpOnly cookie (`SameSite=Lax`, `/api`, expiration, production `Secure`), with exact-Origin checks on unsafe cookie-authenticated requests; server retains explicit Bearer support for approved API clients. CI server tests passed on corrected-fixture SHA, while current-head full browser and production ingress/TLS/CSP validation remain outstanding.
 - **Admin lifecycle:** DB-backed reset/session revocation coverage exists and passed in prior CI server suite; complete browser lifecycle has not been verified.
 
 ## Acceptance blockers and next steps
 
-1. Await and inspect CI run `49289536598` for exact current-head browser result and other gates. If it fails, use the uploaded browser-test log and fix the actual failing assertion before claiming acceptance.
-2. Run a successful current-head browser suite including responsive widths, error/loading assertions, and Admin lifecycle journey.
-3. Obtain product-owner definition for S1-21. If mandatory, implement only after scope and security semantics are approved, then test/document it.
-4. Close remaining route × role × object-scope verification gaps or explicitly obtain acceptance of a documented test boundary.
-5. Complete the requested historical authentication documentation review/reconciliation and production deployment controls review (TLS/HSTS, exact origins, CSP, cookie ingress, legacy client expectations).
+1. The defined CI workflow passes on source/test commit `9add8b2`, including current browser scenarios. Extend route × role × object-scope verification or explicitly obtain acceptance of a documented coverage boundary.
+2. Complete the requested historical authentication documentation reconciliation and production deployment controls review (TLS/HSTS, exact origins, CSP, cookie ingress, legacy client expectations).
+3. Carry the owner-approved S1-21 scope exclusion through historical report annotations/current tracker and RTM; no settings implementation is requested.
 
 **Acceptance outcome:** NOT ACCEPTED. No Stage 2 authorization is implied by the implementation or these partial verification results.
+
+## Continuation reassessment on the active branch
+
+**Active branch:** `arena/35f771a7-y-is-this-project` (branched from the PR #16 merge commit)
+**Current source/test commit verified by CI:** `118e9697071fc3d6933b2f00ae6858783fb106c7`
+**Follow-up PR:** [#17](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/pull/17), draft
+
+### S1-21 requirements investigation
+
+The source tree has no general settings model, controller, route, service, or general settings page. The existing configuration surfaces are purpose-specific: fixed scheme catalogue (`SchemeAdmin`), workflow/SLA/escalation JSON configuration (`WorkflowAdmin`), role permissions (`PermissionMatrixAdmin`), and personal profile/password pages. None defines or implements general application settings.
+
+The original ADMIN-09 row in report 08 says only “System settings” and asks for client/API/persistence/authorization/documentation plus tests. The requirements traceability matrix M17.2 groups “scheme/SLA/escalation/system settings UI” but gives no settings names or behavior. The architecture/reuse/roadmap reports likewise say requirements must be obtained. No source-linked approved SRS or field-level feature spec was found. Thus we can identify that S1-21 calls for some system-settings capability, but cannot truthfully derive fields, scope, reader/editor roles, storage, validation, defaults/reset, audit, or whether security-sensitive controls are allowed. This is a missing product definition, not a technical blocker. No settings were invented or implemented.
+
+**Product decision (resolved for Stage 1):** product owner selected “Exclude standalone settings from Stage 1.” Retain existing purpose-specific scheme/workflow/permission management and personal account settings; no new general settings model/UI/API is requested. Preserve ADMIN-09/S1-21 and its original HIGH classification in historical reports, but current Stage 1 disposition is OUT OF SCOPE BY OWNER DECISION, not BLOCKED and not implemented. Any future inclusion requires a separate field-level scope decision.
+
+### Browser failure diagnosis and correction
+
+The exact merged application run [49290012420](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49290012420), commit `2f504d3ab11b65aed3e0215ba02c8682f25cb4a0`, failed at the browser step, not due to missing browser, dependency, MongoDB, or test environment. GitHub's check annotation pinpointed the final logout assertion: the test expected cached `karmasetu_user` to be null immediately after URL navigation, but the app still had the user projection. `Navbar` started logout asynchronously and navigated before `AuthContext.logout()` finished its local/offline cleanup. This was a real ordering/synchronization defect in the UI flow and test evidence, not a reason to weaken the assertion.
+
+Commit `118e969` now awaits logout cleanup before navigating and makes the E2E wait for removal of cached user, assert the browser never stores a bearer token, and still require anonymous `/api/auth/me` to return 401. Exact current-head run [49291608504](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49291608504) tested that SHA and **passed all configured steps**, including clean installs, server syntax, server test step with MongoDB 7, production build, Chromium browser journey, browser-log upload, and both dependency audits. The server/browser artifact endpoints returned EOF, so the exact CI TAP counts and browser stdout are unavailable; no counts are invented. The successful browser-step conclusion is direct CI evidence for the defined E2E journey only, not every Stage 1 acceptance case.
+
+### Local verification on the active branch
+
+- `npm ci`, `npm --prefix server ci`, `npm --prefix client ci`: PASS; no lockfile changes.
+- Server syntax and browser-script syntax: PASS; `git diff --check`: PASS.
+- Server tests: **25 passed, 0 failed, 32 skipped** locally. MongoDB-gated integration tests were skipped because no local MongoDB URI/service was available; skips are not passes.
+- Client production build: PASS (142 modules).
+- Root/server-production/client dependency audits: PASS, each reported 0 vulnerabilities.
+- Local browser E2E: BLOCKED by absent local Chromium and MongoDB; CI run 49291608504 did execute Chromium + MongoDB-backed workflow successfully.
+
+### Remaining Stage 1 gaps
+
+Stage 1 remains **NOT ACCEPTED** despite exact-head CI run [49295403415](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49295403415) passing all configured steps on source/test commit `76f0f731667c2665ee4503d3f16d9e865794b420`: exhaustive route × role × object-scope proof remains partial; the defined E2E does not encompass every requested user journey; and deployed TLS/HSTS/CSP/origin/cookie-ingress controls and production security review remain external/unverified. Product owner has resolved S1-21 by excluding standalone settings from Stage 1; no settings are claimed implemented. The invalid-cookie browser addition was first blocked by a Playwright test-fixture configuration error: run [49293844912](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49293844912) on `64b424f` stopped before app execution because `addCookies` received both `url` and `path`. The fixture was corrected to `domain` plus `/api` path. Exact-head run [49294357619](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49294357619) on commit `9add8b2c403f22f9964da1712c7a95318352db5f` passed every configured job, including the corrected invalid-cookie browser assertion, MongoDB-backed server test step, build and audits. Artifacts still returned EOF; exact test counts and full browser log are unavailable. A final RBAC test review found its route inventory treated a declared role gate as evidence of authentication. Source routers did include `authenticate`, but that assertion could miss a future unauthenticated role-gated route. The test now independently requires actual `authenticate` middleware on every protected route (or router-wide middleware); focused local test passed. Exact-head CI run [49295403415](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49295403415) on commit `76f0f731667c2665ee4503d3f16d9e865794b420` passed all configured steps, including server tests and browser E2E. Exact test counts/browser stdout remain unavailable because GitHub artifact downloads return EOF. Previous exact-head CI runs [49291608504](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49291608504) and [49292525468](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49292525468) passed every configured step on their respective exact SHAs, but exact TAP counts/browser logs remain unavailable because artifacts returned EOF. Stage 2 remains out of scope.
