@@ -369,7 +369,8 @@ try {
   await login(adminPage, 'Admin');
   await adminPage.getByRole('button', { name: 'Log out' }).click();
   await adminPage.waitForURL((url) => url.pathname === '/login');
-  assert.equal(await adminPage.evaluate(() => localStorage.getItem('karmasetu_user')), null);
+  await adminPage.waitForFunction(() => localStorage.getItem('karmasetu_user') === null);
+  assert.equal(await adminPage.evaluate(() => localStorage.getItem('karmasetu_token')), null, 'browser never stores a bearer token');
   assert.equal((await authorizedJson(adminPage, '/api/auth/me')).status, 401, 'logout clears the session cookie and the API rejects anonymous access');
 
   console.log('BROWSER E2E PASS: invalid login, four-role RBAC, permission matrix CRUD/persistence/audit, scope denials, Admin account create/edit/activate/deactivate, pagination, profile update, password rotation, session invalidation, re-login, and logout.');

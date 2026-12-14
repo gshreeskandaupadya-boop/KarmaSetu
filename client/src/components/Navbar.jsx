@@ -30,8 +30,11 @@ export default function Navbar({ navItems = [] }) {
 
   if (!user) return null;
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    // Complete the server revocation attempt and local/offline cleanup before
+    // leaving the authenticated route. logout() always clears client state,
+    // even if the session has already expired or the server is unavailable.
+    await logout();
     navigate('/login', { replace: true });
   };
 
