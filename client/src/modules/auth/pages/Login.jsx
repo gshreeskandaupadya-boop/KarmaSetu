@@ -5,7 +5,7 @@ import { useToast } from '../../../components/Toast';
 import Loader from '../../../components/Loader';
 
 export const LANDING_BY_ROLE = {
-  Admin: '/admin/tasks',
+  Admin: '/admin/dashboard',
   Officer: '/officer',
   Supervisor: '/supervisor',
   Worker: '/worker',

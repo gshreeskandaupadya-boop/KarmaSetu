@@ -44,6 +44,7 @@ app.use((req, res, next) => {
   });
   next();
 });
+app.use(require('./middleware/csrf').protectCookieRequests);
 
 /* -------------------------------------------------------------------------- */
 /* Static uploads (Multer writes here)                                        */

@@ -21,7 +21,7 @@ const moduleRoutes = Object.entries(modules).flatMap(([file, mod]) => {
 });
 
 const LANDING_BY_ROLE = {
-  Admin: '/admin/tasks',
+  Admin: '/admin/dashboard',
   Officer: '/officer',
   Supervisor: '/supervisor',
   Worker: '/worker',

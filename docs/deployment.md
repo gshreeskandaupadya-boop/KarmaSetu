@@ -16,7 +16,7 @@ cp .env.demo.example .env
 # Edit .env: use unique local-only JWT_SECRET, RATE_LIMIT_HMAC_SECRET, and DEMO_PASSWORD values.
 ```
 
-The demo template uses a separate `karmasetu_demo` database. Keep the database name suffix `_demo`; the seeder refuses all other database names. Set `JWT_SECRET` to a cryptographically random value of at least 32 characters, `RATE_LIMIT_HMAC_SECRET` to a different random value, and `DEMO_PASSWORD` to a unique 12–128 character local-only password. Login-failure buckets are shared through MongoDB; `/auth/login` fails closed with HTTP 503 if the throttle store is unavailable. Set `CLIENT_ORIGIN` to the exact allowed browser origin(s), comma-separated. Never commit `.env` or uploaded files. `.env.demo.example` is a template, not a credential store.
+The demo template uses a separate `karmasetu_demo` database. Keep the database name suffix `_demo`; the seeder refuses all other database names. Set `JWT_SECRET` to a cryptographically random value of at least 32 characters, `RATE_LIMIT_HMAC_SECRET` to a different random value, and `DEMO_PASSWORD` to a unique 12–128 character local-only password. Login-failure buckets are shared through MongoDB; `/auth/login` fails closed with HTTP 503 if the throttle store is unavailable. Set `CLIENT_ORIGIN` to the exact allowed browser origin(s), comma-separated. Browser login uses a server-issued HttpOnly session cookie (`SameSite=Lax`, `Path=/api`, `Secure` in production); state-changing cookie-authenticated requests require an allowed `Origin`. Keep the browser and API same-site (preferably same-origin behind the reverse proxy); a truly cross-site SPA/API deployment is not supported by this cookie policy without an explicit SameSite/CSRF design change. Never commit `.env` or uploaded files. `.env.demo.example` is a template, not a credential store.
 
 ```bash
 # Seeder requires *_demo DB, DEMO_PASSWORD, and an empty database. It refuses non-empty DBs.
@@ -41,7 +41,7 @@ npm --prefix server test
 npm --prefix client run build
 ```
 
-The repository currently has Node built-in unit tests and a GitHub Actions quality-gate workflow; no full DB integration or browser E2E suite has been run. Mongoose 9 requires Node.js 20.19+ (tested here with Node 22). The seed operation, API lifecycle, file retrieval and scheduled SLA monitor require live MongoDB.
+The repository has Node built-in unit/integration tests and a GitHub Actions quality-gate workflow. Current Stage 1 MongoDB-backed integration changes require an isolated `KARMASETU_TEST_MONGO_URI` ending in `_test`; local runs without it skip those DB-dependent cases. The Playwright E2E requires an isolated MongoDB service and installed Chromium. Report 21 records actual current-branch results; do not treat skipped local tests as passed. Mongoose 9 requires Node.js 20.19+ (tested here with Node 22). The seed operation, API lifecycle, file retrieval and scheduled SLA monitor require live MongoDB.
 
 ## Production checklist (not automated yet)
 

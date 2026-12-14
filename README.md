@@ -60,13 +60,14 @@ This feature list describes implemented code, **not a claim that all features ha
 - `docs/security-audit.md`, `docs/performance-audit.md` — honest findings and unrun gates.
 - `docs/demo-script.md` — demonstration walkthrough.
 
-## Important limitations
+## Current implementation and verification limits
 
-- MongoDB/API integration tests were not run in this sandbox; all 18 DB-backed tests are skipped without `KARMASETU_TEST_MONGO_URI`. Browser/E2E tests have not run. The permission matrix integration test is also unverified.
+- Browser authentication uses a server-issued HttpOnly session cookie with `SameSite=Lax`, `Path=/api`, production `Secure`, and exact-Origin checks for cookie-authenticated state-changing requests. The browser does not store a JWT in localStorage or receive one in login JSON. This reduces token theft but does not prevent same-origin injected scripts from making authenticated requests; production TLS, CSP, XSS review, exact `CLIENT_ORIGIN`, and cookie/CSRF behavior still require deployment verification. Explicit Bearer support remains for approved non-browser API clients.
+- Current local verification: server syntax check and client production build passed; server tests produced 22 passed and 32 skipped because MongoDB/`KARMASETU_TEST_MONGO_URI` is unavailable; Chromium E2E was not run because no browser executable/MongoDB service is installed. These skips are not passes. See the current Stage 1 report for exact commands/results.
+- Stage 1 general application settings remain unspecified and unimplemented; no arbitrary settings store or policy behavior is inferred. The Admin metrics dashboard now has a dedicated route, reusing existing scoped aggregates.
 - Audit append serialization is process-local; login-failure throttling uses MongoDB-backed buckets. Production multi-instance deployment still requires audit sequencing/transaction review and independent hash-head anchoring.
-- The browser holds a bearer token in localStorage; XSS risk and cookie/CSRF alternatives require security review.
 - Email delivery, external government integrations, production object storage, and an official policy engine are not configured or claimed.
-- Password reset by email, complete edit/reassignment flows, all worker issue-reporting UI, comprehensive admin settings, a complete accessibility/browser audit, and E2E regression suite remain outstanding.
+- A complete accessibility/browser audit, penetration test, production ingress validation, backup/recovery test, and production-readiness approval remain outside the completed local checks.
 
 ## Contribution and branches
 
