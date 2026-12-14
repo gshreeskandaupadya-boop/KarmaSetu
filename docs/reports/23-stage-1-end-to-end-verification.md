@@ -83,3 +83,6 @@ The exact-head CI run [49300087233](https://github.com/gshreeskandaupadya-boop/Y
 ### Latest exact-head pass
 
 PR #18 head `e2f6cadfb13f7c0c201eb009c373623283cd538f` passed run [49300770574](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49300770574), including the configured Chromium browser journey. Exact browser assertion count/log unavailable because artifact download returned EOF. The journey is verified only to its encoded coverage; absent upload/corrective-closure, offline synchronization, and production-ingress paths are not inferred as passing.
+
+
+Latest exact-head rerun: [49301231427](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49301231427) passed the configured Chromium browser test on SHA `681fa81995b84fadb3e180eb0661362f13ca8664`; artifact log unavailable, assertion counts unknown.

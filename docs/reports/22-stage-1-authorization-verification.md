@@ -144,3 +144,6 @@ Run [49300087233](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/a
 ### Latest exact-head pass
 
 PR #18 head `e2f6cadfb13f7c0c201eb009c373623283cd538f` passed run [49300770574](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49300770574), including the complete configured MongoDB server-test step. Logs/counts unavailable due artifact EOF. This confirms the route and scope tests in the suite pass, not every possible endpoint/object combination; object-level coverage remains explicitly partial.
+
+
+Latest exact-head rerun: [49301231427](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49301231427) passed the configured MongoDB server tests on SHA `681fa81995b84fadb3e180eb0661362f13ca8664`. Artifacts unavailable; exact test counts unknown. Broader controller/object-scope completeness remains partial.
