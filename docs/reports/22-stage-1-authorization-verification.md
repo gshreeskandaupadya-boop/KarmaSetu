@@ -1,6 +1,6 @@
 # Stage 1 authorization verification
 
-**Status: IMPLEMENTED; verification in progress.** This is a current-source inventory and test plan, not a claim that all 224 role/path cells or all resource-scope combinations have passed CI. No frontend route guard is counted as backend enforcement. No roles or permissions are inferred beyond the checked-in route declarations, permission matrix, controllers, and tests.
+**Status: IMPLEMENTED; configured CI tests passed; acceptance remains partial.** This is a current-source inventory and test record, not a claim that all 224 role/path cells or all resource-scope combinations have been behaviorally verified. No frontend route guard is counted as backend enforcement. No roles or permissions are inferred beyond the checked-in route declarations, permission matrix, controllers, and tests.
 
 ## Scope and source inventory
 
@@ -85,21 +85,21 @@ The `Route role gate` column is metadata from the live Express router stack; `al
 - **Insufficient permission:** a DB matrix fixture denies each role's resource/action grants; every route-role cell otherwise allowed by the route gate must return 403 before controller execution.
 - **Cell total:** 74 route-gate denials + 150 permission denials = 224 protected endpoint × role cells. This tests denial behavior at both real backend layers; it does not pretend an allowed response on every data route is safe or prove controller success.
 
-The existing unit route inventory independently asserts actual `authenticate` middleware on protected routes, known resource mapping, the four role metadata outcomes, and permission action mapping. MongoDB execution of the expanded route-matrix test is **pending exact-head CI**; local absence of MongoDB means it is skipped, not passed.
+The existing unit route inventory independently asserts actual `authenticate` middleware on protected routes, known resource mapping, the four role metadata outcomes, and permission action mapping. MongoDB execution of the expanded route-matrix test passed in CI run 49300087233 on SHA 40c20bf; local absence of MongoDB means it is skipped locally. Detailed CI TAP counts are unavailable because artifact download returned EOF.
 
 ### Resource/scope matrix coverage and limitations
 
 | Resource family | Role and scope dimensions exercised | Evidence / remaining boundary |
 |---|---|---|
-| Tasks | Admin/Officer/Supervisor/Worker dashboards; Worker assigned task allow and foreign assignment denial; foreign scheme; same-district cross-block and cross-district IDs; list filtering; comments/status/update denials; protected fields (scheme, jurisdiction, assignee/assigner, workflow, status/history) cannot be changed by task PATCH. | DB integration cases are source-defined; CI execution pending. Bulk concurrency/race behavior remains untested. |
+| Tasks | Admin/Officer/Supervisor/Worker dashboards; Worker assigned task allow and foreign assignment denial; foreign scheme; same-district cross-block and cross-district IDs; list filtering; comments/status/update denials; protected fields (scheme, jurisdiction, assignee/assigner, workflow, status/history) cannot be changed by task PATCH. | DB integration cases passed in the CI server-test step; bulk concurrency/race behavior remains untested. |
 | Evidence | Allowed and foreign scheme/jurisdiction evidence list/file access; reviewer-role denial; decision/flag endpoints on foreign evidence; scheme rules are denied for unassigned scheme; upload parent task/assignment checks reviewed. | Object-ID scope tests are defined; actual multipart upload, malformed-image cleanup and every upload boundary remain outside this authorization run. |
-| Issues and corrective actions | Own/foreign task issue create/detail; scoped list/search/summary; cross-scope reviewer, assignee, escalation, action-create, verification, submit and upload attempts; eligible assigned reviewer and foreign-scope denial. | New negative route cases are DB-backed and pending CI. Full corrective lifecycle (valid action → evidence → rework/verify/close) and notification atomicity are not claimed here. |
-| Users and assignments | Self profile field rejection; Admin user create/edit/status/reset and non-Admin denial; list/detail scheme+jurisdiction; cross-scope staff exclusion; task option query excludes users with no shared scheme and hides other scheme grants. | User lifecycle DB/browser tests are in the suite; all current-head execution pending. Email ownership is not verified because no provider exists. |
+| Issues and corrective actions | Own/foreign task issue create/detail; scoped list/search/summary; cross-scope reviewer, assignee, escalation, action-create, verification, submit and upload attempts; eligible assigned reviewer and foreign-scope denial. | New negative route cases passed in the CI server-test step. Full corrective lifecycle (valid action → evidence → rework/verify/close) and notification atomicity are not claimed here. |
+| Users and assignments | Self profile field rejection; Admin user create/edit/status/reset and non-Admin denial; list/detail scheme+jurisdiction; cross-scope staff exclusion; task option query excludes users with no shared scheme and hides other scheme grants. | User lifecycle DB/browser tests passed in the configured CI run. Email ownership is not verified because no provider exists. |
 | Schemes/workflows | Admin-only mutation gates; non-Admin scheme catalogue/list and workflow list/detail require scheme assignment; foreign scheme workflow lookup denied. | Integration test added. Fine-grained workflow version history confidentiality beyond scheme grant is not specified separately. |
 | Reports/dashboard | Four-role dashboard counts; scoped task/issue counts; foreign scheme/jurisdiction excluded from CSV/SLA/escalation exports; route matrix covers CSV/PDF read permission denial. | DB route tests include CSV scope; PDF authorization/object output is not independently exercised for every role/filter combination. |
-| Notifications | Recipient-bound list/read update; foreign notification ID returns 404 and leaves row unread; read-all query is source-bound to current user. | New DB-backed recipient test pending CI; notification event delivery/dedupe semantics are a separate workflow reliability concern. |
+| Notifications | Recipient-bound list/read update; foreign notification ID returns 404 and leaves row unread; read-all query is source-bound to current user. | New DB-backed recipient test passed in the CI server-test step; notification event delivery/dedupe semantics are a separate workflow reliability concern. |
 | Audit/permission matrix | Admin-only global operations; non-Admin attempts denied; Admin matrix mutation audit/persistence; session authentication on audit. | Cross-user actor masking is not applicable to Admin global audit; DB administrator threat is outside app authorization. |
-| Authentication/session | Cookie, Bearer client support, missing/malformed/expired/revoked session and inactive-account paths; Origin/CSRF controls; four roles log in/out in E2E. | Current-head browser/DB execution pending CI. Session lifetime is JWT-configured; no production ingress evidence. |
+| Authentication/session | Cookie, Bearer client support, missing/malformed/expired/revoked session and inactive-account paths; Origin/CSRF controls; four roles log in/out in E2E. | Configured current-head browser/DB tests passed in CI. Session lifetime is JWT-configured; no production ingress evidence. |
 
 ### Defects found and fixes made
 
@@ -119,11 +119,11 @@ No roles were added, and no workflow/policy privileges were invented. Existing p
 
 ## Local and CI result recording
 
-Local command results on the implementation worktree: server syntax **PASS**; server test suite currently reports **26 passed, 0 failed, 36 skipped** with MongoDB-gated integration/demo cases skipped because no local `KARMASETU_TEST_MONGO_URI`/MongoDB service is available; client production build **PASS** (142 modules); browser-script syntax **PASS**; server production and client dependency audits **PASS, 0 advisories**. The current source has not yet been accepted by CI; record exact tested SHA, run URL, CI counts, browser journey result and available logs in the addendum after PR CI completes. Skips are not passes.
+Local command results on the implementation worktree: server syntax **PASS**; server test suite currently reports **26 passed, 0 failed, 37 skipped** with MongoDB-gated integration/demo cases skipped because no local `KARMASETU_TEST_MONGO_URI`/MongoDB service is available; client production build **PASS** (142 modules); browser-script syntax **PASS**; server production and client dependency audits **PASS, 0 advisories**. Exact-head CI 49300087233 passed all configured steps on SHA 40c20bf; server/browser artifact downloads returned EOF, so detailed counts remain unknown. See the final CI addendum below. Skips are not passes.
 
 ## Next action
 
-Run the new DB-backed authorization and scope tests on exact-head MongoDB 7 CI, fix any failures without weakening assertions, then retain remaining non-exhaustive controller-scope rows as explicit acceptance gaps until directly tested.
+Retain remaining non-exhaustive controller-scope rows as explicit acceptance gaps until directly tested. The configured current-head CI tests have passed, but they do not prove every route × object-scope operation.
 
 ## Exact-head CI follow-up
 
@@ -134,3 +134,8 @@ A second exact-head run, [49299306652](https://github.com/gshreeskandaupadya-boo
 
 
 Current CI [49299597910](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49299597910) on `298d8ef80d9eb9bc33ef10cf3342bd5dcce8fff2` passed the MongoDB-backed authorization/server tests and client build. The E2E failed at the Admin scoped Worker list check, not the authorization matrix. The current test now captures created ID and independently verifies detail/list; the next exact-head run must confirm that Admin lifecycle step.
+
+
+## Final exact-head verification on the current code commit
+
+Run [49300087233](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49300087233) on `40c20bf505951e97e4a0ee55c7465fdf434a6949` passed all configured steps, including the MongoDB-backed server-test step containing the route × role and added scope assertions. Individual TAP logs could not be downloaded (artifact endpoint EOF), so exact CI test totals and per-test output are unavailable. The prior failures on 4a2fa06, 6bec0c4, and 298d8ef were respectively corrected test expectations for email redaction, populated workflow scheme shape, and Admin UI-created user lookup; the current run passed after those corrections. This is still not exhaustive positive object-scope proof for every endpoint; Stage 1 acceptance remains NOT ACCEPTED.

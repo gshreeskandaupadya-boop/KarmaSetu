@@ -1,16 +1,17 @@
 # Stage 1 Final Acceptance Report — active branch reassessment
 
-**Decision: NOT ACCEPTED — mandatory authorization, E2E, and deployment verification remains incomplete.**  
-**Stage 2: NOT authorized; do not begin.**  
-**Current branch:** `arena/da849dfd-y-is-this-project` (active)  
-**Branch base:** `22609275ec46497f62e5539c773a466daacf67b8`  
-**First implementation commit:** `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775`.
-**Pull request:** [#18](https://github.com/gshreeskandaupadya-boop/Y_is-this-project/pull/18). CI on this commit failed one new MongoDB integration assertion; a correction is prepared and awaits commit and exact-head retest.
+**Decision: NOT ACCEPTED — mandatory authorization, E2E, and deployment verification remains incomplete.**
+**Stage 2: NOT authorized; do not begin.**
+**Current branch:** `arena/da849dfd-y-is-this-project` (active)
+**Branch base:** `22609275ec46497f62e5539c773a466daacf67b8`
+**Application/test SHA verified by exact-head CI:** `40c20bf505951e97e4a0ee55c7465fdf434a6949`. Subsequent uncommitted edits in this report are documentation-only; rerun PR CI on the final documentation commit.
+**Pull request:** [#18](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/pull/18), OPEN.
+**Exact-head CI:** [49300087233](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49300087233) — all configured steps passed, including MongoDB-backed server tests, client build, Chromium browser E2E, and both dependency audits. Exact TAP/browser detail logs could not be downloaded (GitHub artifact endpoint returned EOF), so internal test/browser counts remain unavailable.
 **Production runtime:** **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED.**
 
 ## Summary and scope decisions
 
-Stage 1 was extended beyond audit-only work: source authorization defects were corrected; route/scope tests and four-role/Admin UI journeys were expanded; current-source authorization inventory, E2E plan, deployment checklist, and security review were written. Local syntax, unit-test subset, client build and dependency audits pass. However the new MongoDB-backed authorization tests and complete browser journeys have not run against the implementation SHA. The route-level 224-cell deny matrix is generated in tests, but positive object-level behavior is not yet comprehensive across every route/filter/file/report/action. Production proxy/TLS/security controls cannot be checked in this environment. Therefore this is implementation progress, not Stage 1 acceptance.
+Stage 1 was extended beyond audit-only work: source authorization defects were corrected; route/scope regression tests and four-role/Admin UI journeys were expanded; authorization inventory, E2E record, deployment checklist, and security review were written. Exact-head CI run 49300087233 on `40c20bf505951e97e4a0ee55c7465fdf434a6949` passed all configured workflow steps, including MongoDB-backed server tests, client build, Chromium E2E, and dependency audits. Run artifacts could not be downloaded, so exact CI TAP/browser assertion counts are unavailable. The route-level 224-cell deny matrix and the defined browser journey therefore have green step-level evidence; positive object-level behavior is still not exhaustive across every route/filter/file/report/action. Production proxy/TLS/security controls cannot be checked here. Therefore Stage 1 remains NOT ACCEPTED.
 
 Standalone S1-21 / ADMIN-09 general settings are **OUT OF SCOPE FOR STAGE 1 BY EXPLICIT PRODUCT-OWNER DECISION**. The original audit evidence and feature ID remain; no generic settings store, screen, API, defaults, or invented policy is claimed. Purpose-specific scheme, workflow, and permission administration remains in scope. No Stage 2 work is authorized.
 
@@ -26,13 +27,13 @@ Standalone S1-21 / ADMIN-09 general settings are **OUT OF SCOPE FOR STAGE 1 BY E
 
 ## Authorization inventory and disposition
 
-Report 22 inventories **57 HTTP method/path entries**: 56 protected and one intentionally public login. The four-role protected surface is **224 cells**. Declared route-role gates deny 74 cells; 150 cells remain role-gate eligible and require resource/action permission plus controller/object-scope enforcement. The DB integration test tests both denial layers. Local environment lacks MongoDB, so those assertions are **skipped**, not passed.
+Report 22 inventories **57 HTTP method/path entries**: 56 protected and one intentionally public login. The four-role protected surface is **224 cells**. Declared route-role gates deny 74 cells; 150 cells remain role-gate eligible and require resource/action permission plus controller/object-scope enforcement. The DB integration test tests both denial layers. They were **passed in the MongoDB-backed server test step** of exact-head CI 49300087233; the same cases remain skipped in the local run. CI TAP logs could not be downloaded, so counts are unavailable.
 
 The main current-source authorization defects fixed here were assignment-only Worker/Supervisor task access lacking jurisdiction checks, unauthenticated-by-scheme evidence requirements metadata lookup, and disclosure of unrelated scheme grants/assignee options. New tests are regression evidence only after they execute on current exact SHA. Object-level positive/negative coverage remains partial; Report 22 enumerates the covered and uncovered resource families and does not claim exhaustive controller-scope acceptance. No DELETE endpoint appears in the current route inventory.
 
 ## E2E and integration status
 
-Report 23 records the defined Admin lifecycle and four role journeys, cookie/session security cases, scoped API denials, permission matrix, responsive and simulated error/loading scenarios. Browser-script syntax passes locally. Local browser execution is **BLOCKED** by absent Chromium and MongoDB; current exact-head CI execution is **PENDING**. Prior CI runs documented in report 21 are historical and do not verify these changes.
+Report 23 records the defined Admin lifecycle and four role journeys, cookie/session security cases, scoped API denials, permission matrix, responsive and simulated error/loading scenarios. Browser-script syntax passes locally. Local browser execution is **BLOCKED** by absent Chromium and MongoDB; exact-head CI 49300087233 reports the Chromium browser-test step **PASSED** on SHA `40c20bf505951e97e4a0ee55c7465fdf434a6949`. Its browser artifact could not be downloaded, so exact assertion totals are unknown. Earlier failures are retained below as history and were followed by the passing run.
 
 Browser journeys still do not include a full evidence upload → review → corrective-action → verification/closure journey, offline/reconnect synchronization, or deployed ingress browser validation. Do not silently treat those journeys as run or omit them from Stage 1 gaps.
 
@@ -49,10 +50,10 @@ Commands executed against the current worktree:
 | `npm --prefix server audit --omit=dev` | **PASS** | 0 reported vulnerabilities. |
 | `npm --prefix client audit` | **PASS** | 0 reported vulnerabilities. |
 | `TRUST_PROXY=1 ... require('./server/app')` runtime config check | **PASS** | Express app reports numeric trust value `1`. |
-| `git diff --check` | **PASS** | Re-run after correction and report updates before follow-up commit. |
-| MongoDB-backed API/auth/scope integration tests | **FAILED IN CI ON FIRST COMMIT; FIX APPLIED, RETEST PENDING** | Run 49298935974 exposed the test's attempt to find a non-Admin user by email. The API intentionally omits email for non-Admin projections; regression now locates by name and asserts email absence. |
-| Playwright/Chromium browser E2E | **NOT REACHED IN FAILED CI RUN** | Server test failure stopped downstream build/browser/audit steps; local browser also blocked by absent Chromium/MongoDB. |
-| CI exact first commit | **FAIL** | Run [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49298935974), SHA `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775`, failed at `auth-scope-issue.test.js` assertion that assumed non-Admin list included email. Follow-up commit must be tested. |
+| `git diff --check` | **PASS** | Passed after implementation and before final documentation-only evidence reconciliation. |
+| MongoDB-backed API/auth/scope integration tests | **PASS — CI STEP** | Exact-head CI 49300087233 server-test step passed against MongoDB 7 on the current SHA. TAP artifact download returned EOF; exact test/pass/skip totals are unavailable. Local run has 37 MongoDB-gated skips. |
+| Playwright/Chromium browser E2E | **PASS — CI STEP** | Exact-head CI 49300087233 browser step passed, including the Admin scoped-user lifecycle and four role journeys. Browser artifact download returned EOF; exact assertion totals are unavailable. Local execution remains blocked by absent Chromium/MongoDB. |
+| Exact-head CI | **PASS — all configured steps** | Run [49300087233](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49300087233), SHA `40c20bf505951e97e4a0ee55c7465fdf434a6949`. Clean installs, server syntax, server tests, client production build, browser E2E, server production audit and client audit all succeeded. |
 | Production TLS/HSTS/CSP/origin/cookie-ingress probe | **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED** | No production host, public endpoint or configured ingress available. |
 | Penetration/security review | **NOT RUN** | Source review and dependency audits are not a penetration test. |
 
@@ -70,11 +71,10 @@ Application review and addressed findings are in `docs/security-audit.md`. `docs
 
 ## Mandatory blockers and next actions
 
-1. **Run exact-SHA CI with isolated MongoDB 7 `_test` and Chromium.** Fix any test failures without weakening assertions. Include all jobs required by the repository; record real pass/fail/skip counts and browser result from available CI evidence.
-2. **Complete and execute authorization coverage.** Close remaining route × role × object-scope read/write/filter/binary/report/issue action cases, invalid/tampered/expired/revoked session cases, and verify all denied mutations leave data unchanged. Have test output demonstrate test fixtures and outcomes; route metadata inventory alone is insufficient.
-3. **Run full requested E2E.** Ensure Admin create/edit/role/scope/status/reset lifecycle and all four role journeys run on the exact commit. Explicitly report remaining non-Stage-1 or absent later-stage flows; do not invent them.
-4. **Run final production-client/server checks and `git diff --check`; verify CI on the exact tested SHA.** Update the report with final SHA and actual run link/outcome before acceptance decision.
-5. **Obtain a real deployment environment and complete the external TLS/HSTS/CSP/origin/cookie/proxy, secret, database and backup/restore checks**, or keep runtime marked **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**.
+1. **Close remaining authorization evidence gaps.** Although the CI route matrix and added MongoDB scope tests passed, positive/negative controller/object-scope proof is not complete across every read/write/filter/binary/report/action route. Add targeted coverage for remaining permitted operations, invalid/tampered/revoked session combinations and mutation immutability; retain the current four-role, scheme, jurisdiction, ownership, and protected-field cases.
+2. **Reconcile E2E scope against the acceptance matrix.** The defined Admin lifecycle and four-role/auth/security journey passed CI, but it does not include a full evidence upload → review → corrective-action → verification/closure journey or offline synchronization. Confirm which of these belong to Stage 1; do not invent later-stage flows or count an unimplemented required feature as covered.
+3. **Obtain a real deployment environment and complete TLS/HSTS/CSP/origin/cookie/proxy, secret, database and backup/restore checks**, or keep runtime marked **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**.
+4. **After final report updates, verify clean `git status`, `git diff --check`, exact final SHA, push status and PR #18 CI.** The green CI above applies to `40c20bf`; if report edits create a newer commit, rerun CI on that exact SHA.
 
 **Acceptance conclusion:** mandatory implementation verification is incomplete, so Stage 1 is **NOT ACCEPTED**. No product-policy conflict requiring a decision was found in the reviewed authorization rules; the documented gaps require technical test execution and deployment evidence, not invented permissions. Preserve the owner-approved standalone-settings exclusion. No Stage 2 work is included or approved.
 

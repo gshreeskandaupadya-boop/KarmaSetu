@@ -78,14 +78,14 @@ Standalone S1-21 general settings are explicitly excluded from Stage 1 by the pr
 
 ## Current active-branch implementation and deployment review
 
-**Evidence scope:** source review plus current local static/unit/build/audit results. MongoDB authorization tests and the expanded browser suite are pending exact-head CI. No production environment is configured in the repository.
+**Evidence scope:** source review plus local static/unit/build/audit results and exact-head CI run 49300087233 on SHA 40c20bf. MongoDB server tests and defined browser journey passed configured CI steps; artifact logs/counts are unavailable. No production environment is configured in the repository.
 
 ### Application findings addressed in this increment
 
-- **Task scope defense-in-depth:** assigned Worker/Supervisor task queries and ID-based `canAccessTask()` now require assigned user, granted scheme, and matching jurisdiction. Before this change, a malformed/legacy task assigned to a Worker but carrying another block/district could pass the assignment-only object check. New unit and MongoDB regression tests cover wrong block and wrong district. Runtime DB test result is pending CI.
+- **Task scope defense-in-depth:** assigned Worker/Supervisor task queries and ID-based `canAccessTask()` now require assigned user, granted scheme, and matching jurisdiction. Before this change, a malformed/legacy task assigned to a Worker but carrying another block/district could pass the assignment-only object check. New unit and MongoDB regression tests cover wrong block and wrong district. Unit and DB server-test steps passed in exact-head CI 49300087233.
 - **Scheme metadata disclosure:** `/api/evidence/requirements/:scheme` now requires non-Admin scheme assignment before returning workflow requirements. A DB regression case compares authorized and foreign schemes.
-- **Assignee/user scheme disclosure:** `/api/tasks/meta/options`, non-Admin user list, and non-Admin user detail now return only scheme assignments shared with the caller, and option candidates must share at least one authorized scheme. This prevents an otherwise in-jurisdiction account from disclosing unrelated scheme assignments. DB tests are pending CI.
-- **Notification object ownership:** list and read-by-ID queries are owner-bound in source; a DB test now asserts a foreign notification ID returns not-found and remains unread. Runtime pending CI.
+- **Assignee/user scheme disclosure:** `/api/tasks/meta/options`, non-Admin user list, and non-Admin user detail now return only scheme assignments shared with the caller, and option candidates must share at least one authorized scheme. This prevents an otherwise in-jurisdiction account from disclosing unrelated scheme assignments. DB tests passed in exact-head CI 49300087233.
+- **Notification object ownership:** list and read-by-ID queries are owner-bound in source; a DB test now asserts a foreign notification ID returns not-found and remains unread. Runtime test passed in exact-head CI 49300087233.
 - **Proxy trust parsing:** numeric `TRUST_PROXY` hop values were not reliably recognized by the prior over-escaped digit regex. A dedicated parser now accepts explicit numeric hops or explicit IP/CIDR lists, and rejects wildcard/empty entries. Unit regression passes locally. This does not establish that the eventual ingress chain is correctly configured.
 
 No access rights were added. The changes enforce existing scheme, assignment, role, and jurisdiction boundaries more narrowly. No settings implementation was added; standalone S1-21 general settings remain out of scope by product-owner decision.
@@ -115,4 +115,9 @@ The deployment guide now contains a clearly illustrative same-origin NGINX templ
 
 ### Current verification status
 
-Local: `npm --prefix server run check` passed; server tests reported 26 passed, 0 failed, 36 skipped (MongoDB-gated tests skipped without local `_test` service); `npm --prefix client run build` passed (142 modules); E2E script syntax passed; server production and client audits each returned zero vulnerabilities. Browser execution is locally blocked by absent Chromium/MongoDB. Exact-head CI remains required; records must include SHA and run URL. No deployment runtime, penetration test, load test, or formal security sign-off has occurred.
+Local: `npm --prefix server run check` passed; server tests reported 26 passed, 0 failed, 37 skipped (MongoDB-gated tests skipped without local `_test` service); `npm --prefix client run build` passed (142 modules); E2E script syntax passed; server production and client audits each returned zero vulnerabilities. Browser execution is locally blocked by absent Chromium/MongoDB. Exact-head CI 49300087233 on SHA 40c20bf passed all configured steps; exact TAP/browser logs remain unavailable. No deployment runtime, penetration test, load test, or formal security sign-off has occurred.
+
+
+### Current active branch exact-head CI evidence
+
+Run [49300087233](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49300087233) on `40c20bf505951e97e4a0ee55c7465fdf434a6949` passed all configured steps (server syntax/tests on MongoDB 7, production build, Chromium browser journey, both dependency audits). Artifact download returned EOF; exact server/browser counts are unknown. Production ingress, TLS/HSTS/CSP, actual trusted proxy chain, production secrets/DB/backup and penetration review remain unverified. Stage 1 remains NOT ACCEPTED because object-level route coverage is partial and deployment runtime is BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED.

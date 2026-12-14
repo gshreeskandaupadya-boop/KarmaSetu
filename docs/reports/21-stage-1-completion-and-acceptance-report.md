@@ -100,3 +100,8 @@ A second PR #18 run [49299306652](https://github.com/gshreeskandaupadya-boop/Y_i
 
 
 PR #18 run [49299597910](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49299597910) on SHA `298d8ef80d9eb9bc33ef10cf3342bd5dcce8fff2` passed server syntax, MongoDB server tests and client build, then failed browser E2E at the Admin-created scoped Worker user-list assertion. Annotation states the new account was not found in the query result; artifact download returned EOF, so root cause beyond that assertion is unknown. The browser test now captures the POST create response, verifies returned ID through detail, and checks list includes ID; browser rerun is mandatory. Dependency audits were skipped following browser failure.
+
+
+### Current continuation — exact-head CI pass
+
+After three corrected test/E2E failures, run [49300087233](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49300087233) passed all configured steps on SHA `40c20bf505951e97e4a0ee55c7465fdf434a6949`: clean installs, server syntax, MongoDB server test step, client build, Chromium browser E2E, server and client audits. Artifact endpoints returned EOF; exact TAP counts and browser assertion logs are unavailable. The browser journey includes Admin user create/edit/role/jurisdiction lifecycle and the four-role/auth/security journeys encoded in the script. The passing configured workflow does not establish exhaustive controller/object-scope coverage or production ingress controls. Stage 1 remains NOT ACCEPTED for those remaining mandatory gaps.

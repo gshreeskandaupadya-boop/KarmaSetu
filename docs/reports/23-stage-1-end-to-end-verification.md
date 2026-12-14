@@ -1,10 +1,10 @@
 # Stage 1 end-to-end verification
 
-**Status: IN PROGRESS — exact-head CI execution pending.** Existing Playwright-core script runs the production Vite preview, Express API and isolated MongoDB fixture database in one browser journey. The test is not a mocked component test. It is configured to fail if Chromium or an `_test` database URI is missing; it does not silently skip browser coverage.
+**Status: CONFIGURED JOURNEY PASSED IN EXACT-HEAD CI; broader Stage 1 coverage remains incomplete.** Existing Playwright-core script runs the production Vite preview, Express API and isolated MongoDB fixture database in one browser journey. The test is not a mocked component test. It is configured to fail if Chromium or an `_test` database URI is missing; it does not silently skip browser coverage.
 
 ## Browser journey inventory
 
-File: `client/tests/e2e/permission-matrix.browser.mjs` (`npm --prefix client run test:e2e`). The following assertions are encoded in the current worktree; they are not marked passed until exact-head CI reports the browser step successful.
+File: `client/tests/e2e/permission-matrix.browser.mjs` (`npm --prefix client run test:e2e`). The following assertions are encoded in the current worktree; the configured journey passed in exact-head CI 49300087233 on SHA `40c20bf505951e97e4a0ee55c7465fdf434a6949`. This does not imply coverage beyond these defined assertions.
 
 ### Authentication and security
 
@@ -46,7 +46,7 @@ File: `client/tests/e2e/permission-matrix.browser.mjs` (`npm --prefix client run
 
 ## Encoded journeys not yet present or not complete
 
-- No automated browser multipart upload → evidence preview → Officer decision → issue/corrective-action verification/closure journey; those workflows are beyond the present Stage 1 acceptance suite and some remain separate tracker gaps.
+- No automated browser multipart upload → evidence preview → Officer decision → issue/corrective-action verification/closure journey is included. Its applicability must be reconciled against the approved Stage 1 requirements; if mandatory, this remains an acceptance gap. No later-stage workflow is invented or claimed as covered.
 - No browser IndexedDB/offline/reconnect/conflict/quota journey.
 - No live browser verification of production TLS, ingress HSTS/CSP, browser SameSite across separately hosted origins, backup/restore, or mobile device/geolocation accuracy.
 - No generic system settings journey is applicable: standalone S1-21/ADMIN-09 general settings are excluded by explicit product-owner decision. Existing purpose-specific administration screens remain.
@@ -55,12 +55,12 @@ File: `client/tests/e2e/permission-matrix.browser.mjs` (`npm --prefix client run
 
 - **Current worktree source:** browser script syntax check passed locally (`node --check client/tests/e2e/permission-matrix.browser.mjs`).
 - **Local browser run:** BLOCKED — this sandbox has no system Chromium executable and no local MongoDB service. The script itself refuses missing Chromium or non-`_test` DB; no skip is counted as pass.
-- **Current exact-head CI:** PENDING. Record the workflow run URL, exact tested SHA, process result, pass/fail/skip counts if log artifact is available, and the specific browser-step result after CI completes. If artifacts are inaccessible, state only the successful/failed job-step conclusion and mark exact assertion totals unavailable.
+- **Current exact-head CI:** PASS — workflow run 49300087233 on SHA 40c20bf passed the Chromium browser step. Browser log artifact returned EOF; assertion counts and browser stdout are unavailable.
 - **Earlier CI evidence:** historical runs documented in report 21 apply only to their listed SHAs. They do not verify the current worktree changes.
 
 ## Next action
 
-Run the expanded browser suite on the exact implementation commit with CI's MongoDB 7 `_test` service and Chromium. Diagnose and fix any real failure without deleting or weakening assertions; rerun and record exact-head evidence.
+Broaden and execute any remaining Stage 1 browser acceptance journeys without deleting or weakening assertions. The current defined Admin/four-role/session/security journey is verified; offline synchronization, full evidence/corrective closure and production ingress are not.
 
 ## CI attempt note
 
@@ -73,3 +73,8 @@ The second PR #18 CI attempt [49299306652](https://github.com/gshreeskandaupadya
 ### Current CI browser failure
 
 Run [49299597910](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299597910) on `298d8ef80d9eb9bc33ef10cf3342bd5dcce8fff2` passed the MongoDB-backed server test step and client build but failed the browser step at Admin-created scoped Worker lookup in the Admin user list. The browser assertion reported the new account could not be found; artifact download returned EOF so no further details are available. Browser journey is therefore **FAILED**, not passed. E2E now captures the Admin create response and verifies the returned ID directly, while still asserting list visibility. Exact-head rerun pending; do not infer that the user create or list is correct until rerun.
+
+
+## Final exact-head browser result
+
+The exact-head CI run [49300087233](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49300087233) on `40c20bf505951e97e4a0ee55c7465fdf434a6949` completed the configured Chromium browser E2E step successfully. All CI workflow steps passed. The browser log artifact could not be downloaded (EOF), so assertion counts and console summary are unavailable. The run resolves the earlier documented Admin user lookup failure through create-response ID/detail/list checks. This pass is limited to journeys actually encoded in the browser script; it does not cover full evidence/corrective-action closure, offline sync, or production ingress.
