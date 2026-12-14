@@ -139,3 +139,8 @@ Current CI [49299597910](https://github.com/gshreeskandaupadya-boop/Y_is-this_pr
 ## Final exact-head verification on the current code commit
 
 Run [49300087233](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49300087233) on `40c20bf505951e97e4a0ee55c7465fdf434a6949` passed all configured steps, including the MongoDB-backed server-test step containing the route × role and added scope assertions. Individual TAP logs could not be downloaded (artifact endpoint EOF), so exact CI test totals and per-test output are unavailable. The prior failures on 4a2fa06, 6bec0c4, and 298d8ef were respectively corrected test expectations for email redaction, populated workflow scheme shape, and Admin UI-created user lookup; the current run passed after those corrections. This is still not exhaustive positive object-scope proof for every endpoint; Stage 1 acceptance remains NOT ACCEPTED.
+
+
+### Latest exact-head pass
+
+PR #18 head `e2f6cadfb13f7c0c201eb009c373623283cd538f` passed run [49300770574](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49300770574), including the complete configured MongoDB server-test step. Logs/counts unavailable due artifact EOF. This confirms the route and scope tests in the suite pass, not every possible endpoint/object combination; object-level coverage remains explicitly partial.

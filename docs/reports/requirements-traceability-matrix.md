@@ -139,3 +139,6 @@ Second CI attempt [49299306652](https://github.com/gshreeskandaupadya-boop/Y_is_
 ### Exact-head CI evidence update
 
 Run [49300087233](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49300087233) passed all configured steps on `40c20bf505951e97e4a0ee55c7465fdf434a6949`, including MongoDB tests, client build, Chromium E2E and dependency audits. Artifact downloads returned EOF, so exact test counts and browser logs are unavailable. This verifies only the defined tests/journeys; broad object-scope evidence remains partial and production runtime **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**. Overall Stage 1 remains NOT ACCEPTED.
+
+
+Latest PR #18 exact-head run [49300770574](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49300770574) passed all configured CI steps on `e2f6cadfb13f7c0c201eb009c373623283cd538f`; artifacts unavailable, exact counts unknown. Remaining status: controller/object-scope breadth PARTIAL; deployment runtime BLOCKED; S1-21 settings OUT OF SCOPE BY OWNER DECISION; Stage 1 NOT ACCEPTED.
