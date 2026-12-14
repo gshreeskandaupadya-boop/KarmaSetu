@@ -127,3 +127,7 @@ Current branch `arena/da849dfd-y-is-this-project`, baseline `22609275ec46497f62e
 | S1-21 / ADMIN-09 general settings | **OUT OF SCOPE BY EXPLICIT OWNER DECISION**; historical ID retained; no generic feature implemented. |
 
 Local results: 26 pass / 0 fail / 37 skipped in server suite; client build and dependency audits pass; browser execution blocked locally. Overall Stage 1 remains **NOT ACCEPTED**. No Stage 2.
+
+### PR #18 CI correction status
+
+Exact-head PR run [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49298935974) on `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775` failed one database test due to incorrect test expectation: non-Admin user list intentionally does not return email. Test now locates by name and asserts no email; client build/browser/audits were not reached in that run. Follow-up exact-head CI pending. Stage 1 remains NOT ACCEPTED.

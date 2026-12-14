@@ -4,8 +4,8 @@
 **Stage 2: NOT authorized; do not begin.**  
 **Current branch:** `arena/da849dfd-y-is-this-project` (active)  
 **Branch base:** `22609275ec46497f62e5539c773a466daacf67b8`  
-**Current source SHA at report preparation:** `22609275ec46497f62e5539c773a466daacf67b8`; working tree contains this report's uncommitted changes. Exact final commit/CI result must be appended after commit and current-branch CI.  
-**Pull request:** none found for this branch at verification time.  
+**First implementation commit:** `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775`.
+**Pull request:** [#18](https://github.com/gshreeskandaupadya-boop/Y_is-this-project/pull/18). CI on this commit failed one new MongoDB integration assertion; a correction is prepared and awaits commit and exact-head retest.
 **Production runtime:** **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED.**
 
 ## Summary and scope decisions
@@ -49,10 +49,10 @@ Commands executed against the current worktree:
 | `npm --prefix server audit --omit=dev` | **PASS** | 0 reported vulnerabilities. |
 | `npm --prefix client audit` | **PASS** | 0 reported vulnerabilities. |
 | `TRUST_PROXY=1 ... require('./server/app')` runtime config check | **PASS** | Express app reports numeric trust value `1`. |
-| `git diff --check` | **PASS** | No whitespace errors at latest test run before final report-only edits; rerun before commit. |
-| MongoDB-backed API/auth/scope integration tests | **SKIPPED LOCALLY / CI PENDING** | Not executed locally; do not count as pass. |
-| Playwright/Chromium browser E2E | **BLOCKED LOCALLY / CI PENDING** | No local Chromium/MongoDB. |
-| CI exact final SHA | **PENDING** | No current implementation commit exists at report preparation. Run after commit/push; record URL and SHA, including job-step outcomes. |
+| `git diff --check` | **PASS** | Re-run after correction and report updates before follow-up commit. |
+| MongoDB-backed API/auth/scope integration tests | **FAILED IN CI ON FIRST COMMIT; FIX APPLIED, RETEST PENDING** | Run 49298935974 exposed the test's attempt to find a non-Admin user by email. The API intentionally omits email for non-Admin projections; regression now locates by name and asserts email absence. |
+| Playwright/Chromium browser E2E | **NOT REACHED IN FAILED CI RUN** | Server test failure stopped downstream build/browser/audit steps; local browser also blocked by absent Chromium/MongoDB. |
+| CI exact first commit | **FAIL** | Run [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49298935974), SHA `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775`, failed at `auth-scope-issue.test.js` assertion that assumed non-Admin list included email. Follow-up commit must be tested. |
 | Production TLS/HSTS/CSP/origin/cookie-ingress probe | **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED** | No production host, public endpoint or configured ingress available. |
 | Penetration/security review | **NOT RUN** | Source review and dependency audits are not a penetration test. |
 
@@ -77,3 +77,9 @@ Application review and addressed findings are in `docs/security-audit.md`. `docs
 5. **Obtain a real deployment environment and complete the external TLS/HSTS/CSP/origin/cookie/proxy, secret, database and backup/restore checks**, or keep runtime marked **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**.
 
 **Acceptance conclusion:** mandatory implementation verification is incomplete, so Stage 1 is **NOT ACCEPTED**. No product-policy conflict requiring a decision was found in the reviewed authorization rules; the documented gaps require technical test execution and deployment evidence, not invented permissions. Preserve the owner-approved standalone-settings exclusion. No Stage 2 work is included or approved.
+
+## CI failure correction and current continuation
+
+The first PR commit `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775` ran on PR #18. CI run [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49298935974) used MongoDB 7 and failed in the new scheme/user redaction integration test. The controller intentionally omits email for non-Admin user projections; the test incorrectly tried to locate a row by email. The test now locates the visible account by name and explicitly asserts that email is absent, preserving the safer existing API contract. This was a test assertion error, not evidence that the endpoint disclosed email. The workflow stopped after server tests, so client build, Chromium browser E2E and dependency audits were not reached in that run.
+
+After correction, local server syntax/test, browser-script syntax and `git diff --check` were rerun: **26 passed, 0 failed, 37 skipped** in 63 server tests. MongoDB cases remain skipped locally. Correction is not yet committed or tested in CI at this update point. Do not report run 49298935974 as a pass; require a successful rerun on the exact follow-up SHA. Acceptance remains **NOT ACCEPTED** until that CI and remaining authorization/browser/deployment criteria pass.

@@ -643,3 +643,7 @@ Current branch `arena/da849dfd-y-is-this-project`, base/initial HEAD `22609275ec
 | S1-21 / ADMIN-09 | General settings remain explicitly OUT OF SCOPE BY OWNER DECISION; no generic settings added. | RESOLVED SCOPE EXCLUSION; NOT AN IMPLEMENTATION CLAIM |
 
 Current local test ledger: server syntax PASS; server tests 26 passed/0 failed/37 skipped (MongoDB cases skipped); browser script syntax PASS; client build PASS (142 modules); server production/client audits 0 advisories; `TRUST_PROXY=1` app configuration PASS; `git diff --check` passed before report-only updates. Exact-head CI, MongoDB integration run, and browser E2E remain pending. Stage 1 is NOT ACCEPTED; no Stage 2 authorization.
+
+### PR #18 first exact-head CI outcome
+
+Run [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49298935974) on `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775` failed one new scheme/user DB test: it attempted to locate a non-Admin user by email although the safe API projection intentionally omits email. The test is corrected to match by name and assert email is absent. Downstream browser/build/audit steps did not execute. Local rerun reports 26 passed/0 failed/37 skipped. Follow-up commit/CI pending; no exact-head test pass claimed.

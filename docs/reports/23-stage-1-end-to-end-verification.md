@@ -61,3 +61,7 @@ File: `client/tests/e2e/permission-matrix.browser.mjs` (`npm --prefix client run
 ## Next action
 
 Run the expanded browser suite on the exact implementation commit with CI's MongoDB 7 `_test` service and Chromium. Diagnose and fix any real failure without deleting or weakening assertions; rerun and record exact-head evidence.
+
+## CI attempt note
+
+The first PR #18 exact-head run, [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49298935974) on `4a2fa06e40316b18fbacd98ea0f4e3e0b1ee0775`, stopped at server tests because of an incorrect non-Admin user-list test assumption; browser E2E was not reached. The assertion now matches the actual safe projection (locate by name; email absent). Re-run browser coverage on the follow-up exact SHA before reporting any browser result.

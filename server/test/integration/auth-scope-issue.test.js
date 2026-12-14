@@ -436,9 +436,10 @@ test('scheme-scoped lookups do not disclose unassigned evidence rules, users, or
   const users = await request(app).get('/api/users?limit=200').set('Authorization', `Bearer ${officerToken}`);
   assert.equal(users.status, 200, users.text);
   const userRows = users.body.data.items;
-  assert.equal(userRows.some((user) => user.email === foreignOnlyWorker.email), false);
-  const visibleUser = userRows.find((user) => user.email === multiSchemeWorker.email);
+  assert.equal(userRows.some((user) => user.name === foreignOnlyWorker.name), false);
+  const visibleUser = userRows.find((user) => user.name === multiSchemeWorker.name);
   assert.ok(visibleUser);
+  assert.equal(Object.hasOwn(visibleUser, 'email'), false, 'non-Admin user listing does not disclose email');
   assert.deepEqual(visibleUser.schemeIds, [String(scheme._id)]);
   const visibleDetail = await request(app).get(`/api/users/${multiSchemeWorker._id}`).set('Authorization', `Bearer ${officerToken}`);
   assert.equal(visibleDetail.status, 200, visibleDetail.text);
