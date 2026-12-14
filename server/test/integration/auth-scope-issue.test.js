@@ -649,8 +649,10 @@ test('missing permission override uses documented defaults and malformed permiss
   try {
     await PermissionMatrix.deleteMany({});
     assert.equal((await request(app).get('/api/tasks').set('Authorization', `Bearer ${token}`)).status, 200, 'absent override uses default matrix');
-    await PermissionMatrix.create({ _id: 'global', permissions: {}, updatedBy: admin._id });
-    assert.equal((await request(app).get('/api/tasks').set('Authorization', `Bearer ${token}`)).status, 403, 'missing role/resource/action entry is not implicitly allowed');
+    await PermissionMatrix.create({ _id: 'global', permissions: { Worker: { tasks: { create: 'not-a-boolean' } } }, updatedBy: admin._id });
+    const malformed = await PermissionMatrix.findById('global').lean();
+    assert.equal(malformed.permissions.Worker.tasks.create, 'not-a-boolean', 'fixture retains an invalid non-empty override in MongoDB');
+    assert.equal((await request(app).get('/api/tasks').set('Authorization', `Bearer ${token}`)).status, 403, 'a missing role/resource/action entry in a present override is not implicitly allowed');
   } finally {
     await PermissionMatrix.deleteMany({});
   }
