@@ -68,3 +68,8 @@ The first PR #18 exact-head run, [49298935974](https://github.com/gshreeskandaup
 
 
 The second PR #18 CI attempt [49299306652](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299306652) on `6bec0c4fef66f047e1a04603055fc858b3b7a98a` stopped in server tests at a workflow assertion about populated scheme object shape; browser E2E was not reached. That assertion was corrected; a further CI run is required before any browser outcome can be reported.
+
+
+### Current CI browser failure
+
+Run [49299597910](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299597910) on `298d8ef80d9eb9bc33ef10cf3342bd5dcce8fff2` passed the MongoDB-backed server test step and client build but failed the browser step at Admin-created scoped Worker lookup in the Admin user list. The browser assertion reported the new account could not be found; artifact download returned EOF so no further details are available. Browser journey is therefore **FAILED**, not passed. E2E now captures the Admin create response and verifies the returned ID directly, while still asserting list visibility. Exact-head rerun pending; do not infer that the user create or list is correct until rerun.

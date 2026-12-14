@@ -387,12 +387,20 @@ try {
   await adminPage.getByLabel('District', { exact: true }).fill('Test District');
   await adminPage.getByLabel('Block', { exact: true }).fill('North');
   await adminPage.getByLabel('Gram Panchayat', { exact: true }).fill('GP-1');
+  const createWorkerResponsePromise = adminPage.waitForResponse((response) => response.url().endsWith('/api/users') && response.request().method() === 'POST');
   await adminPage.getByRole('button', { name: 'Create account' }).click();
   await adminPage.getByRole('status').filter({ hasText: 'User created.' }).waitFor();
+  const createWorkerResponse = await createWorkerResponsePromise;
+  assert.equal(createWorkerResponse.status(), 201, 'Admin UI creates a scoped Worker');
+  const createdWorker = (await createWorkerResponse.json()).data;
+  assert.equal(createdWorker.email, createdWorkerEmail);
+  const persistedWorker = await authorizedJson(adminPage, `/api/users/${createdWorker.id}`);
+  assert.equal(persistedWorker.status, 200, 'created Worker is retrievable by its persisted ID');
+  assert.equal(persistedWorker.body.data.role, 'Worker');
   const scopedUsers = await authorizedJson(adminPage, '/api/users?role=Worker&limit=200');
   assert.equal(scopedUsers.status, 200, scopedUsers.body?.message);
-  const createdWorker = scopedUsers.body.data.items.find((item) => item.email === createdWorkerEmail);
-  assert.ok(createdWorker, 'scoped Worker is persisted from the Admin UI form');
+  assert.ok(scopedUsers.body.data.items.some((item) => String(item.id) === String(createdWorker.id)),
+    `created Worker is in Admin list (${scopedUsers.body.data.items.length} items)`);
   const schemeCatalogue = await authorizedJson(adminPage, '/api/schemes/admin');
   assert.equal(schemeCatalogue.status, 200);
   const jjmScheme = schemeCatalogue.body.data.find((item) => item.code === 'JJM');

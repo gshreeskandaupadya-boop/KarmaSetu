@@ -97,3 +97,6 @@ The first active-branch PR #18 run [49298935974](https://github.com/gshreeskanda
 
 
 A second PR #18 run [49299306652](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299306652), exact SHA `6bec0c4fef66f047e1a04603055fc858b3b7a98a`, passed the prior test assertion then failed in the same test because `/api/workflows` populates the scheme reference as an object and the test compared its string coercion with an ID. Assertion now compares populated `_id` or scalar ID. Browser/build/audit did not run. Local suite remains 26 pass/37 skipped. New exact-head CI is required.
+
+
+PR #18 run [49299597910](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49299597910) on SHA `298d8ef80d9eb9bc33ef10cf3342bd5dcce8fff2` passed server syntax, MongoDB server tests and client build, then failed browser E2E at the Admin-created scoped Worker user-list assertion. Annotation states the new account was not found in the query result; artifact download returned EOF, so root cause beyond that assertion is unknown. The browser test now captures the POST create response, verifies returned ID through detail, and checks list includes ID; browser rerun is mandatory. Dependency audits were skipped following browser failure.

@@ -131,3 +131,6 @@ PR #18 run [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is_this_pr
 
 
 A second exact-head run, [49299306652](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299306652) on `6bec0c4fef66f047e1a04603055fc858b3b7a98a`, reached the same test after the email assertion correction and found the workflow listing populates `scheme` as an object. The test compared `String(object)` with the scheme ID; corrected to compare populated `_id` or scalar ID. CI stopped before build/browser/audits. Retest on next exact SHA is pending; no pass claimed.
+
+
+Current CI [49299597910](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49299597910) on `298d8ef80d9eb9bc33ef10cf3342bd5dcce8fff2` passed the MongoDB-backed authorization/server tests and client build. The E2E failed at the Admin scoped Worker list check, not the authorization matrix. The current test now captures created ID and independently verifies detail/list; the next exact-head run must confirm that Admin lifecycle step.

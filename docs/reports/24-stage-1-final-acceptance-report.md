@@ -88,3 +88,8 @@ After correction, local server syntax/test, browser-script syntax and `git diff 
 ### Second exact-head CI attempt
 
 Follow-up commit `6bec0c4fef66f047e1a04603055fc858b3b7a98a` corrected the email expectation but CI run [49299306652](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299306652) exposed a second assertion issue in the same test: `/api/workflows` populates each `scheme` as an object, while the test coerced the whole object to a string. The test now compares `item.scheme._id` when populated (or scalar ID otherwise). CI stopped at server tests; build/browser/audit steps did not run. Local rerun after this correction: syntax PASS; 26 passed, 0 failed, 37 skipped; browser script syntax and diff checks PASS. A new exact-head CI run is required; acceptance remains NOT ACCEPTED.
+
+
+### Third exact-head CI attempt
+
+Commit `298d8ef80d9eb9bc33ef10cf3342bd5dcce8fff2` passed server syntax, the full MongoDB-backed server test step, and client production build in run [49299597910](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299597910). Browser E2E then failed in the Admin scoped-Worker creation journey: test could not find the newly created account in the `/api/users?role=Worker&limit=200` result. The annotation shows `createdWorker` was undefined; artifact download returned EOF, so the underlying row/filter details are unavailable. This is a real browser acceptance failure, not a pass. The E2E is being strengthened to capture the actual create response/ID, verify persisted detail directly, and then independently assert the Admin list contains that ID. The browser step did not finish, and dependency audits were skipped. Current exact-head CI must rerun after the change.

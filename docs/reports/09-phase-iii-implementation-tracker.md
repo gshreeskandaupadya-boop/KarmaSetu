@@ -650,3 +650,6 @@ Run [49298935974](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/a
 
 
 Second CI attempt [49299306652](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49299306652) on `6bec0c4fef66f047e1a04603055fc858b3b7a98a` found populated workflow scheme object shape mismatch in the new test; fixed to compare object `_id`. CI stopped before build/browser/audits. Local tests 26 pass/0 fail/37 skipped. Retest required.
+
+
+Third CI result [49299597910](https://github.com/gshreeskandaupadya-boop/Y_is-this_project/actions/runs/49299597910) on `298d8ef80d9eb9bc33ef10cf3342bd5dcce8fff2`: server syntax/tests and client build passed; browser failed at Admin scoped Worker user-list lookup. New E2E captures POST response and verifies persisted ID/detail plus list membership. Root cause beyond assertion remains unknown due artifact EOF; rerun required.
