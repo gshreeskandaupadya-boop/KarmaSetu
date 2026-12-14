@@ -628,3 +628,18 @@ Browser E2E root cause from exact merge CI run `49290012420` (SHA `2f504d3`): th
 
 The defined E2E is still not the entire user-journey acceptance matrix: it covers login including invalid login, four-role navigation, permission matrix and sampled scope denials, Admin account lifecycle, profile/password rotation, logout, and responsive/error checks present in the script. Specific expired/revoked session behavior has DB integration tests, but not every requested state has a dedicated UI journey. Exhaustive endpoint × role × scheme × jurisdiction/object-scope proof remains partial. S1-20 tests are present; coverage is bounded by the sequential browser run. Stage 1 remains NOT ACCEPTED pending closure of the remaining acceptance gaps; the owner-approved S1-21 scope exclusion is resolved for Stage 1 and is not an implementation claim. The additional malformed-cookie browser case was initially blocked by a Playwright fixture error (`64b424f` used both `url` and `path`, CI `49293844912` failed before app execution). The fixture now uses `domain` plus `/api` path. Exact-head CI `49294357619` on `9add8b2c403f22f9964da1712c7a95318352db5f` passed the browser and all other configured steps, including invalid-cookie denial. A final route-inventory test correction now requires actual `authenticate` middleware, not merely role-gate metadata. The focused local test and exact-head CI `49295403415` on `76f0f731667c2665ee4503d3f16d9e865794b420` both passed.
 9964da1712c7a95318352db5f` passed the browser and all other configured steps, including invalid-cookie denial.
+
+## Current Stage 1 continuation tracker update — 2026-12-11 UTC
+
+Current branch `arena/da849dfd-y-is-this-project`, base/initial HEAD `22609275ec46497f62e5539c773a466daacf67b8`. Implementation edits are uncommitted at report time; exact-head CI is pending. See reports 22–24 for evidence and explicit gaps.
+
+| Area | Current implementation / evidence | Status |
+|---|---|---|
+| Authorization route census | 57 endpoint-methods; 56 protected × four roles = 224 cells. Tests define 74 route-gate and 150 permission denials; DB-backed current-head execution pending. | PARTIAL / NOT VERIFIED ON CURRENT SHA |
+| Scope/IDOR | Worker/Supervisor task list and object checks include assignment, scheme and jurisdiction; evidence requirements, user/assignee scheme disclosure restricted; cross-scope task/issue/evidence/action/notification regression assertions added. | IMPLEMENTED; DB TESTS SKIPPED LOCALLY, CI PENDING |
+| E2E / Admin lifecycle | Admin Worker create/edit role+jurisdiction persistence; four-role journeys and malformed/expired session cases defined. Browser script syntax passes. | DEFINED; BROWSER NOT RUN LOCALLY, CI PENDING |
+| Proxy trust | Explicit hop or IP/CIDR parser; wildcard/empty rejected; unit and app-level numeric-hop checks pass. | LOCALLY VERIFIED; REAL PROXY TOPOLOGY UNVERIFIED |
+| Deployment/security | Existing local setup preserved; illustrative ingress and explicit external checklist added. | RUNTIME **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED** |
+| S1-21 / ADMIN-09 | General settings remain explicitly OUT OF SCOPE BY OWNER DECISION; no generic settings added. | RESOLVED SCOPE EXCLUSION; NOT AN IMPLEMENTATION CLAIM |
+
+Current local test ledger: server syntax PASS; server tests 26 passed/0 failed/37 skipped (MongoDB cases skipped); browser script syntax PASS; client build PASS (142 modules); server production/client audits 0 advisories; `TRUST_PROXY=1` app configuration PASS; `git diff --check` passed before report-only updates. Exact-head CI, MongoDB integration run, and browser E2E remain pending. Stage 1 is NOT ACCEPTED; no Stage 2 authorization.

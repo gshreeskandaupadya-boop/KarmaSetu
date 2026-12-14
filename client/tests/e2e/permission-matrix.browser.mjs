@@ -157,6 +157,20 @@ try {
   assert.equal((await authorizedJson(invalidSessionPage, '/api/auth/me')).status, 401, 'invalid HttpOnly cookie is rejected by protected API');
   await invalidSessionPage.close();
 
+  const expiredSessionPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const jwt = serverRequire('jsonwebtoken');
+  const expiredToken = jwt.sign({ sub: '000000000000000000000001', jti: 'browser-expired-session' }, serverEnv.JWT_SECRET, {
+    expiresIn: -1, issuer: 'karmasetu', audience: 'karmasetu-client',
+  });
+  await expiredSessionPage.context().addCookies([{
+    name: 'karmasetu_session', value: expiredToken, domain: '127.0.0.1',
+    path: '/api', httpOnly: true, sameSite: 'Lax',
+  }]);
+  await expiredSessionPage.goto(`${webBase}/admin/dashboard`);
+  await expiredSessionPage.waitForURL((url) => url.pathname === '/login');
+  assert.equal((await authorizedJson(expiredSessionPage, '/api/auth/me')).status, 401, 'expired signed cookie is rejected by API');
+  await expiredSessionPage.close();
+
   // Start with the application’s actual integration fixtures so every route,
   // role decision, save, audit entry, and reload hits Express + MongoDB.
   adminPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
@@ -257,6 +271,33 @@ try {
   assert.match(scopedReport.body, /Own task/);
   assert.doesNotMatch(scopedReport.body, /Cross-scheme assigned fixture|Other task/);
 
+  // Essential per-role browser journey: dashboard, direct protected navigation,
+  // authenticated refresh, permitted API use, and complete logout cleanup.
+  for (const role of ROLES) {
+    const journeyPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await login(journeyPage, role);
+    const expectedLanding = { Admin: '/admin/dashboard', Officer: '/officer', Supervisor: '/supervisor', Worker: '/worker' }[role];
+    assert.equal(new URL(journeyPage.url()).pathname, expectedLanding, `${role} lands on its own dashboard`);
+    await journeyPage.getByRole('heading').first().waitFor();
+    assert.equal((await authorizedJson(journeyPage, '/api/auth/me')).status, 200, `${role} has a live backend session`);
+    assert.equal((await authorizedJson(journeyPage, '/api/tasks')).status, 200, `${role} can access scoped work resources`);
+    const userList = await authorizedJson(journeyPage, '/api/users');
+    assert.equal(userList.status, role === 'Worker' ? 403 : 200, `${role} user-management permission is enforced by the API`);
+    await journeyPage.reload();
+    assert.equal(new URL(journeyPage.url()).pathname, expectedLanding, `${role} refresh retains a valid cookie session`);
+    assert.equal((await authorizedJson(journeyPage, '/api/auth/me')).status, 200);
+    if (role !== 'Admin') {
+      await journeyPage.goto(`${webBase}/admin/permissions`);
+      await journeyPage.getByText('Restricted section').waitFor();
+      assert.equal((await authorizedJson(journeyPage, '/api/permissions')).status, 403);
+    }
+    await journeyPage.getByRole('button', { name: 'Log out' }).click();
+    await journeyPage.waitForURL((url) => url.pathname === '/login');
+    await journeyPage.waitForFunction(() => localStorage.getItem('karmasetu_user') === null);
+    assert.equal((await authorizedJson(journeyPage, '/api/auth/me')).status, 401, `${role} logout revokes the server session`);
+    await journeyPage.close();
+  }
+
   // The permission editor mutates server state; validate API denial, reload
   // persistence, and an append-only audit event, then verify backend effect.
   const tasksRead = adminPage.getByRole('checkbox', { name: 'Worker read tasks', exact: true });
@@ -334,6 +375,42 @@ try {
   await createdAdminRow().getByRole('button', { name: 'Activate' }).click();
   await adminPage.getByRole('status').filter({ hasText: 'Account activated' }).waitFor();
   await createdAdminRow().getByText('Active', { exact: true }).waitFor();
+
+  // Provision a scoped account through the Admin UI, then change its role and
+  // jurisdiction using the existing allowlisted lifecycle controls.
+  const createdWorkerEmail = 'phase1-ui-scoped-worker@example.test';
+  await adminPage.getByLabel('Full name').fill('Phase One Scoped Worker');
+  await adminPage.getByLabel('Email', { exact: true }).fill(createdWorkerEmail);
+  await adminPage.getByLabel('Initial password (12+ characters)').fill('KarmaSetu-Scoped-Worker-Password!');
+  await adminPage.getByLabel('Role').selectOption('Worker');
+  await adminPage.getByLabel('JJM', { exact: true }).check();
+  await adminPage.getByLabel('District', { exact: true }).fill('Test District');
+  await adminPage.getByLabel('Block', { exact: true }).fill('North');
+  await adminPage.getByLabel('Gram Panchayat', { exact: true }).fill('GP-1');
+  await adminPage.getByRole('button', { name: 'Create account' }).click();
+  await adminPage.getByRole('status').filter({ hasText: 'User created.' }).waitFor();
+  const scopedUsers = await authorizedJson(adminPage, '/api/users?role=Worker&limit=200');
+  assert.equal(scopedUsers.status, 200, scopedUsers.body?.message);
+  const createdWorker = scopedUsers.body.data.items.find((item) => item.email === createdWorkerEmail);
+  assert.ok(createdWorker, 'scoped Worker is persisted from the Admin UI form');
+  const schemeCatalogue = await authorizedJson(adminPage, '/api/schemes/admin');
+  assert.equal(schemeCatalogue.status, 200);
+  const jjmScheme = schemeCatalogue.body.data.find((item) => item.code === 'JJM');
+  assert.ok(jjmScheme, 'the supported JJM scheme is present in the seeded catalogue');
+  assert.deepEqual(createdWorker.schemeIds, [String(jjmScheme._id)]);
+  assert.equal(createdWorker.jurisdiction.block, 'North');
+  const createdWorkerRow = () => adminPage.getByRole('row').filter({ hasText: createdWorkerEmail });
+  await createdWorkerRow().getByRole('button', { name: 'Edit' }).click();
+  const workerEdit = adminPage.locator('section').filter({ has: adminPage.getByLabel('Login email') });
+  await workerEdit.getByLabel('Role').selectOption('Supervisor');
+  await workerEdit.getByLabel('Block', { exact: true }).fill('South');
+  await workerEdit.getByRole('button', { name: 'Save user changes' }).click();
+  await adminPage.getByRole('status').filter({ hasText: 'sessions were revoked' }).waitFor();
+  const editedWorker = await authorizedJson(adminPage, `/api/users/${createdWorker.id}`);
+  assert.equal(editedWorker.status, 200);
+  assert.equal(editedWorker.body.data.role, 'Supervisor');
+  assert.deepEqual(editedWorker.body.data.schemeIds, createdWorker.schemeIds);
+  assert.equal(editedWorker.body.data.jurisdiction.block, 'South');
 
   const resetAdminPassword = 'KarmaSetu-UI-Reset-Admin-Password!';
   await createdAdminRow().getByLabel('New password for Phase One UI Admin Edited').fill(resetAdminPassword);

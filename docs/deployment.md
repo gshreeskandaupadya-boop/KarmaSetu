@@ -54,3 +54,71 @@ The repository has Node built-in unit/integration tests and a GitHub Actions qua
 7. Validate health, backup restore, security, report authorization, evidence retrieval and lifecycle with the production-like test checklist.
 
 No deployment credentials, government APIs, email provider, or hosted storage are bundled.
+
+---
+
+# Production ingress configuration example and verification checklist
+
+**Runtime status: BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED.** This repository has no selected production host, public hostname, TLS certificate, reverse-proxy configuration, or production endpoint. The following NGINX example is a review starting point for a same-origin SPA/API deployment, not evidence that KarmaSetu is deployed or production-secure. Have the platform/security owner adapt it to the actual topology before use.
+
+### Illustrative NGINX edge
+
+```nginx
+upstream karmasetu_api {
+    server 127.0.0.1:5000;
+    keepalive 32;
+}
+
+server {
+    listen 80;
+    server_name karmasetu.example.gov;
+    return 308 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name karmasetu.example.gov;
+
+    ssl_certificate     /etc/ssl/certs/karmasetu-fullchain.pem;
+    ssl_certificate_key /etc/ssl/private/karmasetu-key.pem;
+    # Protocols/ciphers and certificate rotation must follow platform policy.
+
+    root /srv/karmasetu/client/dist;
+    index index.html;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(self)" always;
+
+    location /api/ {
+        proxy_pass http://karmasetu_api;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
+```
+
+Do not add `includeSubDomains` or preload to HSTS until every affected subdomain is confirmed HTTPS-ready. Do not copy placeholder hostname/certificate paths. If the SPA and API use separate origins, update CSP `connect-src` and configure only the exact browser origin in production CORS; the current browser cookie design assumes same-site deployment, and a genuinely cross-site design needs a separate CSRF/cookie review.
+
+### Release verification checklist (record external evidence per environment)
+
+1. **TLS/HTTPS:** verify valid chain, hostname, protocol/cipher policy, renewal, port-80 redirect, and no HTTP content/API route. Record the external probe/date and target hostname.
+2. **HSTS:** inspect the actual HTTPS response for `Strict-Transport-Security`; enable long max-age only after HTTPS is stable. Test subdomain policy separately before `includeSubDomains` or preload.
+3. **Response-header CSP:** inspect both HTML and API responses for a response-header CSP. Confirm `frame-ancestors 'none'` is present in the header (the build meta policy is not a substitute), execute the browser journeys under enforcement, and review CSP violations.
+4. **Allowed origins:** set `NODE_ENV=production` and exact `CLIENT_ORIGIN` values; verify allowed origin and preflight work, and unlisted preview/localhost/arbitrary origins receive no credentialed CORS permission. Prefer same-origin proxying and no wildcard.
+5. **Secure cookie:** verify login `Set-Cookie` has `Secure; HttpOnly; SameSite=Lax; Path=/api`, aligned expiry, and no token in JSON/localStorage. Confirm reverse proxy HTTPS termination does not strip or rewrite `Set-Cookie`; test logout, password-change and expired-session clearing through the public HTTPS endpoint.
+6. **Trusted proxy:** set `TRUST_PROXY` only to the actual Express-adjacent hop count or explicit trusted proxy IP/CIDR list. Never set `true` or `*`. Confirm `req.secure`/forwarded protocol and rate-limit client IP behavior from the application without accepting user-supplied forwarded headers from untrusted peers. `TRUST_PROXY=1` is valid only when exactly one trusted proxy hop reaches Express.
+7. **Headers/secrets:** verify `X-Content-Type-Options`, frame/referrer/permissions policy, disabled `X-Powered-By`, log redaction, unique high-entropy secrets, secret-manager injection/rotation, DB TLS/auth and least privilege.
+8. **Evidence:** attach command output, scanner report or dated browser/network capture to deployment change record. If the production environment is unavailable, record **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**, not PASS.

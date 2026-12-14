@@ -75,3 +75,44 @@ Residual risks/blockers: deployed `CLIENT_ORIGIN`, TLS/HSTS, cookie delivery thr
 On `arena/35f771a7-y-is-this-project`, CI run [49291608504](https://github.com/gshreeskandaupadya-boop/Y_is_this_project/actions/runs/49291608504) tested source commit `118e9697071fc3d6933b2f00ae6858783fb106c7` and passed the configured server syntax/test, client build, Chromium E2E, browser-log upload, and dependency-audit steps. The browser journey confirms logout completion, absence of a localStorage bearer token, anonymous API rejection, and rejection of a malformed HttpOnly session cookie. The invalid-cookie test first had a Playwright cookie-setup error (`url` and `path` supplied together); corrected to a domain/path cookie and passed in exact-head CI run `49294357619` on `9add8b2`. Earlier exact merge commit run `49290012420` exposed a logout ordering race: the Navbar navigated before async logout had completed cleanup. The handler now awaits cleanup; strict assertions remain. CI log artifacts still return EOF, so no detailed test totals are claimed.
 
 Standalone S1-21 general settings are explicitly excluded from Stage 1 by the product owner; this is not a security control and no general settings are implemented. Authorization coverage remains sampled rather than exhaustive across every endpoint/object scope. Production origin/TLS/HSTS/CSP/cookie-ingress controls remain unverified outside this repository. No critical/high risk is declared closed solely by the green defined CI run.
+
+## Current active-branch implementation and deployment review
+
+**Evidence scope:** source review plus current local static/unit/build/audit results. MongoDB authorization tests and the expanded browser suite are pending exact-head CI. No production environment is configured in the repository.
+
+### Application findings addressed in this increment
+
+- **Task scope defense-in-depth:** assigned Worker/Supervisor task queries and ID-based `canAccessTask()` now require assigned user, granted scheme, and matching jurisdiction. Before this change, a malformed/legacy task assigned to a Worker but carrying another block/district could pass the assignment-only object check. New unit and MongoDB regression tests cover wrong block and wrong district. Runtime DB test result is pending CI.
+- **Scheme metadata disclosure:** `/api/evidence/requirements/:scheme` now requires non-Admin scheme assignment before returning workflow requirements. A DB regression case compares authorized and foreign schemes.
+- **Assignee/user scheme disclosure:** `/api/tasks/meta/options`, non-Admin user list, and non-Admin user detail now return only scheme assignments shared with the caller, and option candidates must share at least one authorized scheme. This prevents an otherwise in-jurisdiction account from disclosing unrelated scheme assignments. DB tests are pending CI.
+- **Notification object ownership:** list and read-by-ID queries are owner-bound in source; a DB test now asserts a foreign notification ID returns not-found and remains unread. Runtime pending CI.
+- **Proxy trust parsing:** numeric `TRUST_PROXY` hop values were not reliably recognized by the prior over-escaped digit regex. A dedicated parser now accepts explicit numeric hops or explicit IP/CIDR lists, and rejects wildcard/empty entries. Unit regression passes locally. This does not establish that the eventual ingress chain is correctly configured.
+
+No access rights were added. The changes enforce existing scheme, assignment, role, and jurisdiction boundaries more narrowly. No settings implementation was added; standalone S1-21 general settings remain out of scope by product-owner decision.
+
+### Application controls reviewed
+
+- Authentication uses bcrypt, a JWT with issuer/audience/expiry/jti, persisted revocable `Session`, live active-user check, and browser `HttpOnly; SameSite=Lax; Path=/api` cookie with `Secure` in production. Cookie expiry is aligned to JWT expiry; logout/password change/revoked or invalid sessions clear it. Explicit Bearer remains for approved non-browser clients.
+- Cookie-authenticated unsafe methods require an exact allowed `Origin`; credentialed CORS uses exact configured production origins. CORS and CSRF unit tests pass locally. Same-site deployment is assumed; truly cross-site hosting needs a new explicit cookie/CSRF design.
+- Express emits `nosniff`, frame, referrer, permissions and CORP headers, disables `X-Powered-By`, bounds JSON body size, and returns generic 5xx bodies. Production Vite CSP meta policy is not a response-header substitute; `frame-ancestors` must be configured at the host/ingress.
+- Upload middleware limits JPG/PNG to 5 MiB and checks MIME/signature prefix; uploads are privately stored and served through authenticated scope-checked API. Signature-prefix checks are not a full image decoder or malware scan. Local durable storage, encryption-at-rest, retention, orphan cleanup, and malware scanning are not proven.
+- Passwords are bounded and bcrypt-hashed; sensitive hash fields are select-false and safe user projections are returned. Login failures use shared Mongo fixed-window HMAC buckets and fail closed. Dependency audits report zero known advisories in the current local install; this is not a source/pentest conclusion.
+- Audit chain is append-oriented at application layer but remains process-serialized rather than distributed/transactional; DB-admin rewrite, atomic business-write/audit, replica-set concurrency and independent anchoring remain external risks.
+
+### Deployment-specific control ownership and status
+
+| Control | Owner | Required evidence/status |
+|---|---|---|
+| HTTPS/TLS, certificate, redirect, protocol policy | Reverse proxy/ingress/hosting platform | **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**; no production hostname/cert/edge exists here. |
+| HSTS response header | Reverse proxy/ingress/static host | Example and checklist added to `docs/deployment.md`; runtime header/max-age/subdomain policy **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**. |
+| Response-header CSP, including `frame-ancestors` | Static host/ingress | Application build has CSP meta and Vite preview header; production response header not tested. **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**. |
+| Allowed origins | Application `CLIENT_ORIGIN` + edge routing | Production policy is exact/fail-closed in source; actual production origins/preflight **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**. |
+| Secure cookie behind TLS proxy | Application cookie settings + proxy transport | `Secure` is set in production mode; public HTTPS cookie receipt/clear behavior **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**. |
+| Trusted proxy chain | Application `TRUST_PROXY` + network topology | Parser and unit regression implemented; real hop/IP/CIDR values must be set only after topology verification. Runtime **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**. |
+| Secret injection/rotation, DB auth/TLS, backups | Hosting/platform/operations | Environment contract documented; secret manager, restore drill, least-privilege DB and rotation **not present/not verified**. |
+
+The deployment guide now contains a clearly illustrative same-origin NGINX template and release evidence checklist. It is not a committed production configuration and does not certify security. Do not report production readiness or close deployment security findings from this source review.
+
+### Current verification status
+
+Local: `npm --prefix server run check` passed; server tests reported 26 passed, 0 failed, 36 skipped (MongoDB-gated tests skipped without local `_test` service); `npm --prefix client run build` passed (142 modules); E2E script syntax passed; server production and client audits each returned zero vulnerabilities. Browser execution is locally blocked by absent Chromium/MongoDB. Exact-head CI remains required; records must include SHA and run URL. No deployment runtime, penetration test, load test, or formal security sign-off has occurred.

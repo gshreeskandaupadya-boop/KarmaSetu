@@ -7,15 +7,9 @@ const cors = require('cors');
 const { isAllowedCorsOrigin } = require('./config/corsPolicy');
 
 const app = express();
-const trustedProxyHops = String(process.env.TRUST_PROXY || '').trim();
-if (trustedProxyHops && trustedProxyHops !== 'false') {
-  if (trustedProxyHops === 'true' || trustedProxyHops.includes('*')) {
-    throw new Error('TRUST_PROXY must be an explicit hop count or trusted proxy IP/CIDR list; wildcard trust is unsafe');
-  }
-  app.set('trust proxy', /^\\d+$/.test(trustedProxyHops)
-    ? Number(trustedProxyHops)
-    : trustedProxyHops.split(',').map((value) => value.trim()).filter(Boolean));
-}
+const { parseTrustProxySetting } = require('./config/trustProxy');
+const trustedProxySetting = parseTrustProxySetting(process.env.TRUST_PROXY);
+if (trustedProxySetting !== false) app.set('trust proxy', trustedProxySetting);
 
 /* -------------------------------------------------------------------------- */
 /* Core middleware                                                            */

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { computeHash, canonicalPayload } = require('../../services/auditChain');
 const WorkflowDefinition = require('../../models/WorkflowDefinition');
-const { sameJurisdiction, canAccessTask, scopeFilter } = require('../../middleware/scope');
+const { sameJurisdiction, canAccessTask, scopeFilter, taskScopeFilter } = require('../../middleware/scope');
 const { validateWorkflow, resolveIssueTransition } = require('../../services/workflowEngine');
 const { bucketIdentity, MAX_FAILURES, WINDOW_MS } = require('../../middleware/loginRateLimit');
 const LoginAttemptBucket = require('../../models/LoginAttemptBucket');
@@ -12,6 +12,7 @@ const { validateSeedConfig } = require('../../seed/seedPolicy');
 const { normalizeLoginEmail } = require('../../controllers/auth.controller');
 const { validateSecurityConfig } = require('../../config/security');
 const { configuredOrigins, isAllowedCorsOrigin } = require('../../config/corsPolicy');
+const { parseTrustProxySetting } = require('../../config/trustProxy');
 const User = require('../../models/User');
 
 const baseAudit = {
@@ -157,6 +158,16 @@ test('CORS permits exact production origins and denies development wildcard orig
   assert.equal(isAllowedCorsOrigin('https://attacker.invalid', development), false);
 });
 
+test('trusted proxy configuration parses hop counts and explicit allowlists without wildcard trust', () => {
+  assert.equal(parseTrustProxySetting(undefined), false);
+  assert.equal(parseTrustProxySetting('false'), false);
+  assert.equal(parseTrustProxySetting('1'), 1);
+  assert.deepEqual(parseTrustProxySetting('10.0.0.10, 10.0.0.0/24'), ['10.0.0.10', '10.0.0.0/24']);
+  assert.throws(() => parseTrustProxySetting('true'), /wildcard trust is unsafe/);
+  assert.throws(() => parseTrustProxySetting('10.0.0.1,*'), /wildcard trust is unsafe/);
+  assert.throws(() => parseTrustProxySetting('10.0.0.1,'), /empty proxy entry/);
+});
+
 test('login email normalization matches account creation without provider-specific rewriting', () => {
   assert.equal(normalizeLoginEmail('  Jane.Doe+Karma@gmail.com  '), 'jane.doe+karma@gmail.com');
   assert.equal(normalizeLoginEmail('Worker@Example.TEST'), 'worker@example.test');
@@ -180,10 +191,16 @@ test('demo seeder refuses production mode, remote MongoDB hosts, invalid URIs, a
   assert.throws(() => validateSeedConfig('karmasetu_demo', password, 'mongodb://127.0.0.1:27017/other_demo', 'test'), /does not match/);
 });
 
-test('worker and supervisor task access is limited to the assigned account', () => {
-  const task = { scheme: 's1', assignedTo: 'worker1', jurisdiction: {} };
-  const worker = { _id: 'worker1', role: 'Worker', schemes: ['s1'] };
-  const other = { _id: 'worker2', role: 'Worker', schemes: ['s1'] };
+test('worker and supervisor task access requires assignment, scheme, and matching jurisdiction', () => {
+  const jurisdiction = { district: 'D1', block: 'B1', gramPanchayat: 'GP1' };
+  const task = { scheme: 's1', assignedTo: 'worker1', jurisdiction };
+  const worker = { _id: 'worker1', role: 'Worker', schemes: ['s1'], jurisdiction };
+  const other = { _id: 'worker2', role: 'Worker', schemes: ['s1'], jurisdiction };
+  const assignedElsewhere = { ...worker, jurisdiction: { ...jurisdiction, block: 'B2', gramPanchayat: 'GP2' } };
+  const wrongScheme = { ...worker, schemes: ['s2'] };
   assert.equal(canAccessTask(worker, task), true);
   assert.equal(canAccessTask(other, task), false);
+  assert.equal(canAccessTask(assignedElsewhere, task), false);
+  assert.equal(canAccessTask(wrongScheme, task), false);
+  assert.deepEqual(taskScopeFilter(worker), { scheme: { $in: ['s1'] }, 'jurisdiction.district': 'D1', 'jurisdiction.block': 'B1', 'jurisdiction.gramPanchayat': 'GP1', assignedTo: 'worker1' });
 });

@@ -1,0 +1,79 @@
+# Stage 1 Final Acceptance Report — active branch reassessment
+
+**Decision: NOT ACCEPTED — mandatory authorization, E2E, and deployment verification remains incomplete.**  
+**Stage 2: NOT authorized; do not begin.**  
+**Current branch:** `arena/da849dfd-y-is-this-project` (active)  
+**Branch base:** `22609275ec46497f62e5539c773a466daacf67b8`  
+**Current source SHA at report preparation:** `22609275ec46497f62e5539c773a466daacf67b8`; working tree contains this report's uncommitted changes. Exact final commit/CI result must be appended after commit and current-branch CI.  
+**Pull request:** none found for this branch at verification time.  
+**Production runtime:** **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED.**
+
+## Summary and scope decisions
+
+Stage 1 was extended beyond audit-only work: source authorization defects were corrected; route/scope tests and four-role/Admin UI journeys were expanded; current-source authorization inventory, E2E plan, deployment checklist, and security review were written. Local syntax, unit-test subset, client build and dependency audits pass. However the new MongoDB-backed authorization tests and complete browser journeys have not run against the implementation SHA. The route-level 224-cell deny matrix is generated in tests, but positive object-level behavior is not yet comprehensive across every route/filter/file/report/action. Production proxy/TLS/security controls cannot be checked in this environment. Therefore this is implementation progress, not Stage 1 acceptance.
+
+Standalone S1-21 / ADMIN-09 general settings are **OUT OF SCOPE FOR STAGE 1 BY EXPLICIT PRODUCT-OWNER DECISION**. The original audit evidence and feature ID remain; no generic settings store, screen, API, defaults, or invented policy is claimed. Purpose-specific scheme, workflow, and permission administration remains in scope. No Stage 2 work is authorized.
+
+## Work completed on this branch
+
+- Tightened Worker/Supervisor task list and object access to require assignment, scheme grant, and matching jurisdiction.
+- Added non-Admin scheme authorization to evidence-requirements lookup; limited non-Admin user, scheme-option, and assignee projections to authorized/shared schemes.
+- Added DB-backed regression assertions for cross-scheme/cross-jurisdiction IDOR, protected-field reassignment, user/scheme disclosure, foreign issue/evidence/corrective-action operations and notification recipient ownership.
+- Added an explicit `TRUST_PROXY` parser accepting numeric hops or explicit proxy IP/CIDR entries and rejecting wildcard/empty entries; app wiring and unit coverage included.
+- Expanded browser journey with Admin Worker account create/edit role and jurisdiction persistence and invalid/expired HttpOnly session cases, alongside four-role login/refresh/restriction/logout and security/error/responsive checks.
+- Expanded `docs/deployment.md` while preserving its existing local setup instructions; illustrative ingress configuration is explicitly not production evidence.
+- Added authorization inventory and test boundaries in `docs/reports/22-stage-1-authorization-verification.md`; browser coverage and blockers in `docs/reports/23-stage-1-end-to-end-verification.md`.
+
+## Authorization inventory and disposition
+
+Report 22 inventories **57 HTTP method/path entries**: 56 protected and one intentionally public login. The four-role protected surface is **224 cells**. Declared route-role gates deny 74 cells; 150 cells remain role-gate eligible and require resource/action permission plus controller/object-scope enforcement. The DB integration test tests both denial layers. Local environment lacks MongoDB, so those assertions are **skipped**, not passed.
+
+The main current-source authorization defects fixed here were assignment-only Worker/Supervisor task access lacking jurisdiction checks, unauthenticated-by-scheme evidence requirements metadata lookup, and disclosure of unrelated scheme grants/assignee options. New tests are regression evidence only after they execute on current exact SHA. Object-level positive/negative coverage remains partial; Report 22 enumerates the covered and uncovered resource families and does not claim exhaustive controller-scope acceptance. No DELETE endpoint appears in the current route inventory.
+
+## E2E and integration status
+
+Report 23 records the defined Admin lifecycle and four role journeys, cookie/session security cases, scoped API denials, permission matrix, responsive and simulated error/loading scenarios. Browser-script syntax passes locally. Local browser execution is **BLOCKED** by absent Chromium and MongoDB; current exact-head CI execution is **PENDING**. Prior CI runs documented in report 21 are historical and do not verify these changes.
+
+Browser journeys still do not include a full evidence upload → review → corrective-action → verification/closure journey, offline/reconnect synchronization, or deployed ingress browser validation. Do not silently treat those journeys as run or omit them from Stage 1 gaps.
+
+## Test result ledger on current worktree
+
+Commands executed against the current worktree:
+
+| Gate | Outcome | Exact result / limitation |
+|---|---|---|
+| `npm --prefix server run check` | **PASS** | Server JavaScript syntax check completed. |
+| `npm --prefix server test` | **PARTIAL; 26 passed, 0 failed, 37 skipped** | 63 tests total; all 37 skipped cases are MongoDB-gated integration/demo tests because no local `_test` MongoDB URI/service was available. A prior attempted run failed on duplicate test variable; corrected before the passing run. |
+| `node --check client/tests/e2e/permission-matrix.browser.mjs` | **PASS** | Script parses; does not execute browser assertions. |
+| `npm --prefix client run build` | **PASS** | Vite build, 142 modules transformed. |
+| `npm --prefix server audit --omit=dev` | **PASS** | 0 reported vulnerabilities. |
+| `npm --prefix client audit` | **PASS** | 0 reported vulnerabilities. |
+| `TRUST_PROXY=1 ... require('./server/app')` runtime config check | **PASS** | Express app reports numeric trust value `1`. |
+| `git diff --check` | **PASS** | No whitespace errors at latest test run before final report-only edits; rerun before commit. |
+| MongoDB-backed API/auth/scope integration tests | **SKIPPED LOCALLY / CI PENDING** | Not executed locally; do not count as pass. |
+| Playwright/Chromium browser E2E | **BLOCKED LOCALLY / CI PENDING** | No local Chromium/MongoDB. |
+| CI exact final SHA | **PENDING** | No current implementation commit exists at report preparation. Run after commit/push; record URL and SHA, including job-step outcomes. |
+| Production TLS/HSTS/CSP/origin/cookie-ingress probe | **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED** | No production host, public endpoint or configured ingress available. |
+| Penetration/security review | **NOT RUN** | Source review and dependency audits are not a penetration test. |
+
+## Security and deployment disposition
+
+Application review and addressed findings are in `docs/security-audit.md`. `docs/deployment.md` assigns TLS, HSTS, response-header CSP, exact origins, secure cookies, and trusted proxy configuration to app/edge/platform controls and lists external evidence required. The NGINX example is illustrative only. No public TLS endpoint, certificate, production proxy chain, secret manager, production DB role/backup-restore evidence, or deployment smoke test was provided. Runtime verification is blocked, not passed.
+
+## Requirements traceability and tracker
+
+- `docs/reports/22-stage-1-authorization-verification.md`: route inventory, policy layers, scope matrix and known coverage limits.
+- `docs/reports/23-stage-1-end-to-end-verification.md`: defined browser scenarios and execution status.
+- `docs/security-audit.md`: current source/security assessment and deployment ownership matrix.
+- `docs/deployment.md`: retained local instructions plus blocked production checklist.
+- `docs/reports/09-phase-iii-implementation-tracker.md`, `docs/reports/20-stage-1-implementation-plan.md`, report 21 and `docs/reports/requirements-traceability-matrix.md`: append current branch disposition without replacing historical SHA evidence.
+
+## Mandatory blockers and next actions
+
+1. **Run exact-SHA CI with isolated MongoDB 7 `_test` and Chromium.** Fix any test failures without weakening assertions. Include all jobs required by the repository; record real pass/fail/skip counts and browser result from available CI evidence.
+2. **Complete and execute authorization coverage.** Close remaining route × role × object-scope read/write/filter/binary/report/issue action cases, invalid/tampered/expired/revoked session cases, and verify all denied mutations leave data unchanged. Have test output demonstrate test fixtures and outcomes; route metadata inventory alone is insufficient.
+3. **Run full requested E2E.** Ensure Admin create/edit/role/scope/status/reset lifecycle and all four role journeys run on the exact commit. Explicitly report remaining non-Stage-1 or absent later-stage flows; do not invent them.
+4. **Run final production-client/server checks and `git diff --check`; verify CI on the exact tested SHA.** Update the report with final SHA and actual run link/outcome before acceptance decision.
+5. **Obtain a real deployment environment and complete the external TLS/HSTS/CSP/origin/cookie/proxy, secret, database and backup/restore checks**, or keep runtime marked **BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED**.
+
+**Acceptance conclusion:** mandatory implementation verification is incomplete, so Stage 1 is **NOT ACCEPTED**. No product-policy conflict requiring a decision was found in the reviewed authorization rules; the documented gaps require technical test execution and deployment evidence, not invented permissions. Preserve the owner-approved standalone-settings exclusion. No Stage 2 work is included or approved.

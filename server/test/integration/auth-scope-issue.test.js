@@ -1,5 +1,13 @@
 const { before, after, test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { ROLES, ACTIONS, RESOURCES, defaultMatrix, permissionTarget } = require('../../config/permissionMatrix');
+
+const routeModules = fs.readdirSync(path.resolve(__dirname, '../../routes'))
+  .filter((file) => file.endsWith('.routes.js'))
+  .sort()
+  .map((file) => ({ file, ...require(path.resolve(__dirname, '../../routes', file)) }));
 
 const mongoUri = process.env.KARMASETU_TEST_MONGO_URI;
 const canRun = Boolean(mongoUri);
@@ -42,6 +50,51 @@ function tokenFromLogin(response) {
   const cookie = (response.headers['set-cookie'] || []).find((value) => value.startsWith('karmasetu_session='));
   assert.ok(cookie, 'successful browser login sets the HttpOnly session cookie');
   return decodeURIComponent(cookie.match(/^karmasetu_session=([^;]+)/)[1]);
+}
+
+function inventoryRoutes() {
+  const rows = [];
+  for (const mod of routeModules) {
+    const router = mod.router || mod.default || mod;
+    const basePath = mod.basePath || `/${mod.file.replace('.routes.js', '')}`;
+    let inheritedRoleGates = [];
+    for (const layer of router.stack) {
+      if (!layer.route) {
+        if (layer.handle?.allowedRoles) inheritedRoleGates.push(layer.handle);
+        continue;
+      }
+      const localRoleGates = layer.route.stack.map((entry) => entry.handle).filter((handle) => handle?.allowedRoles);
+      const roleGates = [...inheritedRoleGates, ...localRoleGates];
+      const routePath = `/api${basePath}${layer.route.path === '/' ? '' : layer.route.path}`;
+      for (const method of Object.keys(layer.route.methods).map((value) => value.toUpperCase())) {
+        rows.push({ file: mod.file, method, routePath, roleGates, ...permissionTarget(routePath, method) });
+      }
+    }
+  }
+  return rows;
+}
+
+function concreteRoutePath(routePath) {
+  const ids = {
+    id: String(task?._id || '000000000000000000000001'),
+    taskId: String(task?._id || '000000000000000000000001'),
+    evidenceId: String(evidence?._id || '000000000000000000000001'),
+    actionId: '000000000000000000000002',
+    sequence: '1',
+    scheme: scheme?.code || 'JJM',
+    type: 'tasks',
+  };
+  return routePath.replace(/:([A-Za-z][A-Za-z0-9]*)/g, (match, name) => encodeURIComponent(ids[name] || '000000000000000000000003'));
+}
+
+function requestForRoute(route) {
+  const target = request(app)[route.method.toLowerCase()](concreteRoutePath(route.routePath));
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(route.method)) target.send({});
+  return target;
+}
+
+function routeAllowsRole(route, role) {
+  return route.roleGates.every((gate) => gate.allowedRoles.includes(role));
 }
 
 before(async (context) => {
@@ -165,6 +218,61 @@ test('API requires authentication and rejects invalid bearer tokens', { skip: !c
   assert.equal(missing.status, 401);
   const invalid = await request(app).get('/api/tasks').set('Authorization', 'Bearer not.a.valid.token');
   assert.equal(invalid.status, 401);
+});
+
+test('every mounted protected endpoint enforces authentication, route roles, and its persisted resource permission', { skip: !canRun }, async () => {
+  const PermissionMatrix = require('../../models/PermissionMatrix');
+  const routes = inventoryRoutes().filter((route) => !(route.method === 'POST' && route.routePath === '/api/auth/login'));
+  assert.equal(routes.length, 56, 'update the authorization report and this executable inventory when mounted endpoints change');
+  const previous = await PermissionMatrix.findById(PermissionMatrix.GLOBAL_ID).lean();
+  const tokens = { Admin: adminToken, Officer: officerToken, Supervisor: supervisorToken, Worker: token };
+  const allowAll = defaultMatrix();
+  for (const role of ROLES) for (const resource of RESOURCES) for (const action of ACTIONS) allowAll[role][resource][action] = true;
+
+  try {
+    await PermissionMatrix.findOneAndUpdate(
+      { _id: PermissionMatrix.GLOBAL_ID },
+      { $set: { permissions: allowAll, updatedBy: admin._id } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    for (const route of routes) {
+      const anonymous = await requestForRoute(route);
+      assert.equal(anonymous.status, 401, `anonymous ${route.method} ${route.routePath} must be rejected before route execution`);
+    }
+
+    // Grant every matrix cell so these 403s prove the route's own role gate,
+    // independently of resource/action permissions.
+    for (const route of routes) for (const role of ROLES) {
+      if (route.roleGates.length && !routeAllowsRole(route, role)) {
+        const denied = await requestForRoute(route).set('Authorization', `Bearer ${tokens[role]}`);
+        assert.equal(denied.status, 403, `${role} must be denied by route policy on ${route.method} ${route.routePath}`);
+      }
+    }
+
+    // For each role, disable its grants at the database boundary and exercise
+    // every route its declared role gates otherwise allow. No controller is
+    // reached, so the test cannot mutate domain fixtures.
+    for (const role of ROLES) {
+      const permissions = defaultMatrix();
+      for (const candidate of ROLES) for (const resource of RESOURCES) for (const action of ACTIONS) {
+        permissions[candidate][resource][action] = candidate !== role;
+      }
+      await PermissionMatrix.findOneAndUpdate(
+        { _id: PermissionMatrix.GLOBAL_ID },
+        { $set: { permissions, updatedBy: admin._id } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+      for (const route of routes) {
+        if (!routeAllowsRole(route, role)) continue;
+        const denied = await requestForRoute(route).set('Authorization', `Bearer ${tokens[role]}`);
+        assert.equal(denied.status, 403, `${role} must be denied by ${route.resource}.${route.action} on ${route.method} ${route.routePath}`);
+      }
+    }
+  } finally {
+    await PermissionMatrix.deleteMany({});
+    if (previous) await PermissionMatrix.create(previous);
+  }
 });
 
 test('browser login uses an HttpOnly cookie, rejects CSRF origins, and clears revoked sessions on logout', { skip: !canRun }, async () => {
@@ -302,6 +410,52 @@ test('dashboard summaries use the live role and task scope for all four roles', 
   assert.ok(adminSummary.body.data.totalUsers >= 5);
 });
 
+test('scheme-scoped lookups do not disclose unassigned evidence rules, users, or assignee schemes', { skip: !canRun }, async () => {
+  const foreignOnlyWorker = await User.create({
+    name: 'Foreign-only scheme worker', email: 'foreign.only.worker@example.test', passwordHash: worker.passwordHash,
+    role: 'Worker', schemes: [foreignSchemeTask.scheme], jurisdiction: worker.jurisdiction,
+  });
+  const multiSchemeWorker = await User.create({
+    name: 'Multi-scheme visible worker', email: 'multi.scheme.worker@example.test', passwordHash: worker.passwordHash,
+    role: 'Worker', schemes: [scheme._id, foreignSchemeTask.scheme], jurisdiction: worker.jurisdiction,
+  });
+
+  const authorizedRequirements = await request(app).get(`/api/evidence/requirements/${scheme.code}`).set('Authorization', `Bearer ${supervisorToken}`);
+  assert.equal(authorizedRequirements.status, 200, authorizedRequirements.text);
+  const unauthorizedRequirements = await request(app).get(`/api/evidence/requirements/${String(foreignSchemeTask.scheme)}`).set('Authorization', `Bearer ${supervisorToken}`);
+  assert.equal(unauthorizedRequirements.status, 403, unauthorizedRequirements.text);
+
+  const options = await request(app).get('/api/tasks/meta/options').set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(options.status, 200, options.text);
+  const optionIds = options.body.data.supervisors.map((user) => String(user.id));
+  assert.equal(optionIds.includes(String(foreignOnlyWorker._id)), false, 'assignee options exclude users with no shared scheme');
+  const visibleOption = options.body.data.supervisors.find((user) => String(user.id) === String(multiSchemeWorker._id));
+  assert.ok(visibleOption, 'same-scope user with one shared scheme remains selectable');
+  assert.deepEqual(visibleOption.schemeIds.map(String), [String(scheme._id)], 'assignee option does not disclose additional scheme grants');
+
+  const users = await request(app).get('/api/users?limit=200').set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(users.status, 200, users.text);
+  const userRows = users.body.data.items;
+  assert.equal(userRows.some((user) => user.email === foreignOnlyWorker.email), false);
+  const visibleUser = userRows.find((user) => user.email === multiSchemeWorker.email);
+  assert.ok(visibleUser);
+  assert.deepEqual(visibleUser.schemeIds, [String(scheme._id)]);
+  const visibleDetail = await request(app).get(`/api/users/${multiSchemeWorker._id}`).set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(visibleDetail.status, 200, visibleDetail.text);
+  assert.deepEqual(visibleDetail.body.data.schemeIds, [String(scheme._id)]);
+  assert.equal((await request(app).get(`/api/users/${foreignOnlyWorker._id}`).set('Authorization', `Bearer ${officerToken}`)).status, 403);
+
+  const visibleSchemes = await request(app).get('/api/schemes').set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(visibleSchemes.status, 200, visibleSchemes.text);
+  assert.deepEqual(visibleSchemes.body.data.map((item) => String(item._id)), [String(scheme._id)]);
+  const visibleWorkflows = await request(app).get('/api/workflows?history=true').set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(visibleWorkflows.status, 200, visibleWorkflows.text);
+  assert.ok(visibleWorkflows.body.data.length > 0);
+  assert.ok(visibleWorkflows.body.data.every((item) => String(item.scheme) === String(scheme._id)));
+  const foreignWorkflow = await request(app).get(`/api/workflows/${String(foreignSchemeTask.scheme)}`).set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(foreignWorkflow.status, 403, foreignWorkflow.text);
+});
+
 test('Worker task listing is assignment-scoped and IDOR detail access is denied', { skip: !canRun }, async () => {
   const ownList = await request(app).get('/api/tasks').set('Authorization', `Bearer ${token}`);
   assert.equal(ownList.status, 200, ownList.text);
@@ -311,6 +465,46 @@ test('Worker task listing is assignment-scoped and IDOR detail access is denied'
   const foreign = await Task.findOne({ assignedTo: otherWorker._id }).lean();
   const denied = await request(app).get(`/api/tasks/${foreign._id}`).set('Authorization', `Bearer ${token}`);
   assert.equal(denied.status, 403);
+});
+
+test('an assigned Worker cannot cross a district/block boundary through IDs or scoped lists', { skip: !canRun }, async () => {
+  const [misplaced, foreignDistrictTask] = await Task.create([
+    {
+      title: 'Mis-scoped assignment fixture', description: 'Deliberately inconsistent assignment for authorization regression',
+      scheme: scheme._id, worksite: { name: 'Foreign block site', lat: 13.1, lng: 77.8 },
+      jurisdiction: otherWorker.jurisdiction, assignedTo: worker._id, assignedBy: officer._id,
+      status: 'assigned', currentStage: { key: 'assignment', label: 'Assigned' }, workflow: task.workflow, workflowVersion: task.workflowVersion,
+    },
+    {
+      title: 'Foreign district assignment fixture', description: 'Deliberately inconsistent district assignment for authorization regression',
+      scheme: scheme._id, worksite: { name: 'Foreign district site', lat: 14.1, lng: 78.8 },
+      jurisdiction: { district: 'Other District', block: 'East', gramPanchayat: 'GP-X' }, assignedTo: worker._id, assignedBy: officer._id,
+      status: 'assigned', currentStage: { key: 'assignment', label: 'Assigned' }, workflow: task.workflow, workflowVersion: task.workflowVersion,
+    },
+  ]);
+  const misplacedEvidence = await Evidence.create({
+    task: misplaced._id, submittedBy: worker._id, storageKey: 'mis-scoped-evidence.jpg',
+    originalName: 'mis-scoped-evidence.jpg', mimeType: 'image/jpeg', sizeBytes: 100,
+    lat: 13.1, lng: 77.8, capturedAt: new Date(), status: 'submitted', purpose: 'original',
+  });
+  const misplacedIssue = await Issue.create({
+    task: misplaced._id, workflow: task.workflow, workflowVersion: task.workflowVersion,
+    raisedBy: worker._id, referenceNumber: 'KS-TEST-MIS-SCOPED', type: 'quality', severity: 'low',
+    description: 'Mis-scoped assignment issue fixture', status: 'open',
+  });
+
+  const list = await request(app).get('/api/tasks').set('Authorization', `Bearer ${token}`);
+  assert.equal(list.status, 200, list.text);
+  assert.equal(list.body.data.items.some((item) => String(item._id) === String(misplaced._id)), false, 'assigned-task query still applies block-level jurisdiction predicates');
+  assert.equal(list.body.data.items.some((item) => String(item._id) === String(foreignDistrictTask._id)), false, 'assigned-task query still applies district-level jurisdiction predicates');
+  assert.equal((await request(app).get(`/api/tasks/${misplaced._id}`).set('Authorization', `Bearer ${token}`)).status, 403);
+  assert.equal((await request(app).get(`/api/tasks/${foreignDistrictTask._id}`).set('Authorization', `Bearer ${token}`)).status, 403);
+  assert.equal((await request(app).get(`/api/evidence/task/${misplaced._id}`).set('Authorization', `Bearer ${token}`)).status, 403);
+  assert.equal((await request(app).get(`/api/evidence/file/${misplacedEvidence._id}`).set('Authorization', `Bearer ${token}`)).status, 403);
+  assert.equal((await request(app).get(`/api/issues/${misplacedIssue._id}`).set('Authorization', `Bearer ${token}`)).status, 403);
+  assert.equal((await request(app).post(`/api/tasks/${misplaced._id}/comments`).set('Authorization', `Bearer ${token}`).send({ body: 'Unauthorized cross-block comment' })).status, 403);
+  assert.equal((await request(app).patch(`/api/tasks/${misplaced._id}/status`).set('Authorization', `Bearer ${token}`).send({ status: 'in_progress' })).status, 403);
+  assert.equal((await request(app).post('/api/issues').set('Authorization', `Bearer ${token}`).send({ taskId: misplaced._id, type: 'quality', severity: 'low', description: 'Unauthorized cross-block issue' })).status, 403);
 });
 
 test('assigned Worker cannot cross scheme boundaries through tasks, evidence, issues, or reports', { skip: !canRun }, async () => {
@@ -339,6 +533,95 @@ test('assigned Worker cannot cross scheme boundaries through tasks, evidence, is
   const officerReport = await request(app).get('/api/reports/tasks.csv').set('Authorization', `Bearer ${officerToken}`);
   assert.equal(officerReport.status, 200, officerReport.text);
   assert.doesNotMatch(officerReport.text, /Other task|Cross-scheme assigned fixture/);
+});
+
+test('out-of-scope task and issue writes are denied and protected ownership fields cannot be reassigned', { skip: !canRun }, async () => {
+  const beforeTask = await Task.findById(otherTask._id).lean();
+  const crossJurisdictionEdit = await request(app).patch(`/api/tasks/${otherTask._id}`)
+    .set('Authorization', `Bearer ${officerToken}`).send({ title: 'Unauthorized cross-jurisdiction edit' });
+  assert.equal(crossJurisdictionEdit.status, 403, crossJurisdictionEdit.text);
+  const crossJurisdictionComment = await request(app).post(`/api/tasks/${otherTask._id}/comments`)
+    .set('Authorization', `Bearer ${token}`).send({ body: 'Unauthorized foreign comment' });
+  assert.equal(crossJurisdictionComment.status, 403, crossJurisdictionComment.text);
+  const crossAssignmentStart = await request(app).patch(`/api/tasks/${otherTask._id}/status`)
+    .set('Authorization', `Bearer ${token}`).send({ status: 'in_progress' });
+  assert.equal(crossAssignmentStart.status, 403, crossAssignmentStart.text);
+  assert.equal((await Task.findById(otherTask._id).lean()).title, beforeTask.title, 'denied ID-based writes leave foreign task unchanged');
+
+  const protectedTaskFields = {
+    scheme: foreignSchemeTask.scheme,
+    jurisdiction: { district: 'Changed district' },
+    assignedBy: worker._id,
+    workflow: foreignSchemeTask.workflow,
+    workflowVersion: 999,
+    status: 'closed',
+    currentStage: { key: 'complete', label: 'Complete' },
+    assignmentHistory: [],
+    statusHistory: [],
+  };
+  const protectedWrite = await request(app).patch(`/api/tasks/${task._id}`)
+    .set('Authorization', `Bearer ${officerToken}`).send(protectedTaskFields);
+  assert.equal(protectedWrite.status, 422, protectedWrite.text);
+  const afterProtectedWrite = await Task.findById(task._id).lean();
+  assert.equal(String(afterProtectedWrite.scheme), String(scheme._id));
+  assert.equal(String(afterProtectedWrite.assignedTo), String(worker._id));
+  assert.equal(afterProtectedWrite.status, 'assigned');
+
+  const foreignIssueBefore = await Issue.findById(otherTaskIssue._id).lean();
+  const foreignAction = await require('../../models/CorrectiveAction').create({
+    issue: otherTaskIssue._id, assignedTo: otherWorker._id, assignedBy: officer._id,
+    description: 'Foreign corrective-action authorization fixture', status: 'submitted',
+  });
+  const foreignEvidenceDecision = await request(app).post(`/api/issues/evidence/${otherTaskEvidence._id}/decision`)
+    .set('Authorization', `Bearer ${officerToken}`).send({ decision: 'validated' });
+  assert.equal(foreignEvidenceDecision.status, 403, foreignEvidenceDecision.text);
+  const foreignEvidenceFlag = await request(app).post(`/api/issues/evidence/${otherTaskEvidence._id}/flag`)
+    .set('Authorization', `Bearer ${officerToken}`).send({ reason: 'Unauthorized foreign evidence flag' });
+  assert.equal(foreignEvidenceFlag.status, 403, foreignEvidenceFlag.text);
+  const foreignAssignees = await request(app).get(`/api/issues/${otherTaskIssue._id}/assignees`).set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(foreignAssignees.status, 403, foreignAssignees.text);
+  const foreignEscalation = await request(app).post(`/api/issues/${otherTaskIssue._id}/escalate`)
+    .set('Authorization', `Bearer ${officerToken}`).send({ targetRole: 'Supervisor', note: 'Unauthorized foreign escalation' });
+  assert.equal(foreignEscalation.status, 403, foreignEscalation.text);
+  const foreignVerification = await request(app).post(`/api/issues/corrective-actions/${foreignAction._id}/verify`)
+    .set('Authorization', `Bearer ${officerToken}`).send({ decision: 'verified', note: 'Unauthorized foreign verification' });
+  assert.equal(foreignVerification.status, 403, foreignVerification.text);
+  const foreignActionSubmit = await request(app).post(`/api/issues/corrective-actions/${foreignAction._id}/submit`)
+    .set('Authorization', `Bearer ${token}`).send({ progressNote: 'Unauthorized submission' });
+  assert.equal(foreignActionSubmit.status, 403, foreignActionSubmit.text);
+  const foreignCorrectiveUpload = await request(app).post(`/api/issues/corrective-actions/${foreignAction._id}/evidence`)
+    .set('Authorization', `Bearer ${token}`).send({});
+  assert.equal(foreignCorrectiveUpload.status, 403, foreignCorrectiveUpload.text);
+
+  const foreignAssignment = await request(app).post(`/api/issues/${otherTaskIssue._id}/assign`)
+    .set('Authorization', `Bearer ${officerToken}`).send({ assigneeId: foreignOfficer._id });
+  assert.equal(foreignAssignment.status, 403, foreignAssignment.text);
+  const foreignActionCreate = await request(app).post(`/api/issues/${otherTaskIssue._id}/corrective-actions`)
+    .set('Authorization', `Bearer ${officerToken}`).send({ description: 'Unauthorized foreign corrective action' });
+  assert.equal(foreignActionCreate.status, 403, foreignActionCreate.text);
+  const afterForeignIssue = await Issue.findById(otherTaskIssue._id).lean();
+  assert.equal(String(afterForeignIssue.routedTo || ''), String(foreignIssueBefore.routedTo || ''));
+  assert.equal(afterForeignIssue.status, foreignIssueBefore.status);
+});
+
+test('notification list and ID-based read updates are bound to the recipient account', { skip: !canRun }, async () => {
+  const Notification = require('../../models/Notification');
+  const [ownNotification, foreignNotification] = await Notification.create([
+    { user: worker._id, type: 'system', title: 'Own recipient scope fixture', message: 'Visible only to worker one' },
+    { user: otherWorker._id, type: 'system', title: 'Foreign recipient scope fixture', message: 'Never visible to worker one' },
+  ]);
+  const listed = await request(app).get('/api/notifications?limit=100').set('Authorization', `Bearer ${token}`);
+  assert.equal(listed.status, 200, listed.text);
+  const ids = listed.body.data.items.map((item) => String(item._id));
+  assert.ok(ids.includes(String(ownNotification._id)));
+  assert.equal(ids.includes(String(foreignNotification._id)), false);
+
+  const forbidden = await request(app).patch(`/api/notifications/${foreignNotification._id}/read`).set('Authorization', `Bearer ${token}`);
+  assert.equal(forbidden.status, 404, 'foreign notification IDs are indistinguishable from missing records');
+  assert.equal((await Notification.findById(foreignNotification._id).lean()).isRead, false);
+  const ownRead = await request(app).patch(`/api/notifications/${ownNotification._id}/read`).set('Authorization', `Bearer ${token}`);
+  assert.equal(ownRead.status, 200, ownRead.text);
+  assert.equal(ownRead.body.data.isRead, true);
 });
 
 test('Worker can report an issue for own assignment but cannot use another task ID', { skip: !canRun }, async () => {
@@ -580,8 +863,23 @@ test('password change validates the current secret and revokes active sessions',
 });
 
 test('user can update only their own display name', { skip: !canRun }, async () => {
-  const denied = await request(app).patch('/api/users/me/profile').set('Authorization', `Bearer ${token}`).send({ name: 'Worker One Updated', role: 'Admin' });
-  assert.equal(denied.status, 422);
+  for (const protectedFields of [
+    { role: 'Admin' },
+    { email: 'takeover@example.test' },
+    { schemes: [] },
+    { jurisdiction: { district: 'Other district' } },
+    { isActive: false },
+  ]) {
+    const denied = await request(app).patch('/api/users/me/profile').set('Authorization', `Bearer ${token}`).send(protectedFields);
+    assert.equal(denied.status, 422, `self-profile rejects ${Object.keys(protectedFields).join(',')}`);
+  }
+  const protectedAdminFields = await request(app).patch(`/api/users/${worker._id}`)
+    .set('Authorization', `Bearer ${adminToken}`).send({ passwordHash: 'attacker-controlled', isActive: false });
+  assert.equal(protectedAdminFields.status, 422, protectedAdminFields.text);
+  const safeUser = await User.findById(worker._id).select('+passwordHash').lean();
+  assert.notEqual(safeUser.passwordHash, 'attacker-controlled');
+  assert.equal(safeUser.isActive, true);
+
   const updated = await request(app).patch('/api/users/me/profile').set('Authorization', `Bearer ${token}`).send({ name: 'Worker One Updated' });
   assert.equal(updated.status, 200, updated.text);
   assert.equal(updated.body.data.name, 'Worker One Updated');

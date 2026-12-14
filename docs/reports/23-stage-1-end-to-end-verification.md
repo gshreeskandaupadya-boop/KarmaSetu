@@ -1,0 +1,63 @@
+# Stage 1 end-to-end verification
+
+**Status: IN PROGRESS — exact-head CI execution pending.** Existing Playwright-core script runs the production Vite preview, Express API and isolated MongoDB fixture database in one browser journey. The test is not a mocked component test. It is configured to fail if Chromium or an `_test` database URI is missing; it does not silently skip browser coverage.
+
+## Browser journey inventory
+
+File: `client/tests/e2e/permission-matrix.browser.mjs` (`npm --prefix client run test:e2e`). The following assertions are encoded in the current worktree; they are not marked passed until exact-head CI reports the browser step successful.
+
+### Authentication and security
+
+- Invalid email/password: generic error, remains on login; browser does not write a bearer token to localStorage.
+- Malformed HttpOnly cookie: direct protected Admin URL redirects to login; cached identity is absent and `/api/auth/me` returns 401.
+- Validly signed but expired HttpOnly cookie: direct protected URL redirects to login and protected API rejects it with 401.
+- Cookie login assertions: HttpOnly, SameSite=Lax, `/api` path, no JWT in login JSON.
+- Four roles: valid login, role-specific landing, `/api/auth/me` session revalidation, scoped task API, authorized user listing where role allows, refresh with valid cookie, and logout; after logout local identity is cleared and `/api/auth/me` returns 401.
+- Anonymous API rejection and restricted Admin permission route direct navigation.
+- Server error/network failure: Admin dashboard loading indication, recoverable 500/network UI, no stack/secret/token disclosure.
+
+### Admin
+
+- Sign in and view Admin dashboard; open tasks/audit links are present.
+- Permission matrix renders every role × resource × action cell; Admin changes Worker grants, saves, reloads, checks audit record, verifies Worker API denial, then restores default grants.
+- Admin creates a system-wide Admin with no artificial scheme assignment, edits profile, activates/deactivates, resets password, verifies new login and logout.
+- Admin creates a scoped Worker through the UI with JJM + district/block/GP; persisted record is checked. Edits that account to Supervisor and changes block; API confirms role/scope persistence and access-change session revocation.
+- Admin user list pagination and phone-width layout; profile update; password change invalidates session, allows re-login, then restores the synthetic fixture credential.
+
+### Supervisor
+
+- Sign in to `/supervisor`, refresh with valid session, view dashboard, reach scoped work API and permitted user list, attempt direct Admin permission navigation/API and receive restricted/403 response, then logout and verify session cleanup.
+- API fixture tests exercise assignment, scheme and jurisdiction restrictions on Supervisor task access; the E2E does not fabricate later-stage work features.
+
+### Officer
+
+- Sign in to `/officer`, refresh with valid session, access task and issue-scoped resources, review cross-jurisdiction task/evidence/issue IDs and scoped report output, verify Admin controls inaccessible, then logout and verify session cleanup.
+- Direct API IDOR cases are also defined in MongoDB integration tests; browser assertions include cross-scope task/evidence/issue detail and export examples.
+
+### Worker
+
+- Sign in to `/worker`, view assigned task, verify foreign task absent, verify own assigned resources available, and foreign scheme/jurisdiction IDs denied; verify administrative user/permission APIs unavailable, then logout and verify session cleanup.
+- The Worker path does not create or perform a later-stage workflow beyond existing task/issue functions.
+
+### Responsive behavior
+
+- Login, Admin dashboard/shell and Admin user administration at 390×844, 768×1024, and 1440×900 as defined; horizontal overflow and key controls are asserted.
+- This is a targeted responsive smoke test, not WCAG certification or exhaustive assistive-technology testing.
+
+## Encoded journeys not yet present or not complete
+
+- No automated browser multipart upload → evidence preview → Officer decision → issue/corrective-action verification/closure journey; those workflows are beyond the present Stage 1 acceptance suite and some remain separate tracker gaps.
+- No browser IndexedDB/offline/reconnect/conflict/quota journey.
+- No live browser verification of production TLS, ingress HSTS/CSP, browser SameSite across separately hosted origins, backup/restore, or mobile device/geolocation accuracy.
+- No generic system settings journey is applicable: standalone S1-21/ADMIN-09 general settings are excluded by explicit product-owner decision. Existing purpose-specific administration screens remain.
+
+## Results and blockers
+
+- **Current worktree source:** browser script syntax check passed locally (`node --check client/tests/e2e/permission-matrix.browser.mjs`).
+- **Local browser run:** BLOCKED — this sandbox has no system Chromium executable and no local MongoDB service. The script itself refuses missing Chromium or non-`_test` DB; no skip is counted as pass.
+- **Current exact-head CI:** PENDING. Record the workflow run URL, exact tested SHA, process result, pass/fail/skip counts if log artifact is available, and the specific browser-step result after CI completes. If artifacts are inaccessible, state only the successful/failed job-step conclusion and mark exact assertion totals unavailable.
+- **Earlier CI evidence:** historical runs documented in report 21 apply only to their listed SHAs. They do not verify the current worktree changes.
+
+## Next action
+
+Run the expanded browser suite on the exact implementation commit with CI's MongoDB 7 `_test` service and Chromium. Diagnose and fix any real failure without deleting or weakening assertions; rerun and record exact-head evidence.
