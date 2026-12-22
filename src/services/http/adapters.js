@@ -63,6 +63,38 @@ export const authHttp = {
   },
 };
 
+/**
+ * Self-service account adapter (HTTP) — GET /me, PATCH /me, POST /me/password.
+ * The server enforces the same contract as the mock adapter: PATCH /me only
+ * accepts `phone` and `language` for the signed-in user; role / scope /
+ * identity / status attempts are answered 403 (Admin-only, via PATCH
+ * /users/:id), and password changes use the app-wide password rules.
+ * The adapter forwards the payload unchanged so the server stays the
+ * permission authority; the Account page only ever sends phone/language.
+ */
+export const meHttp = {
+  async getMe() {
+    const res = await httpRequest({ method: 'GET', url: '/me' });
+    const data = unwrap(res);
+    return data?.user || data;
+  },
+  async updateMe(patch = {}) {
+    const res = await httpRequest({ method: 'PATCH', url: '/me', data: patch });
+    const d = unwrap(res);
+    return d?.user || d;
+  },
+  async changeMyPassword(payload = {}) {
+    const body = {
+      currentPassword: payload.currentPassword || payload.temporaryPassword || '',
+      newPassword: payload.newPassword || '',
+    };
+    if (payload.confirmPassword !== undefined) body.confirmPassword = payload.confirmPassword;
+    const res = await httpRequest({ method: 'POST', url: '/me/password', data: body });
+    const data = unwrap(res) || {};
+    return { ok: true, user: data.user || data, message: data.message };
+  },
+};
+
 export const userHttp = {
   async listUsers(filters = {}) {
     const res = await httpRequest({ method: 'GET', url: '/users', params: buildParams(filters) });

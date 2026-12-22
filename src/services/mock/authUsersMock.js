@@ -5,6 +5,7 @@ import { publicUser, assertRole, computeUserStatus, openCountForWorker } from '.
 import { ApiError, conflictError, forbiddenError, notFoundError, validationError } from '../errors';
 import { ROLES, VILLAGES } from '../shared/constants';
 import { passwordRules } from '../shared/evidenceRules';
+import { validateAccountPatch, validatePasswordChange, normalizePhone } from '../shared/accountRules';
 
 const MAX_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 60 * 1000; // 60-second timed lock
@@ -222,6 +223,105 @@ export const authMock = {
   },
 };
 
+/**
+ * Self-service account adapter (mock) — GET /me, PATCH /me, POST /me/password.
+ *
+ * Mirrors the HTTP adapter (`meHttp`) and the Express `/api/me` routes:
+ * every call acts only on the signed-in user's own record, and Admin-only
+ * fields (role, village/block scope, name, employee ID, status) are
+ * rejected with 403 — they can only change via the Admin user-management
+ * endpoint (`userMock.updateUser`). Password changes use the same
+ * `passwordRules` as the set-password flow.
+ */
+export const accountMock = {
+  async getMe() {
+    await mockDelay();
+    const actor = await requireActor();
+    const db = await getDb();
+    const tasks = await db.getAll('tasks');
+    return publicUser(actor, openCountForWorker(tasks, actor.id));
+  },
+
+  async updateMe(patch = {}) {
+    await mockDelay();
+    const actor = await requireActor();
+    const { clean, fieldErrors, privileged } = validateAccountPatch(patch);
+    if (privileged.length) {
+      throw new ApiError({
+        status: 403,
+        code: 'ADMIN_ONLY_FIELD',
+        message:
+          'Only an Admin can change your role or scope. Your role, village/block scope, name, employee ID and account status cannot be changed here.',
+      });
+    }
+    if (Object.keys(fieldErrors).length) {
+      throw validationError('Please check your account details.', fieldErrors);
+    }
+    return withMutex(async () => {
+      const db = await getDb();
+      const user = await db.get('users', actor.id);
+      if (!user) throw notFoundError('Account not found.');
+      const changedFields = [];
+      if ('phone' in clean && clean.phone !== user.phone) {
+        user.phone = clean.phone;
+        changedFields.push('phone');
+      }
+      if ('language' in clean && clean.language !== user.language) {
+        user.language = clean.language;
+        changedFields.push('language');
+      }
+      await db.put('users', user);
+      await appendAuditInternal({
+        action: 'account.updated',
+        label: 'Account details updated',
+        entityType: 'User',
+        entityId: user.id,
+        actorId: user.id,
+        actorName: user.name,
+        payload: { changedFields },
+      });
+      storeSession(localStorage.getItem('karmasetu_token'), user);
+      emitDataChange('account-updated');
+      return publicUser(user, openCountForWorker(await db.getAll('tasks'), user.id));
+    });
+  },
+
+  async changeMyPassword(payload = {}) {
+    await mockDelay();
+    const { fieldErrors } = validatePasswordChange(payload);
+    if (Object.keys(fieldErrors).length) {
+      throw validationError('Please check your password details.', fieldErrors);
+    }
+    return withMutex(async () => {
+      const actor = await requireActor({ allowPasswordChange: true });
+      const currentPassword = String(payload.currentPassword ?? payload.temporaryPassword ?? '');
+      const newPassword = String(payload.newPassword ?? '');
+      if (actor.passwordHash !== passwordHash(actor.username, currentPassword)) {
+        throw validationError('Please check your password details.', {
+          currentPassword: 'Current password is incorrect',
+        });
+      }
+      const db = await getDb();
+      actor.passwordHash = passwordHash(actor.username, newPassword);
+      actor.mustChangePassword = false;
+      actor.failedAttempts = 0;
+      actor.lockUntil = 0;
+      await db.put('users', actor);
+      await appendAuditInternal({
+        action: 'account.password_changed',
+        label: 'Password changed',
+        entityType: 'User',
+        entityId: actor.id,
+        actorId: actor.id,
+        actorName: actor.name,
+        payload: {},
+      });
+      storeSession(localStorage.getItem('karmasetu_token'), actor);
+      return { ok: true, user: publicUser(actor), message: 'Password updated' };
+    });
+  },
+};
+
 export const userMock = {
   async listUsers(filters = {}) {
     await mockDelay();
@@ -350,6 +450,8 @@ export const userMock = {
         role,
         villages: role === 'Admin' ? [] : villages,
         scopeLabel,
+        phone: normalizePhone(data.phone) || '',
+        language: data.language === 'hi' ? 'hi' : 'en',
         schemeIds: Array.isArray(data.schemeIds) && data.schemeIds.length ? data.schemeIds : ['sch-vbgramg', 'sch-jjm', 'sch-sbmg'],
         isActive: true,
         mustChangePassword: true,

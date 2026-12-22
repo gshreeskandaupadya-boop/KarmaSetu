@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Users,
+  User,
   Layers,
   GitBranch,
   ClipboardList,
@@ -370,15 +371,20 @@ export function AppShell({ children }) {
                 <button type="button" onClick={() => setLang('hi')} className={`rounded px-1.5 py-1 ${lang === 'hi' ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'text-muted'}`}>HI</button>
               </div>
               <NotificationBell />
-              <div className="hidden items-center gap-2 pl-1 xl:flex">
+              <Link
+                to="/account"
+                aria-label={t('myAccount')}
+                title={t('myAccount')}
+                className="hidden items-center gap-2 pl-1 md:flex"
+              >
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E8F4F3] text-xs font-bold text-[#0F5E59]">
                   {initials(user?.name, role)}
                 </span>
-                <div className="max-w-[120px] leading-tight">
-                  <p className="truncate text-xs font-semibold text-[#16212B]">{user?.name}</p>
-                  <p className="text-[11px] text-muted">{role}</p>
-                </div>
-              </div>
+                <span className="hidden max-w-[120px] leading-tight xl:block">
+                  <span className="block truncate text-xs font-semibold text-[#16212B]">{user?.name}</span>
+                  <span className="block text-[11px] text-muted">{role}</span>
+                </span>
+              </Link>
               <button
                 type="button"
                 onClick={doLogout}

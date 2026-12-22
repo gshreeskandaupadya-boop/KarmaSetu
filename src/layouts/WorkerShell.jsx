@@ -34,12 +34,16 @@ export function WorkerShell({ children }) {
     { label: t('tasks') === 'कार्य' ? 'Tasks' : 'Tasks', labelHi: 'कार्य', text: lang === 'hi' ? 'कार्य' : 'Tasks', path: '/worker', icon: ClipboardList },
     { label: t('sync'), text: t('sync'), path: '/worker/sync', icon: RefreshCw },
     { label: t('alerts'), text: t('alerts'), path: '/worker/alerts', icon: Bell },
-    { label: t('me'), text: t('me'), path: '/worker/me', icon: User },
+    // The Me tab opens the shared Account page.
+    { label: t('me'), text: t('me'), path: '/account', icon: User },
   ];
 
   const isTabActive = (path) => {
     if (path === '/worker') {
       return location.pathname === '/worker' || location.pathname.startsWith('/worker/tasks');
+    }
+    if (path === '/account') {
+      return location.pathname === '/account' || location.pathname === '/worker/me';
     }
     return location.pathname.startsWith(path);
   };
@@ -48,6 +52,7 @@ export function WorkerShell({ children }) {
     location.pathname === '/worker' ||
     location.pathname === '/worker/sync' ||
     location.pathname === '/worker/alerts' ||
+    location.pathname === '/account' ||
     location.pathname === '/worker/me';
 
   const headerTitle =
@@ -57,8 +62,8 @@ export function WorkerShell({ children }) {
         ? t('sync')
         : location.pathname.startsWith('/worker/alerts')
           ? t('alerts')
-          : location.pathname.startsWith('/worker/me')
-            ? t('me')
+          : location.pathname === '/account' || location.pathname === '/worker/me'
+            ? t('myAccount')
             : location.pathname.includes('/evidence')
               ? t('addEvidence')
               : location.pathname.startsWith('/worker/tasks')

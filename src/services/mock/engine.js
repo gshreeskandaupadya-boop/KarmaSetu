@@ -42,6 +42,8 @@ export function publicUser(user, openTaskCount = 0) {
     role: user.role,
     scopeLabel: user.scopeLabel || (user.role === 'Admin' ? 'All schemes' : (user.villages || []).join(', ')),
     villages: Array.isArray(user.villages) ? [...user.villages] : [],
+    phone: typeof user.phone === 'string' ? user.phone : '',
+    language: user.language === 'hi' ? 'hi' : 'en',
     schemeIds: Array.isArray(user.schemeIds) ? [...user.schemeIds] : [],
     isActive: user.isActive !== false,
     status,

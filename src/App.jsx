@@ -17,8 +17,8 @@ import {
   WorkerTaskDetailPage,
   SyncQueuePage,
   WorkerAlertsPage,
-  WorkerMePage,
 } from './pages/WorkerPages';
+import { AccountPage } from './pages/AccountPage';
 import { SupervisorQueuePage, ReviewPage, FieldTeamPage } from './pages/SupervisorPages';
 import {
   IssuesListPage,
@@ -146,7 +146,11 @@ function AppRoutes() {
       <Route path="/worker/sync" element={<Guard roles={['Worker']} shell="worker"><SyncQueuePage /></Guard>} />
       <Route path="/sync" element={<Guard roles={['Worker']} shell="worker"><SyncQueuePage /></Guard>} />
       <Route path="/worker/alerts" element={<Guard roles={['Worker']} shell="worker"><WorkerAlertsPage /></Guard>} />
-      <Route path="/worker/me" element={<Guard roles={['Worker']} shell="worker"><WorkerMePage /></Guard>} />
+      {/* The old Worker "Me" tab now opens the shared Account page. */}
+      <Route path="/worker/me" element={<Navigate to="/account" replace />} />
+
+      {/* Account — all four roles, role-aware shell (WorkerShell for Workers) */}
+      <Route path="/account" element={<Guard roles={ALL_ROLES} shell="auto"><AccountPage /></Guard>} />
 
       {/* Issues & corrective actions */}
       <Route path="/issues" element={<Guard roles={['Officer', 'Supervisor', 'Worker']} shell="auto"><IssuesListPage /></Guard>} />

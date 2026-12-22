@@ -27,24 +27,24 @@ const VIEWPORTS = [
 
 const ROLE_ROUTES = {
   Admin: [
-    '/admin/overview', '/admin/users', '/schemes', '/workflows', '/audit', '/reports',
+    '/admin/overview', '/admin/users', '/schemes', '/workflows', '/audit', '/reports', '/account',
     '/admin/tasks/KS-1042', '/issues', '/notifications', '/officer', '/no-such-page',
   ],
   Officer: [
     '/officer', '/tasks', '/tasks/new', '/tasks/KS-1042', '/tasks/KS-1028/closure',
     '/officer/tasks/KS-1042/close', '/issues', '/issues/ISS-201', '/issues?tab=grievances',
-    '/corrective-actions', '/corrective-actions/CA-80', '/reports', '/audit', '/notifications',
+    '/corrective-actions', '/corrective-actions/CA-80', '/reports', '/audit', '/notifications', '/account',
     '/admin/overview', '/no-such-route',
   ],
   Supervisor: [
     '/supervisor', '/tasks', '/tasks/KS-1043', '/supervisor/review/KS-1043', '/review/KS-1040',
     '/issues', '/issues/ISS-201', '/corrective-actions', '/corrective-actions/CA-80',
-    '/corrective-actions/CA-75/verify', '/supervisor/verify/KS-1054', '/field-team',
+    '/corrective-actions/CA-75/verify', '/supervisor/verify/KS-1054', '/field-team', '/account',
     '/reports', '/audit', '/notifications', '/officer',
   ],
   Worker: [
     '/worker', '/worker/tasks/KS-1042', '/worker/tasks/KS-1042/evidence', '/worker/tasks/KS-1031',
-    '/worker/sync', '/worker/alerts', '/worker/me', '/issues', '/notifications',
+    '/worker/sync', '/worker/alerts', '/worker/me', '/account', '/issues', '/notifications',
     '/admin/users', '/officer', '/nonexistent-page',
   ],
 };
