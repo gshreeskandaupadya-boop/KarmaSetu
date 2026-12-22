@@ -36,6 +36,11 @@ const userSchema = new Schema(
     role: { type: String, enum: APP_ROLES, required: true, index: true },
     schemes: [{ type: Schema.Types.ObjectId, ref: 'Scheme', index: true }],
     jurisdiction: { type: jurisdictionSchema, default: () => ({}) },
+    // Self-service profile fields (GET/PATCH /api/me). Role and scope
+    // (jurisdiction) are Admin-managed and are never writable via /api/me.
+    employeeId: { type: String, trim: true, maxlength: 50, default: '' },
+    phone: { type: String, trim: true, maxlength: 20, default: '' },
+    language: { type: String, enum: ['en', 'hi'], default: 'en' },
     isActive: { type: Boolean, default: true },
     // Password-reset workflow (Module 1). Only the hash is stored; the raw
     // token is never persisted. Email delivery is optional (see auth

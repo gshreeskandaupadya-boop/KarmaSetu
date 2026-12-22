@@ -28,6 +28,38 @@ This is the REST contract implemented by the HTTP adapters in `src/services/http
 | `GET /auth/me` | — | Current `publicUser` object. |
 | `POST /auth/change-password` | `{ currentPassword, newPassword }` (service `temporaryPassword` is sent as `currentPassword`) | `{ ok, user }`. Password must be ≥10 chars with letter, number and symbol and different from old password. |
 
+### 1A. My account (`meHttp`, mock `accountMock`) — `/account` page
+
+Self-service endpoints for the signed-in user only (all four roles). There is
+no `:id` variant: every call acts on the authenticated caller. `GET /auth/me`
+(§1) remains the raw session lookup; `GET /me` is the Account-page profile.
+
+| Method & path | Body | Returns / notes |
+| --- | --- | --- |
+| `GET /me` | — | Account profile (shape below). `401` when not signed in. |
+| `PATCH /me` | `{ phone?, language? }` only | Updated profile. `phone` is normalised to `+91XXXXXXXXXX` (10-digit Indian mobile starting 6–9; blank clears it); `language` is `en` or `hi`. `422` with `fieldErrors` on invalid values. **Any other field — `role`, `villages`, `scope`/`scopeLabel`, `name`, `username`, `employeeId`, `isActive`/`status` — is rejected with `403` (`ADMIN_ONLY_FIELD`), never silently ignored.** Role / scope changes go through Admin-only `PATCH /users/:id` (§2). |
+| `POST /me/password` | `{ currentPassword, newPassword, confirmPassword? }` | `{ ok, user }`. Same rules as `POST /auth/change-password`: new password ≥ 10 characters with at least one number and one symbol, different from the current password; `confirmPassword` (when sent) must match. Wrong current password, weak password, same-as-current or mismatched confirm → `422` with `fieldErrors` keyed by `currentPassword`/`newPassword`/`confirmPassword`. The caller's own session stays valid; other active sessions are revoked (HTTP backend). |
+
+Account profile shape (`GET /me` / `PATCH /me` response):
+
+```json
+{
+  "id": "usr_…", "name": "Meena Devi", "username": "worker.demo", "employeeId": "worker.demo",
+  "role": "Worker", "villages": ["Rampur"], "scopeLabel": "Rampur",
+  "phone": "+919876543210", "language": "en",
+  "isActive": true, "status": "active", "statusLabel": "Active",
+  "mustChangePassword": false, "openTaskCount": 3, "lastLoginAt": "…", "createdAt": "…", "initials": "MD"
+}
+```
+
+`status` is `active` \| `locked` \| `inactive` (derived from `isActive` and lock
+state). Name, employee ID, role, village/block scope (`villages`/`scopeLabel`)
+and account status are read-only on the Account page. Workers additionally see
+their online status and pending uploads, which come from the **client-side**
+offline queue (`GET /sync/queue`, §5) — signing out never deletes queued
+uploads or saved drafts, and the page warns Workers with unsynced uploads
+before logging out.
+
 ### 2. Users & villages (`userHttp`, Admin only for management)
 
 | Method & path | Body / params | Notes |

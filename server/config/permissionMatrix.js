@@ -2,7 +2,7 @@ const ROLES = ['Admin', 'Officer', 'Supervisor', 'Worker'];
 const ACTIONS = ['read', 'create', 'update', 'delete'];
 const RESOURCES = [
   'admin', 'audit', 'auth', 'correctiveActions', 'dashboard', 'evidence',
-  'issues', 'notifications', 'permissions', 'reports', 'schemes', 'tasks',
+  'issues', 'me', 'notifications', 'permissions', 'reports', 'schemes', 'tasks',
   'users', 'workflows',
 ];
 
@@ -12,17 +12,17 @@ const DEFAULT_GRANTS = {
   Admin: Object.fromEntries(RESOURCES.map((resource) => [resource, ACTIONS])),
   Officer: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read'],
-    issues: ['read', 'create'], notifications: ['read', 'update'], reports: ['read'],
+    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
     schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
   },
   Supervisor: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
-    issues: ['read', 'create'], notifications: ['read', 'update'], reports: ['read'],
+    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
     schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
   },
   Worker: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
-    issues: ['read', 'create'], notifications: ['read', 'update'], reports: ['read'],
+    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
     schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read']
   },
 };

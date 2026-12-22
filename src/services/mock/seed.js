@@ -178,6 +178,8 @@ export async function seedDatabase() {
     role,
     villages,
     scopeLabel,
+    phone: ['+919876543210', '+919876543211', '+919876543212', '+919876543213', '+919876543214', '+919876543215', '+919876543216', '+919876543217', '+919876543218'][idx] || '',
+    language: 'en',
     schemeIds: role === 'Admin' ? ['sch-vbgramg', 'sch-jjm', 'sch-sbmg'] : ['sch-vbgramg', 'sch-jjm', 'sch-sbmg'],
     isActive,
     mustChangePassword: false,
