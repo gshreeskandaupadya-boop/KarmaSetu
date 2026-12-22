@@ -34,6 +34,8 @@ Thumbs.db
 # test / tooling
 coverage/
 .cache/
+test-results/
+playwright-report/
 
 # coordination artefacts (must never land in the main repo once the folders
 # have been copied to the repo root; they are committed only on the
