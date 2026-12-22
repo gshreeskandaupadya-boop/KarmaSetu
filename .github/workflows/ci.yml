@@ -1,0 +1,113 @@
+name: KarmaSetu quality gates
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      KARMASETU_TEST_MONGO_URI: mongodb://127.0.0.1:27017/karmasetu_test
+      JWT_SECRET: ci-only-test-secret-that-is-not-used-outside-tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            client/package-lock.json
+      - run: npm ci
+      - run: npm --prefix server ci
+      - run: npm --prefix client ci
+      - run: npm --prefix server run check
+      - name: Run server tests
+        run: |
+          set +e
+          npm --prefix server test > server-test.log 2>&1
+          test_status=$?
+          cat server-test.log
+          cat server-test.log >> "$GITHUB_STEP_SUMMARY"
+          if [ "$test_status" -ne 0 ]; then
+            node <<'NODE'
+          const fs = require('node:fs');
+          const log = fs.readFileSync('server-test.log', 'utf8');
+          const lines = log.split(/\r?\n/);
+          const failures = [];
+          for (let i = 0; i < lines.length; i += 1) {
+            if (!/^not ok \d+ - /.test(lines[i])) continue;
+            let end = i + 1;
+            while (end < lines.length && !/^# Subtest: /.test(lines[end]) && !/^1\.\./.test(lines[end])) end += 1;
+            failures.push(lines.slice(i, end).join('\n'));
+            i = end - 1;
+          }
+          if (!failures.length) {
+            const errorLines = [];
+            for (let i = 0; i < lines.length; i += 1) {
+              if (/\b(Error|Exception):/.test(lines[i])) errorLines.push(lines.slice(i, Math.min(i + 8, lines.length)).join('\n'));
+            }
+            failures.push(...errorLines.slice(0, 5));
+          }
+          if (!failures.length) failures.push(log.slice(-5000));
+          const escape = (value) => value.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A').replace(/:/g, '%3A').replace(/,/g, '%2C');
+          for (const [index, failure] of failures.entries()) {
+            const message = failure.slice(0, 5000);
+            console.log(`::error file=.github/workflows/ci.yml,line=1,title=Server test failure ${index + 1}::${escape(message)}`);
+          }
+          NODE
+          fi
+          exit "$test_status"
+      - name: Upload server test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-test-log
+          path: server-test.log
+          if-no-files-found: ignore
+      - run: npm --prefix client run build
+      - name: Run permission matrix browser tests
+        run: |
+          set +e
+          export CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)"
+          if [ -z "$CHROME_BIN" ] || [ ! -x "$CHROME_BIN" ]; then
+            echo "No executable Chrome/Chromium found on the CI runner."
+            test_status=1
+          else
+            npm --prefix client run test:e2e > browser-test.log 2>&1
+            test_status=$?
+            cat browser-test.log
+            cat browser-test.log >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$test_status" -ne 0 ]; then
+            node <<'NODE'
+          const fs = require('node:fs');
+          const log = fs.existsSync('browser-test.log') ? fs.readFileSync('browser-test.log', 'utf8') : 'No browser-test.log was produced.';
+          const escape = (value) => value.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A').replace(/:/g, '%3A').replace(/,/g, '%2C');
+          const message = log.slice(-6000) || 'Browser test failed without diagnostic output.';
+          console.log(`::error file=.github/workflows/ci.yml,line=1,title=Browser test failure::${escape(message)}`);
+          NODE
+          fi
+          exit "$test_status"
+      - name: Upload browser test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-log
+          path: browser-test.log
+          if-no-files-found: ignore
+      - run: npm --prefix server audit --omit=dev
+      - run: npm --prefix client audit

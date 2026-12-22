@@ -1,0 +1,103 @@
+const mongoose = require('mongoose');
+
+const { Schema } = mongoose;
+
+/**
+ * Task lifecycle statuses. The first three preserve Phase I behaviour;
+ * `validated` and `closed` complete the lifecycle (Modules 6/9):
+ *   assigned → in_progress → evidence_submitted → validated → closed
+ * The workflow *stage* (currentStage) is the fine-grained position driven
+ * by the workflow engine; `status` is the coarse operational state.
+ */
+const TASK_STATUS = ['assigned', 'in_progress', 'evidence_submitted', 'validated', 'closed'];
+const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
+
+const worksiteSchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    lat: { type: Number, required: true, min: -90, max: 90 },
+    lng: { type: Number, required: true, min: -180, max: 180 },
+  },
+  { _id: false }
+);
+
+const taskSchema = new Schema(
+  {
+    title: { type: String, required: true, trim: true },
+    description: { type: String, trim: true, default: '' },
+    scheme: { type: Schema.Types.ObjectId, ref: 'Scheme', required: true, index: true },
+    worksite: { type: worksiteSchema, required: true },
+    jurisdiction: {
+      type: new Schema(
+        {
+          district: { type: String, trim: true, default: '' },
+          block: { type: String, trim: true, default: '' },
+          gramPanchayat: { type: String, trim: true, default: '' },
+        },
+        { _id: false }
+      ),
+      default: () => ({}),
+    },
+    assignedTo: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    assignedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    priority: { type: String, enum: PRIORITIES, default: 'medium' },
+    deadline: { type: Date },
+    status: { type: String, enum: TASK_STATUS, default: 'assigned', index: true },
+    currentStage: {
+      key: { type: String, trim: true, default: '' },
+      label: { type: String, trim: true, default: '' },
+    },
+    // Pinned at creation: the workflow version that governs this task.
+    // Later workflow edits never retroactively change in-flight tasks (M3).
+    workflow: { type: Schema.Types.ObjectId, ref: 'WorkflowDefinition' },
+    workflowVersion: { type: Number, default: 1 },
+    // Simulated cross-scheme references only — no live NMMS / e-Shram calls.
+    externalRefs: {
+      nmmsRef: { type: String, trim: true, default: '' },
+      eShramRef: { type: String, trim: true, default: '' },
+      misRef: { type: String, trim: true, default: '' },
+    },
+    assignmentHistory: {
+      type: [
+        new Schema(
+          {
+            assignedTo: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+            assignedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+            at: { type: Date, default: Date.now },
+            note: { type: String, trim: true, maxlength: 500, default: '' },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
+    statusHistory: {
+      type: [
+        new Schema(
+          {
+            status: { type: String, enum: TASK_STATUS },
+            stageKey: { type: String, default: '' },
+            at: { type: Date, default: Date.now },
+            by: { type: Schema.Types.ObjectId, ref: 'User' },
+            note: { type: String, default: '' },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
+  },
+  { timestamps: true }
+);
+
+taskSchema.index({ scheme: 1, status: 1 });
+taskSchema.index({ 'jurisdiction.block': 1, 'jurisdiction.gramPanchayat': 1 });
+taskSchema.index({ assignedTo: 1, status: 1 });
+taskSchema.index({ 'externalRefs.nmmsRef': 1 });
+taskSchema.index({ 'externalRefs.eShramRef': 1 });
+taskSchema.index({ 'externalRefs.misRef': 1 });
+
+taskSchema.statics.TASK_STATUS = TASK_STATUS;
+taskSchema.statics.PRIORITIES = PRIORITIES;
+
+module.exports = mongoose.model('Task', taskSchema);

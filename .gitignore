@@ -1,0 +1,45 @@
+# dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# environment
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+
+# build output
+dist/
+build/
+client/dist/
+
+# uploaded evidence (keep the folder, ignore the files)
+server/uploads/*
+!server/uploads/.gitkeep
+
+# editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# test / tooling
+coverage/
+.cache/
+
+# coordination artefacts (must never land in the main repo once the folders
+# have been copied to the repo root; they are committed only on the
+# pre-merge delivery branch)
+member-a/
+member-b/
+member-c/
+member-d/
+MERGE_GUIDE.md

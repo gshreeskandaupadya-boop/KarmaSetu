@@ -1,0 +1,66 @@
+const mongoose = require('mongoose');
+
+const { Schema } = mongoose;
+
+const EVIDENCE_STATUS = ['submitted', 'validated', 'rejected'];
+
+/**
+ * Evidence is append-only for its *original* capture fields (photo, coords,
+ * timestamps, remarks): the controller never edits them and no update route
+ * exists for them. Verification metadata (status / verifiedBy / reason) is
+ * the only mutable part and is itself audited — the original record is
+ * always preserved (Module 5/11).
+ */
+const reviewHistorySchema = new Schema({
+  action: { type: String, enum: ['flagged', 'validated', 'rejected'], required: true },
+  by: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  at: { type: Date, default: Date.now },
+  reason: { type: String, trim: true, maxlength: 1000, default: '' },
+}, { _id: false });
+
+const discrepancyFlagSchema = new Schema({
+  active: { type: Boolean, default: false },
+  reason: { type: String, trim: true, maxlength: 1000, default: '' },
+  flaggedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  flaggedAt: { type: Date, default: null },
+  resolvedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  resolvedAt: { type: Date, default: null },
+  resolutionNote: { type: String, trim: true, maxlength: 1000, default: '' },
+}, { _id: false });
+
+const evidenceSchema = new Schema(
+  {
+    task: { type: Schema.Types.ObjectId, ref: 'Task', required: true, index: true },
+    submittedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    // photoPath is an authenticated API route, never a public static URL.
+    photoPath: { type: String, default: '' },
+    storageKey: { type: String, default: '', select: false },
+    originalName: { type: String, default: '' },
+    mimeType: { type: String, default: '' },
+    sizeBytes: { type: Number, default: 0 },
+    lat: { type: Number, required: true },
+    lng: { type: Number, required: true },
+    capturedAt: { type: Date, required: true },
+    remarks: { type: String, trim: true, default: '' },
+    geoSource: { type: String, enum: ['browser', 'manual', 'worksite'], default: 'browser' },
+    // Verification (Module 6). Never presented as GPS-verified when manual.
+    status: { type: String, enum: EVIDENCE_STATUS, default: 'submitted', index: true },
+    verifiedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    verifiedAt: { type: Date, default: null },
+    rejectionReason: { type: String, trim: true, default: '' },
+    discrepancyFlag: { type: discrepancyFlagSchema, default: () => ({}) },
+    reviewHistory: { type: [reviewHistorySchema], default: [] },
+    // Corrective-action supporting evidence links back to its issue (M5/M8).
+    purpose: { type: String, enum: ['original', 'corrective'], default: 'original' },
+    issue: { type: Schema.Types.ObjectId, ref: 'Issue', default: null },
+  },
+  { timestamps: true }
+);
+
+evidenceSchema.index({ task: 1, createdAt: -1 });
+evidenceSchema.index({ task: 1, purpose: 1 }, { unique: true, partialFilterExpression: { purpose: 'original' } });
+evidenceSchema.index({ issue: 1 });
+
+evidenceSchema.statics.EVIDENCE_STATUS = EVIDENCE_STATUS;
+
+module.exports = mongoose.model('Evidence', evidenceSchema);
