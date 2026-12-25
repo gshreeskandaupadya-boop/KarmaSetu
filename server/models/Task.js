@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const mongoose = require('mongoose');
 
 const { Schema } = mongoose;
@@ -51,6 +52,17 @@ const taskSchema = new Schema(
     // Later workflow edits never retroactively change in-flight tasks (M3).
     workflow: { type: Schema.Types.ObjectId, ref: 'WorkflowDefinition' },
     workflowVersion: { type: Number, default: 1 },
+    // Unguessable per-task token for the public QR status page
+    // (/track/:token). View-only; exposes no personal data. Sparse so any
+    // pre-existing rows simply have no public link until backfilled.
+    publicToken: {
+      type: String,
+      trim: true,
+      unique: true,
+      sparse: true,
+      index: true,
+      default: () => crypto.randomBytes(18).toString('hex'),
+    },
     // Simulated cross-scheme references only — no live NMMS / e-Shram calls.
     externalRefs: {
       nmmsRef: { type: String, trim: true, default: '' },

@@ -56,6 +56,14 @@ export const userService = {
     return userService.setUserActive(id, isActive);
   },
 
+  async anonymizeUser(id) {
+    if (IS_MOCK) {
+      await ensureMockReady();
+      return userMock.anonymizeUser(id);
+    }
+    return userHttp.anonymizeUser(id);
+  },
+
   async activateUser(id) {
     return userService.setUserActive(id, true);
   },

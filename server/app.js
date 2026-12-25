@@ -53,8 +53,15 @@ if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 const routesDir = path.join(__dirname, 'routes');
 const mounted = [];
 
+// Public QR status router: mounted WITHOUT authentication or the
+// permission matrix (see routes/public.routes.js). It is skipped by the
+// auto-mount loop below and documented as the single public exemption in
+// test/unit/route-permission-matrix.test.js.
+app.use('/api/public', require('./routes/public.routes').router);
+mounted.push('/api/public');
+
 fs.readdirSync(routesDir)
-  .filter((file) => file.endsWith('.routes.js'))
+  .filter((file) => file.endsWith('.routes.js') && file !== 'public.routes.js')
   .sort()
   .forEach((file) => {
     // eslint-disable-next-line global-require, import/no-dynamic-require

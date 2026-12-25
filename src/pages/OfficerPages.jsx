@@ -19,6 +19,7 @@ import {
   Modal,
   ForbiddenView,
 } from '../components/ui';
+import { PublicQrCard } from '../components/PublicQrCard';
 import { PRIORITIES, VILLAGES, LANDING_BY_ROLE } from '../services/shared/constants';
 import { formatDateShort, formatDayMonth } from '../services/shared/format';
 
@@ -896,6 +897,8 @@ export function TaskDetailPage({ initialCloseOpen = false }) {
       <div className="card p-4 sm:p-5">
         <StageStepper stage={task.stage} verificationPassed={task.verificationPassed} />
       </div>
+
+      <PublicQrCard task={task} />
 
       {task.stage === 'closed' && (
         <div className="flex flex-col justify-between gap-3 rounded-xl bg-[#E8F5EE] p-4 sm:flex-row sm:items-center">

@@ -1,6 +1,9 @@
 const bcrypt = require('bcrypt');
 const User = require('../models/User');
 const Session = require('../models/Session');
+const Task = require('../models/Task');
+const Notification = require('../models/Notification');
+const AuditLog = require('../models/AuditLog');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { logAudit } = require('../utils/audit');
 const {
@@ -92,4 +95,46 @@ const changeMyPassword = asyncHandler(async (req, res) => {
   return ok(res, accountShape(user), 'Password changed');
 });
 
-module.exports = { getMe, updateMe, changeMyPassword };
+/**
+ * GET /api/me/export — the caller's own personal data as a JSON download
+ * (access right). Deliberately excludes password hashes, photo files and
+ * any other user's personal data; task/notification/audit rows are
+ * limited to records involving the caller.
+ */
+const exportMyData = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id).lean();
+  if (!user) return fail(res, 404, 'Active user not found');
+  const [assignedToMe, assignedByMe, notifications, auditEntries] = await Promise.all([
+    Task.find({ assignedTo: user._id }).select('title status scheme deadline createdAt updatedAt').sort({ createdAt: -1 }).limit(1000).lean(),
+    Task.find({ assignedBy: user._id }).select('title status scheme deadline createdAt updatedAt').sort({ createdAt: -1 }).limit(1000).lean(),
+    Notification.find({ user: user._id }).select('type title message entityType entityId createdAt readAt').sort({ createdAt: -1 }).limit(500).lean(),
+    AuditLog.find({ actor: user._id }).select('action entityType entityId timestamp').sort({ timestamp: -1 }).limit(1000).lean(),
+  ]);
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    profile: {
+      id: String(user._id),
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      employeeId: user.employeeId || '',
+      phone: user.phone || '',
+      language: user.language,
+      jurisdiction: user.jurisdiction || {},
+      schemes: (user.schemes || []).map(String),
+      isActive: user.isActive,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    },
+    tasksAssignedToMe: assignedToMe,
+    tasksAssignedByMe: assignedByMe,
+    notifications,
+    auditEntries,
+    note: 'Export of personal data held in KarmaSetu. Password hashes, photo files and other users\u2019 personal data are not included.',
+  };
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Disposition', 'attachment; filename="karmasetu-my-data.json"');
+  return res.json(payload);
+});
+
+module.exports = { getMe, updateMe, changeMyPassword, exportMyData };

@@ -374,6 +374,7 @@ export const taskMock = {
       const task = {
         id: data.id && String(data.id).length > 8 && !(await db.get('tasks', data.id)) ? data.id : `task_${code.replace('-', '_').toLowerCase()}_${Date.now().toString(36).slice(-4)}`,
         code,
+        publicToken: uid('ptk'),
         title,
         description: String(data.description || '').trim(),
         landmark: String(data.landmark || data.locationLabel || '').trim() || `${village} work site`,

@@ -322,8 +322,13 @@ export function UsersPage() {
     if (!confirmAction?.user) return;
     setActionBusy(true);
     try {
-      await userService.setUserActive(confirmAction.user.id, confirmAction.type === 'activate');
-      toastApi.toast(confirmAction.type === 'activate' ? 'Account activated.' : 'Account deactivated.', 'success');
+      if (confirmAction.type === 'anonymize') {
+        await userService.anonymizeUser(confirmAction.user.id);
+        toastApi.toast('Account anonymized — personal data erased.', 'success');
+      } else {
+        await userService.setUserActive(confirmAction.user.id, confirmAction.type === 'activate');
+        toastApi.toast(confirmAction.type === 'activate' ? 'Account activated.' : 'Account deactivated.', 'success');
+      }
       setConfirmAction(null);
       loadUsers();
     } catch (err) {
@@ -518,7 +523,10 @@ export function UsersPage() {
                             {u.status === 'locked' && (
                               <button type="button" className="btn-outline min-h-[36px] px-2.5 py-1 text-xs" onClick={() => handleUnlock(u)}>Unlock</button>
                             )}
-                            {u.isActive ? (
+                            {!String(u.email || '').startsWith('anonymized-') && (
+                                <button type="button" className="btn-danger-outline min-h-[36px] px-2.5 py-1 text-xs" onClick={() => setConfirmAction({ type: 'anonymize', user: u })}>Anonymize</button>
+                              )}
+                              {u.isActive ? (
                               <button type="button" className="btn-danger-outline min-h-[36px] px-2.5 py-1 text-xs" onClick={() => setConfirmAction({ type: 'deactivate', user: u })}>Deactivate</button>
                             ) : (
                               <button type="button" className="btn-outline min-h-[36px] px-2.5 py-1 text-xs" onClick={() => setConfirmAction({ type: 'activate', user: u })}>Activate</button>
@@ -547,8 +555,11 @@ export function UsersPage() {
                       {u.status === 'locked' && (
                         <button type="button" className="btn-outline min-h-[44px] px-3 text-xs" onClick={() => handleUnlock(u)}>Unlock</button>
                       )}
+                      {!String(u.email || '').startsWith('anonymized-') && (
+                        <button type="button" className="btn-danger-outline min-h-[44px] px-3 text-xs" onClick={() => setConfirmAction({ type: 'anonymize', user: u })}>Anonymize</button>
+                      )}
                       {u.isActive ? (
-                        <button type="button" className="btn-danger-outline min-h-[44px] px-3 text-xs" onClick={() => setConfirmAction({ type: 'deactivate', user: u })}>Deactivate</button>
+                      <button type="button" className="btn-danger-outline min-h-[44px] px-3 text-xs" onClick={() => setConfirmAction({ type: 'deactivate', user: u })}>Deactivate</button>
                       ) : (
                         <button type="button" className="btn-outline min-h-[44px] px-3 text-xs" onClick={() => setConfirmAction({ type: 'activate', user: u })}>Activate</button>
                       )}
@@ -619,14 +630,22 @@ export function UsersPage() {
 
       <ConfirmDialog
         open={Boolean(confirmAction)}
-        title={confirmAction?.type === 'deactivate' ? `Deactivate ${confirmAction?.user?.name}?` : `Activate ${confirmAction?.user?.name}?`}
-        message={
-          confirmAction?.type === 'deactivate'
-            ? 'They will no longer be able to sign in, but their task history and records are kept.'
-            : 'They will be able to sign in and receive task assignments again.'
+        title={
+          confirmAction?.type === 'anonymize'
+            ? `Anonymize ${confirmAction?.user?.name}?`
+            : confirmAction?.type === 'deactivate'
+              ? `Deactivate ${confirmAction?.user?.name}?`
+              : `Activate ${confirmAction?.user?.name}?`
         }
-        confirmText={confirmAction?.type === 'deactivate' ? 'Deactivate' : 'Activate'}
-        danger={confirmAction?.type === 'deactivate'}
+        message={
+          confirmAction?.type === 'anonymize'
+            ? 'Their name, email, phone and employee ID will be permanently erased and the account deactivated. Task and audit history keep only the account ID, not the person.'
+            : confirmAction?.type === 'deactivate'
+              ? 'They will no longer be able to sign in, but their task history and records are kept.'
+              : 'They will be able to sign in and receive task assignments again.'
+        }
+        confirmText={confirmAction?.type === 'anonymize' ? 'Anonymize' : confirmAction?.type === 'deactivate' ? 'Deactivate' : 'Activate'}
+        danger={confirmAction?.type === 'deactivate' || confirmAction?.type === 'anonymize'}
         loading={actionBusy}
         onClose={() => setConfirmAction(null)}
         onConfirm={runStatusChange}

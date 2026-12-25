@@ -93,6 +93,10 @@ export const meHttp = {
     const data = unwrap(res) || {};
     return { ok: true, user: data.user || data, message: data.message };
   },
+  async exportMyData() {
+    const res = await httpClient.get('/me/export', { responseType: 'blob' });
+    return res.data;
+  },
 };
 
 export const userHttp = {
@@ -126,6 +130,11 @@ export const userHttp = {
       url: `/users/${encodeURIComponent(id)}/status`,
       data: { isActive: Boolean(isActive) },
     });
+    const d = unwrap(res);
+    return d?.user || d;
+  },
+  async anonymizeUser(id) {
+    const res = await httpRequest({ method: 'POST', url: `/users/${encodeURIComponent(id)}/anonymize`, data: {} });
     const d = unwrap(res);
     return d?.user || d;
   },
@@ -347,19 +356,51 @@ export const taskHttp = {
   },
 };
 
+async function photoToBlobFile(photo) {
+  if (!photo) return null;
+  if (typeof Blob !== 'undefined' && photo instanceof Blob) return photo;
+  if (photo.file) return photoToBlobFile(photo.file);
+  const src = photo.dataUrl || photo.url || photo.localUrl || '';
+  if (!src || !src.startsWith('data:')) return null;
+  try {
+    const blob = await (await fetch(src)).blob();
+    return new File([blob], photo.name || 'evidence.jpg', { type: blob.type || photo.type || 'image/jpeg' });
+  } catch {
+    return null;
+  }
+}
+
 export const evidenceHttp = {
   async listEvidence(taskRef) {
-    const res = await httpRequest({ method: 'GET', url: `/tasks/${encodeURIComponent(taskRef)}/evidence` });
+    const res = await httpRequest({ method: 'GET', url: `/evidence/task/${encodeURIComponent(taskRef)}` });
     const d = unwrap(res);
-    return Array.isArray(d) ? d : d?.evidence || [];
+    const rows = Array.isArray(d) ? d : d?.evidence || [];
+    return rows.map((row) => ({
+      ...row,
+      id: row.id || row._id,
+      photoId: row._id,
+      url: row.url || row.photoPath || '',
+    }));
   },
   async submitEvidence(a, b) {
     const payload = typeof a === 'string' && b ? { ...b, taskId: a } : a;
-    const res = await httpRequest({
-      method: 'POST',
-      url: `/tasks/${encodeURIComponent(payload.taskId || payload.taskCode || '')}/evidence`,
-      data: payload,
-    });
+    const form = new FormData();
+    form.append('taskId', payload.taskId || payload.taskCode || '');
+    const loc = payload.location || {};
+    const lat = loc.lat ?? loc.latitude;
+    const lng = loc.lng ?? loc.longitude;
+    if (lat !== undefined && lat !== null && lat !== '') form.append('lat', String(lat));
+    if (lng !== undefined && lng !== null && lng !== '') form.append('lng', String(lng));
+    form.append('capturedAt', payload.capturedAt || new Date().toISOString());
+    form.append('remarks', payload.remark || payload.remarks || '');
+    form.append('geoSource', payload.geoSource || (lat !== undefined && lat !== null ? 'browser' : 'worksite'));
+    if (payload.perceptualHash) form.append('perceptualHash', payload.perceptualHash);
+    const first = (payload.photos || [])[0] || payload.photo;
+    if (first) {
+      const file = await photoToBlobFile(first);
+      if (file) form.append('photo', file, file.name || 'evidence.jpg');
+    }
+    const res = await httpRequest({ method: 'POST', url: '/evidence', data: form });
     return unwrap(res);
   },
   async validateEvidence(a, b) {
@@ -376,8 +417,9 @@ export const evidenceHttp = {
     return unwrap(res);
   },
   async getPhoto(photoId) {
-    const res = await httpRequest({ method: 'GET', url: `/photos/${encodeURIComponent(photoId)}` });
-    return unwrap(res);
+    const base = String(httpClient.defaults?.baseURL || '').replace(/\/$/, '');
+    const url = `${base}/evidence/file/${encodeURIComponent(photoId)}`;
+    return { id: photoId, url, dataUrl: url };
   },
   buildSamplePhotos() {
     return [];
@@ -552,16 +594,29 @@ export const auditHttp = {
   async listAudit(params = {}) {
     const res = await httpRequest({ method: 'GET', url: '/audit', params: buildParams(params) });
     const d = unwrap(res);
-    return Array.isArray(d) ? d : d?.audit || [];
+    return Array.isArray(d) ? d : d?.entries || d?.audit || [];
   },
   async verifyChain() {
-    const res = await httpRequest({ method: 'GET', url: '/audit/verify' });
+    const res = await httpRequest({ method: 'GET', url: '/audit/chain' });
     return unwrap(res);
   },
   async getTaskAudit(ref) {
-    const res = await httpRequest({ method: 'GET', url: `/tasks/${encodeURIComponent(ref)}/audit` });
+    const res = await httpRequest({ method: 'GET', url: '/audit', params: buildParams({ entityId: ref, limit: 200 }) });
     const d = unwrap(res);
-    return Array.isArray(d) ? d : d?.timeline || [];
+    return Array.isArray(d) ? d : d?.entries || d?.timeline || [];
+  },
+  async listAnchors() {
+    const res = await httpRequest({ method: 'GET', url: '/audit/anchors' });
+    const d = unwrap(res);
+    return Array.isArray(d) ? d : d?.anchors || [];
+  },
+  async createAnchor(note = '') {
+    const res = await httpRequest({ method: 'POST', url: '/audit/anchors', data: { note } });
+    return unwrap(res);
+  },
+  async verifyAnchor(id) {
+    const res = await httpRequest({ method: 'GET', url: `/audit/anchors/${encodeURIComponent(id)}/verify` });
+    return unwrap(res);
   },
 };
 

@@ -412,6 +412,11 @@ export function EvidenceCard({
             {t('samplePhoto')}
           </span>
         )}
+        {ev.possibleDuplicateOf && (
+          <span className="absolute bottom-2 right-2 rounded bg-[#B3261E] px-2 py-0.5 text-[11px] font-semibold text-white">
+            {t('possibleDuplicate')}
+          </span>
+        )}
         {statusLabel && (
           <span className="absolute right-2 top-2">
             <StatusChip label={statusLabel} tone={statusLabel === 'Rejected' ? 'danger' : statusLabel === 'Approved' ? 'success' : 'info'} />

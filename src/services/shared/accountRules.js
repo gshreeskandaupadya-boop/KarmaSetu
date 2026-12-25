@@ -15,7 +15,7 @@
  */
 import { passwordRules } from './evidenceRules.js';
 
-export const ACCOUNT_LANGUAGES = ['en', 'hi'];
+export const ACCOUNT_LANGUAGES = ['en', 'kn', 'hi'];
 
 /** Fields a user may change on their own account via PATCH /me. */
 export const SELF_SERVICE_FIELDS = ['phone', 'language'];
@@ -82,7 +82,7 @@ export function validateAccountPatch(patch = {}) {
   }
   if ('language' in input) {
     if (!ACCOUNT_LANGUAGES.includes(input.language)) {
-      fieldErrors.language = 'Language must be en or hi';
+      fieldErrors.language = 'Language must be en, kn or hi';
     } else {
       clean.language = input.language;
     }

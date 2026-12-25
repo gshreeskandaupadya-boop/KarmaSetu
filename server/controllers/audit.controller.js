@@ -1,6 +1,8 @@
+const mongoose = require('mongoose');
 const AuditLog = require('../models/AuditLog');
-const { verifyAuditChain } = require('../services/auditChain');
-const { ok, fail, asyncHandler } = require('../utils/response');
+const AuditAnchor = require('../models/AuditAnchor');
+const { verifyAuditChain, createAnchor, verifyAnchor } = require('../services/auditChain');
+const { ok, created, fail, asyncHandler } = require('../utils/response');
 
 function boundedInt(value, fallback, maximum) {
   const parsed = Number.parseInt(value, 10);
@@ -39,4 +41,24 @@ const getAuditDetail = asyncHandler(async (req, res) => {
   return ok(res, { ...entry, integrity }, 'Audit entry');
 });
 
-module.exports = { listAudit, getChain, getAuditDetail };
+const listAnchors = asyncHandler(async (req, res) => {
+  const limit = boundedInt(req.query.limit, 50, 200);
+  const anchors = await AuditAnchor.find({}).sort({ createdAt: -1 }).limit(limit).lean();
+  return ok(res, { anchors }, 'Audit anchors');
+});
+
+const createAnchorHandler = asyncHandler(async (req, res) => {
+  const note = String(req.body?.note || '').slice(0, 500);
+  const anchor = await createAnchor({ anchoredBy: req.user, auto: false, note });
+  return created(res, anchor.toObject(), 'Audit chain anchored');
+});
+
+const verifyAnchorHandler = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'Audit anchor not found');
+  const anchor = await AuditAnchor.findById(req.params.id).lean();
+  if (!anchor) return fail(res, 404, 'Audit anchor not found');
+  const result = await verifyAnchor(anchor);
+  return ok(res, result, result.valid ? 'Anchor verified against the audit chain' : 'Anchor verification failed');
+});
+
+module.exports = { listAudit, getChain, getAuditDetail, listAnchors, createAnchorHandler, verifyAnchorHandler };

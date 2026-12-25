@@ -53,6 +53,12 @@ const evidenceSchema = new Schema(
     // Corrective-action supporting evidence links back to its issue (M5/M8).
     purpose: { type: String, enum: ['original', 'corrective'], default: 'original' },
     issue: { type: Schema.Types.ObjectId, ref: 'Issue', default: null },
+    // Client-computed 64-bit perceptual hash (dHash hex) of the photo and
+    // the closest earlier look-alike found at upload time, if any. Advisory
+    // only — flagged for reviewers, never auto-rejected.
+    perceptualHash: { type: String, trim: true, default: '' },
+    possibleDuplicateOf: { type: Schema.Types.ObjectId, ref: 'Evidence', default: null },
+    duplicateDistance: { type: Number, default: null },
   },
   { timestamps: true }
 );

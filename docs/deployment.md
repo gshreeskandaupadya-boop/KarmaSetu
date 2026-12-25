@@ -88,6 +88,15 @@ npm run build
 
 The repository has Node built-in unit/integration tests and a GitHub Actions quality-gate workflow. Current Stage 1 MongoDB-backed integration changes require an isolated `KARMASETU_TEST_MONGO_URI` ending in `_test`; local runs without it skip those DB-dependent cases. The Playwright E2E requires an isolated MongoDB service and installed Chromium. Report 21 records actual current-branch results; do not treat skipped local tests as passed. Mongoose 9 requires Node.js 20.19+ (tested here with Node 22). The seed operation, API lifecycle, file retrieval and scheduled SLA monitor require live MongoDB.
 
+## Feature notes (QR tracker, privacy rights, anchoring, duplicates, encryption)
+
+- **Public QR tracker:** every task gets a random `publicToken` at creation and the task page shows a QR card linking to `/track/<token>` — no login, general progress only (no names, remarks or photos). Tasks created before this field existed have no token; run `npm --prefix server run backfill-public-tokens` once after upgrading.
+- **Privacy rights (DPDP groundwork):** users can download their own data from **Account → Download my data** (`GET /api/me/export`); an Admin can erase a departed user from **Admin → Users → Anonymize** (`POST /api/users/:id/anonymize` — profile PII is replaced and the account deactivated; audit actor IDs are retained for chain integrity). The public `/privacy` page is **draft legal text** and must be reviewed before production use.
+- **Audit anchoring:** the audit chain head is anchored automatically at most once a day by the SLA-monitor lease holder, and on demand from **Admin/Officer → Audit → Anchor chain now** (`POST /api/audit/anchors`, Admin). `Verify anchor` recomputes the chain prefix and compares heads.
+- **Duplicate photos:** uploads carry a client-computed perceptual hash; near-identical earlier photos on the same task are flagged on the evidence (`possibleDuplicateOf`) for reviewers. Advisory only — never auto-rejected.
+- **Offline photo encryption (mock mode):** IndexedDB photo blobs are AES-GCM-encrypted at rest (`src/services/mock/photoCrypto.js`, key kept separately in localStorage). This protects against IndexedDB-only exfiltration, not a compromised device. In http mode the app does not encrypt files on disk — use an encrypted volume for `server/uploads`.
+- **Languages:** English, Kannada (ಕನ್ನಡ) and Hindi are selectable in the header, login page and Account page; the choice persists per user account (`language: en | kn | hi`). New Kannada strings should still get a native-speaker review before wide rollout.
+
 ## Production checklist (not automated yet)
 
 1. Build the SPA: `npm run build` (or use the Docker `web` image, which builds it in HTTP mode against same-origin `/api`); serve static assets from a TLS-enabled web server.

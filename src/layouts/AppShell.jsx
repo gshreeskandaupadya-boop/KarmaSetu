@@ -368,6 +368,8 @@ export function AppShell({ children }) {
               <div className="flex items-center rounded-md border border-[#E1E6EA] px-1 py-0.5 text-xs font-semibold">
                 <button type="button" onClick={() => setLang('en')} className={`rounded px-1.5 py-1 ${lang === 'en' ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'text-muted'}`}>EN</button>
                 <span className="text-[#D4DCE2]">|</span>
+                <button type="button" onClick={() => setLang('kn')} className={`rounded px-1.5 py-1 ${lang === 'kn' ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'text-muted'}`}>KN</button>
+                <span className="text-[#D4DCE2]">|</span>
                 <button type="button" onClick={() => setLang('hi')} className={`rounded px-1.5 py-1 ${lang === 'hi' ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'text-muted'}`}>HI</button>
               </div>
               <NotificationBell />
@@ -407,11 +409,11 @@ export function AppShell({ children }) {
                 {isOffline && <span className="rounded-full bg-[#FEF3DC] px-2 py-0.5 text-[10px] font-bold text-[#9A5B00]">{t('offline')}</span>}
                 <button
                   type="button"
-                  onClick={() => setLang(lang === 'hi' ? 'en' : 'hi')}
+                  onClick={() => setLang(lang === 'en' ? 'kn' : lang === 'kn' ? 'hi' : 'en')}
                   aria-label="Toggle language"
                   className="flex h-12 min-w-[48px] items-center justify-center rounded-lg px-2 text-xs font-bold text-white hover:bg-white/10"
                 >
-                  {lang === 'hi' ? 'EN' : 'HI'}
+                  {lang === 'en' ? 'EN' : lang === 'kn' ? 'KN' : 'HI'}
                 </button>
                 <NotificationBell light />
               </div>
@@ -511,8 +513,8 @@ export function AppShell({ children }) {
             <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
               <MapPin size={14} /> {schemes.length} schemes · 3 villages
             </span>
-            <button type="button" onClick={() => { setLang(lang === 'hi' ? 'en' : 'hi'); }} className="min-h-[40px] rounded-md border border-[#C7D0D8] bg-white px-3 text-xs font-bold text-[#16212B]">
-              {lang === 'hi' ? 'English' : 'हिंदी'}
+            <button type="button" onClick={() => { setLang(lang === 'en' ? 'kn' : lang === 'kn' ? 'hi' : 'en'); }} className="min-h-[40px] rounded-md border border-[#C7D0D8] bg-white px-3 text-xs font-bold text-[#16212B]">
+              {lang === 'en' ? 'ಕನ್ನಡ' : lang === 'kn' ? 'हिंदी' : 'English'}
             </button>
           </div>
           <button type="button" onClick={doLogout} className="btn-outline mt-3 w-full text-[#B3261E]">

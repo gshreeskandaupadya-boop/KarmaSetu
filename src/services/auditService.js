@@ -31,6 +31,21 @@ export const auditService = {
     if (IS_MOCK) return mockWrap(() => auditMock.getTaskAudit(ref));
     return auditHttp.getTaskAudit(ref);
   },
+
+  async listAnchors() {
+    if (IS_MOCK) return mockWrap(() => auditMock.listAnchors());
+    return auditHttp.listAnchors();
+  },
+
+  async createAnchor(note = '') {
+    if (IS_MOCK) return mockWrap(() => auditMock.createAnchor(note));
+    return auditHttp.createAnchor(note);
+  },
+
+  async verifyAnchor(id) {
+    if (IS_MOCK) return mockWrap(() => auditMock.verifyAnchor(id));
+    return auditHttp.verifyAnchor(id);
+  },
 };
 
 export default auditService;

@@ -8,7 +8,7 @@
  * changes are Admin-only and are rejected with 403.
  */
 
-const ACCOUNT_LANGUAGES = ['en', 'hi'];
+const ACCOUNT_LANGUAGES = ['en', 'kn', 'hi'];
 const SELF_SERVICE_FIELDS = ['phone', 'language'];
 const ADMIN_ONLY_FIELDS = [
   'role', 'villages', 'scope', 'scopeLabel', 'name', 'username', 'employeeId',
@@ -42,7 +42,7 @@ function validateAccountPatch(patch = {}) {
   }
   if ('language' in input) {
     if (!ACCOUNT_LANGUAGES.includes(input.language)) {
-      fieldErrors.language = 'Language must be en or hi';
+      fieldErrors.language = 'Language must be en, kn or hi';
     } else {
       clean.language = input.language;
     }

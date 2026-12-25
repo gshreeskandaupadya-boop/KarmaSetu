@@ -31,7 +31,7 @@ export function WorkerShell({ children }) {
   }, [dataTick, location.pathname]);
 
   const tabs = [
-    { label: t('tasks') === 'कार्य' ? 'Tasks' : 'Tasks', labelHi: 'कार्य', text: lang === 'hi' ? 'कार्य' : 'Tasks', path: '/worker', icon: ClipboardList },
+    { label: t('tasks'), text: t('tasks'), path: '/worker', icon: ClipboardList },
     { label: t('sync'), text: t('sync'), path: '/worker/sync', icon: RefreshCw },
     { label: t('alerts'), text: t('alerts'), path: '/worker/alerts', icon: Bell },
     // The Me tab opens the shared Account page.
@@ -107,11 +107,11 @@ export function WorkerShell({ children }) {
               </span>
               <button
                 type="button"
-                onClick={() => setLang(lang === 'hi' ? 'en' : 'hi')}
+                onClick={() => setLang(lang === 'en' ? 'kn' : lang === 'kn' ? 'hi' : 'en')}
                 aria-label="Switch language"
                 className="flex h-12 w-12 items-center justify-center rounded-lg text-sm font-bold text-white hover:bg-white/10"
               >
-                {lang === 'hi' ? 'EN' : 'HI'}
+                {lang === 'en' ? 'EN' : lang === 'kn' ? 'KN' : 'HI'}
               </button>
             </div>
           </div>

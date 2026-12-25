@@ -95,4 +95,54 @@ async function verifyAuditChain({ fromSequence = 1, limit = 10000 } = {}) {
   return { valid: true, checked: entries.length, firstSequence: entries[0]?.sequence || null, lastSequence: entries.at(-1)?.sequence || null, headHash: previous };
 }
 
-module.exports = { appendAudit, verifyAuditChain, computeHash, canonicalPayload };
+const AuditAnchor = require('../models/AuditAnchor');
+
+// Snapshot the current chain head as a new anchor, then record the fact in
+// the chain itself. The anchor covers entries [1..sequence]; the audit
+// entry appended afterwards does not invalidate it.
+async function createAnchor({ anchoredBy = null, auto = false, note = '' } = {}) {
+  const head = await AuditLog.findOne({}).sort({ sequence: -1 }).select('sequence hash').lean();
+  if (!head) throw new Error('Cannot anchor an empty audit chain');
+  const actorId = anchoredBy ? String(anchoredBy._id || anchoredBy) : null;
+  const anchor = await AuditAnchor.create({
+    sequence: head.sequence,
+    hash: head.hash,
+    anchoredBy: actorId,
+    auto: Boolean(auto),
+    note: String(note || '').slice(0, 500),
+  });
+  await appendAudit({
+    action: 'audit.anchor.created',
+    entityType: 'AuditAnchor',
+    entityId: String(anchor._id),
+    actor: actorId || undefined,
+    payload: { sequence: anchor.sequence, hash: anchor.hash, auto: Boolean(auto) },
+  });
+  return anchor;
+}
+
+// Create an automatic anchor when the newest one is older than maxAgeMs
+// (used by the lease-holding SLA monitor instance, at most once a day).
+async function createAnchorIfStale(maxAgeMs = 24 * 60 * 60 * 1000) {
+  const latest = await AuditAnchor.findOne({}).sort({ createdAt: -1 }).select('createdAt').lean();
+  if (latest && Date.now() - new Date(latest.createdAt).getTime() < maxAgeMs) return null;
+  return createAnchor({ auto: true, note: 'Automatic daily anchor from SLA monitor' });
+}
+
+// Re-verify the chain prefix [1..anchor.sequence] and compare its head
+// with the anchor snapshot. Any later rewrite of history breaks this.
+async function verifyAnchor(anchor) {
+  if (!anchor) return { valid: false, reason: 'anchor-not-found' };
+  const result = await verifyAuditChain({ fromSequence: 1, limit: Number(anchor.sequence) || 1 });
+  const valid = result.valid && result.lastSequence === anchor.sequence && result.headHash === anchor.hash;
+  return {
+    valid,
+    sequence: anchor.sequence,
+    anchoredHash: anchor.hash,
+    recomputedHeadHash: result.headHash || null,
+    checked: result.checked,
+    ...(valid ? {} : { reason: result.reason || 'head-hash-mismatch' }),
+  };
+}
+
+module.exports = { appendAudit, verifyAuditChain, computeHash, canonicalPayload, createAnchor, createAnchorIfStale, verifyAnchor };

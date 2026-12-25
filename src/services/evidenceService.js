@@ -3,6 +3,7 @@ import { ensureMockReady } from './mock/boot';
 import { evidenceMock } from './mock/evidenceMock';
 import { demoMock } from './mock/demoMock';
 import { evidenceHttp } from './http/adapters';
+import { computePerceptualHash, photoSourceOf } from './shared/perceptualHash';
 
 async function mockWrap(fn) {
   await ensureMockReady();
@@ -16,8 +17,24 @@ export const evidenceService = {
   },
 
   async submitEvidence(a, b) {
-    if (IS_MOCK) return mockWrap(() => evidenceMock.submitEvidence(a, b));
-    return evidenceHttp.submitEvidence(a, b);
+    // Attach a perceptual hash of the first photo for duplicate-photo
+    // detection. Http mode sends it with the upload; mock mode computes
+    // per-photo hashes in the engine and ignores this field.
+    let payload = typeof a === 'string' && b && typeof b === 'object' ? { ...b, taskId: a } : a;
+    try {
+      if (payload && typeof payload === 'object' && !payload.perceptualHash) {
+        const first = (payload.photos || [])[0] || payload.photo;
+        const source = photoSourceOf(first);
+        if (source) {
+          const perceptualHash = await computePerceptualHash(source);
+          if (perceptualHash) payload = { ...payload, perceptualHash };
+        }
+      }
+    } catch {
+      // Hashing is best-effort; the upload proceeds without it.
+    }
+    if (IS_MOCK) return mockWrap(() => evidenceMock.submitEvidence(payload));
+    return evidenceHttp.submitEvidence(payload);
   },
 
   async submit(a, b) {
