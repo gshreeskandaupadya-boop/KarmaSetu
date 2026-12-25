@@ -2,16 +2,60 @@
 
 ## Requirements
 
-- Node.js 20+ (tested here with Node 22.22.3) and npm.
-- MongoDB Community 7+ reachable locally; for production audit/write guarantees use a replica set.
+- Node.js 20+ (tested here with Node 22.22.3) and npm — or Docker with Compose for the container path below.
+- MongoDB Community 7+ reachable locally (or the Compose `mongo` service); for production audit/write guarantees use a replica set.
 - Git; modern browser with IndexedDB, File API and optional Geolocation.
 
-## Install and configure
+## Docker (recommended for local run and deployment)
+
+The repository ships a full-stack Compose setup: NGINX serves the SPA and
+reverse-proxies `/api` to the Express API on the **same origin** (required by
+the server's HttpOnly session-cookie auth), with MongoDB alongside.
 
 ```bash
 git clone <repository-url>
 cd Y_is_this_project
-npm run install:all
+
+# Demo stack: also seeds synthetic accounts + tasks (profile `demo`).
+docker compose --profile demo up --build
+# Open http://localhost:8080 and log in with a seeded account, e.g.
+#   admin@karmasetu.dev  /  password: karmasetu-demo-password-123
+# (local-only demo password from docker-compose.yml; rotate before any
+#  non-local use). Health: http://localhost:8080/api/health
+
+# Empty stack (no demo data): then create the first real admin.
+docker compose up --build
+docker compose run --rm \
+  -e ADMIN_EMAIL=admin@example.org \
+  -e ADMIN_PASSWORD='a-strong-12-plus-char-password' \
+  -e ADMIN_NAME='KarmaSetu Admin' \
+  api npm run create-admin
+
+# Stop / reset (including the database volume):
+docker compose down
+docker compose down -v
+```
+
+Notes:
+
+- Only `web` publishes a host port (`8080`). The API and MongoDB are reachable
+  only inside the Compose network; uploads persist in `./server/uploads` and
+  MongoDB data in the `mongo-data` volume.
+- The `seed` service runs only under the `demo` profile and only against the
+  `karmasetu_demo` database. It refuses `NODE_ENV=production`, non-`_demo`
+  databases, and non-empty databases — never seed production.
+- For production, override the Compose environment: `NODE_ENV=production`,
+  `CLIENT_ORIGIN=https://<your-domain>`, real secrets from a secrets manager,
+  a managed MongoDB `MONGO_URI` (TLS + least-privilege user), and TLS
+  termination at NGINX/your ingress. See the production checklist below.
+
+## Install and configure (without Docker)
+
+```bash
+git clone <repository-url>
+cd Y_is_this_project
+npm ci
+npm --prefix server ci
 cp .env.demo.example .env
 # Edit .env: use unique local-only JWT_SECRET, RATE_LIMIT_HMAC_SECRET, and DEMO_PASSWORD values.
 ```
@@ -20,9 +64,10 @@ The demo template uses a separate `karmasetu_demo` database. Keep the database n
 
 ```bash
 # Seeder requires *_demo DB, DEMO_PASSWORD, and an empty database. It refuses non-empty DBs.
-npm run seed
+npm --prefix server run seed
 
-# Run client and API
+# Run API and SPA (two terminals; the Vite dev server proxies /api to the API)
+npm --prefix server run dev
 npm run dev
 ```
 
@@ -38,19 +83,19 @@ The seed creates Admin, Officer, Supervisor, and Worker accounts using the local
 ```bash
 npm --prefix server run check
 npm --prefix server test
-npm --prefix client run build
+npm run build
 ```
 
 The repository has Node built-in unit/integration tests and a GitHub Actions quality-gate workflow. Current Stage 1 MongoDB-backed integration changes require an isolated `KARMASETU_TEST_MONGO_URI` ending in `_test`; local runs without it skip those DB-dependent cases. The Playwright E2E requires an isolated MongoDB service and installed Chromium. Report 21 records actual current-branch results; do not treat skipped local tests as passed. Mongoose 9 requires Node.js 20.19+ (tested here with Node 22). The seed operation, API lifecycle, file retrieval and scheduled SLA monitor require live MongoDB.
 
 ## Production checklist (not automated yet)
 
-1. Build client: `npm --prefix client run build`; serve static assets from TLS-enabled web server.
+1. Build the SPA: `npm run build` (or use the Docker `web` image, which builds it in HTTP mode against same-origin `/api`); serve static assets from a TLS-enabled web server.
 2. Run API behind a trusted HTTPS reverse proxy; set strict `CLIENT_ORIGIN`, `MONGO_URI`, independent random JWT and `RATE_LIMIT_HMAC_SECRET` values, timeouts, DB auth/TLS, least-privilege DB user and backup policy. Configure the ingress/static host to emit CSP, HSTS and other security headers; Vite preview/build CSP does not replace production ingress policy. Set Express `trust proxy` only to the exact trusted proxy topology before relying on forwarded client IPs for login throttling.
 3. Configure persistent shared evidence storage before multi-instance deployment.
 4. Deploy one designated SLA monitor or implement a distributed lease/queue; current timer is process-local.
 5. Configure production DB role permissions and independent audit-head anchoring.
-6. Do not seed production; seed refuses non-empty DB and contains synthetic demo fixture data. Create real accounts through Admin UI/API.
+6. Do not seed production; the seeder refuses `NODE_ENV=production`, non-`_demo` databases and non-empty databases, and contains synthetic demo fixture data. Create the first real admin with `npm --prefix server run create-admin` (or `docker compose run --rm api npm run create-admin` with `ADMIN_EMAIL`/`ADMIN_PASSWORD`/`ADMIN_NAME` set); manage further accounts through the Admin UI/API.
 7. Validate health, backup restore, security, report authorization, evidence retrieval and lifecycle with the production-like test checklist.
 
 No deployment credentials, government APIs, email provider, or hosted storage are bundled.
@@ -59,7 +104,7 @@ No deployment credentials, government APIs, email provider, or hosted storage ar
 
 # Production ingress configuration example and verification checklist
 
-**Runtime status: BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED.** This repository has no selected production host, public hostname, TLS certificate, reverse-proxy configuration, or production endpoint. The following NGINX example is a review starting point for a same-origin SPA/API deployment, not evidence that KarmaSetu is deployed or production-secure. Have the platform/security owner adapt it to the actual topology before use.
+**Runtime status: BLOCKED — DEPLOYMENT ENVIRONMENT REQUIRED.** This repository has no selected production host, public hostname, TLS certificate, or production endpoint. The repository now ships container deployment config (`Dockerfile`, `server/Dockerfile`, `docker-compose.yml`, `nginx.conf`) for the same-origin SPA/API topology, but the following TLS NGINX example remains a review starting point for a bare-metal/ingress deployment — not evidence that KarmaSetu is deployed or production-secure. Have the platform/security owner adapt it to the actual topology before use.
 
 ### Illustrative NGINX edge
 
@@ -84,7 +129,7 @@ server {
     ssl_certificate_key /etc/ssl/private/karmasetu-key.pem;
     # Protocols/ciphers and certificate rotation must follow platform policy.
 
-    root /srv/karmasetu/client/dist;
+    root /srv/karmasetu/dist;   # Vite build output (`npm run build`); in the Docker image this is /usr/share/nginx/html
     index index.html;
 
     add_header Strict-Transport-Security "max-age=31536000" always;

@@ -1,0 +1,18 @@
+# Root build context for the SPA image (Dockerfile at repo root).
+# Only what `vite build` needs is copied; everything else is excluded so the
+# build context stays small and no secrets/back-end source leak into the image.
+node_modules
+dist
+.git
+.env
+.env.*
+server
+client
+docs
+reference-materials
+coverage
+scripts
+test-results
+playwright-report
+*.log
+.DS_Store
