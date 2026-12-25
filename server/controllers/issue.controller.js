@@ -385,4 +385,105 @@ const getIssueSummary = asyncHandler(async (req, res) => {
   return ok(res, rows, 'Issue summary');
 });
 
-module.exports = { listIssues, getIssue, getIssueSummary, getIssueAssignees, assignIssue, createIssue, decideEvidence, flagEvidenceDiscrepancy, escalateIssue, createCorrectiveAction, submitCorrectiveAction, verifyCorrectiveAction };
+/**
+ * POST /api/issues/:id/comments — append a discussion comment to the issue
+ * timeline (status unchanged). The frontend comment box maps to this; the
+ * timeline entry keeps the current status so history stays coherent.
+ */
+const addIssueComment = asyncHandler(async (req, res) => {
+  const found = await loadScopedIssue(req.params.id, req.user);
+  if (found.error) return fail(res, ...found.error);
+  const text = String(req.body?.text || req.body?.comment || req.body?.note || '').trim();
+  if (!text || text.length > 2000) return fail(res, 422, 'Comment must contain 1–2000 characters');
+  found.issue.timeline.push({ status: found.issue.status, by: req.user._id, note: `Comment: ${text}` });
+  await found.issue.save();
+  await logAudit('issue.comment', 'Issue', found.issue._id, { task: String(found.task._id) }, req.user);
+  const recipients = new Set([String(found.issue.raisedBy || ''), String(found.issue.routedTo || ''), String(found.task.assignedTo || '')]);
+  recipients.delete('');
+  recipients.delete(String(req.user._id));
+  await Promise.all([...recipients].map((uid) => notifyUser(uid, {
+    type: 'issue', title: 'New comment on issue', message: text.slice(0, 180),
+    entityType: 'Issue', entityId: found.issue._id, link: `/issues/${found.issue._id}`,
+    dedupeKey: `issue-comment:${found.issue._id}:${found.issue.updatedAt?.getTime() || Date.now()}`,
+  })));
+  const populated = await Issue.findById(found.issue._id).populate('routedTo', 'name role').populate('raisedBy', 'name role').lean();
+  return created(res, populated, 'Comment added');
+});
+
+/**
+ * POST /api/issues/:id/resolve — close an issue once its corrective actions
+ * are verified (or when it never needed one, e.g. grievances). From the
+ * `verification` state this uses the configured workflow edge; simpler
+ * states close directly. Officer/Admin only; always audit-logged.
+ */
+const resolveIssue = asyncHandler(async (req, res) => {
+  const found = await loadScopedIssue(req.params.id, req.user);
+  if (found.error) return fail(res, ...found.error);
+  if (!['Officer', 'Admin'].includes(req.user.role)) return fail(res, 403, 'Only an officer or administrator may resolve an issue');
+  if (found.issue.status === 'closed') return fail(res, 409, 'Issue is already closed');
+  const openActions = await CorrectiveAction.countDocuments({ issue: found.issue._id, status: { $nin: ['verified'] } });
+  if (openActions) return fail(res, 422, 'Linked corrective actions must be verified before the issue can be resolved');
+  const note = String(req.body?.note || '').trim().slice(0, 1000);
+  if (found.issue.status === 'verification') {
+    try { await transitionIssue(found.issue, found.task, 'closed', req.user, note); }
+    catch (err) { if (err.status) return fail(res, err.status, err.message); throw err; }
+  } else {
+    found.issue.status = 'closed';
+    found.issue.timeline.push({ status: 'closed', by: req.user._id, note: note || 'Issue resolved' });
+  }
+  found.issue.closedAt = new Date();
+  found.issue.closedBy = req.user._id;
+  found.issue.verificationNote = note;
+  await found.issue.save();
+  await logAudit('issue.resolve', 'Issue', found.issue._id, { task: String(found.task._id), note }, req.user);
+  await notifyUser(found.issue.raisedBy, {
+    type: 'closure', title: 'Issue resolved', message: found.issue.referenceNumber || found.issue.description,
+    entityType: 'Issue', entityId: found.issue._id, link: `/issues/${found.issue._id}`,
+    dedupeKey: `issue-resolved:${found.issue._id}`,
+  });
+  const populated = await Issue.findById(found.issue._id).populate('routedTo', 'name role').populate('raisedBy', 'name role').lean();
+  return ok(res, populated, 'Issue resolved');
+});
+
+/** GET /api/issues/corrective-actions — scoped list across visible tasks. */
+const listCorrectiveActions = asyncHandler(async (req, res) => {
+  const taskIds = await Task.find(scopedTaskQuery(req.user)).distinct('_id');
+  const issueIds = taskIds.length ? await Issue.find({ task: { $in: taskIds } }).distinct('_id') : [];
+  const filter = { issue: { $in: issueIds } };
+  if (req.query.status) {
+    if (!CorrectiveAction.ACTION_STATUS.includes(req.query.status)) return fail(res, 422, 'Unknown corrective action status');
+    filter.status = req.query.status;
+  }
+  const issueFilter = req.query.issue || req.query.issueId;
+  if (issueFilter) {
+    if (!mongoose.isValidObjectId(issueFilter)) return fail(res, 422, 'Invalid issue id');
+    // Out-of-scope issues simply yield no rows (no existence leak).
+    if (!issueIds.map(String).includes(String(issueFilter))) return ok(res, [], 'Corrective actions');
+    filter.issue = issueFilter;
+  }
+  if (req.query.assignedTo && mongoose.isValidObjectId(req.query.assignedTo)) filter.assignedTo = req.query.assignedTo;
+  const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 100, 1), 200);
+  const rows = await CorrectiveAction.find(filter)
+    .populate('assignedTo', 'name role')
+    .populate('assignedBy', 'name role')
+    .populate('verifiedBy', 'name role')
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .lean();
+  return ok(res, rows, 'Corrective actions');
+});
+
+/** GET /api/issues/corrective-actions/:actionId — one scoped action. */
+const getCorrectiveAction = asyncHandler(async (req, res) => {
+  const action = await CorrectiveAction.findById(req.params.actionId)
+    .populate('assignedTo', 'name role')
+    .populate('assignedBy', 'name role')
+    .populate('verifiedBy', 'name role')
+    .lean();
+  if (!action) return fail(res, 404, 'Corrective action not found');
+  const found = await loadScopedIssue(action.issue, req.user);
+  if (found.error) return fail(res, ...found.error);
+  return ok(res, action, 'Corrective action');
+});
+
+module.exports = { listIssues, getIssue, getIssueSummary, getIssueAssignees, assignIssue, createIssue, decideEvidence, flagEvidenceDiscrepancy, escalateIssue, createCorrectiveAction, submitCorrectiveAction, verifyCorrectiveAction, addIssueComment, resolveIssue, listCorrectiveActions, getCorrectiveAction };
