@@ -145,17 +145,6 @@ export function LoginPage() {
             <LangSwitcherInline />
           </div>
 
-          <div className="mb-5 flex items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                isOffline ? 'bg-[#FEF3DC] text-[#9A5B00]' : 'bg-[#E8F5EE] text-[#1F7A4D]'
-              }`}
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${isOffline ? 'bg-[#9A5B00]' : 'bg-[#1F7A4D]'}`} />
-              {isOffline ? t('offline') : t('online')}
-            </span>
-          </div>
-
           <form onSubmit={onSubmit} noValidate>
             <div className="mb-4">
               <label htmlFor="login-username" className="label">{t('usernameLabel')}</label>
@@ -211,7 +200,17 @@ export function LoginPage() {
               {submitting ? 'Signing in…' : t('signIn')}
             </button>
 
-            <p className="mt-4 text-xs text-muted sm:text-sm">{t('forgotPassword')}</p>
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <p className="text-xs text-muted sm:text-sm">{t('forgotPassword')}</p>
+              <span
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                  isOffline ? 'bg-[#FEF3DC] text-[#9A5B00]' : 'bg-[#E8F5EE] text-[#1F7A4D]'
+                }`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${isOffline ? 'bg-[#9A5B00]' : 'bg-[#1F7A4D]'}`} />
+                {isOffline ? t('offline') : t('online')}
+              </span>
+            </div>
           </form>
 
           {authService.isMockMode() && (
@@ -235,7 +234,7 @@ export function LoginPage() {
             </div>
           )}
         </div>
-        <p className="mt-5 pb-4 text-center text-xs text-muted lg:hidden">{DEMO_DISCLAIMER}</p>
+        <p className="mt-5 pb-4 text-center text-xs text-muted lg:hidden">College project demo · sample data</p>
       </div>
 
     </div>
@@ -360,18 +359,6 @@ export function SetPasswordPage() {
               {fieldErrors.newPassword && <p className="field-error">{fieldErrors.newPassword}</p>}
             </div>
 
-            <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1.5 text-xs sm:text-sm">
-              <span className={`inline-flex items-center gap-1 ${rules.lengthOk ? 'text-[#1F7A4D]' : 'text-muted'}`}>
-                {rules.lengthOk ? <CheckCircle2 size={15} /> : <Circle size={13} />} 10+ characters
-              </span>
-              <span className={`inline-flex items-center gap-1 ${rules.numberOk ? 'text-[#1F7A4D]' : 'text-muted'}`}>
-                {rules.numberOk ? <CheckCircle2 size={15} /> : <Circle size={13} />} a number
-              </span>
-              <span className={`inline-flex items-center gap-1 ${rules.symbolOk ? 'text-[#1F7A4D]' : 'text-muted'}`}>
-                {rules.symbolOk ? <CheckCircle2 size={15} /> : <Circle size={13} />} a symbol
-              </span>
-            </div>
-
             <div className="mb-5">
               <label htmlFor="confirm-password" className="label">{t('confirmPassword')}</label>
               <input
@@ -383,6 +370,18 @@ export function SetPasswordPage() {
                 className={`input ${fieldErrors.confirmPassword ? 'input-error' : ''}`}
               />
               {fieldErrors.confirmPassword && <p className="field-error">{fieldErrors.confirmPassword}</p>}
+            </div>
+
+            <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1.5 text-xs sm:text-sm">
+              <span className={`inline-flex items-center gap-1 ${rules.lengthOk ? 'text-[#1F7A4D]' : 'text-muted'}`}>
+                {rules.lengthOk ? <CheckCircle2 size={15} /> : <Circle size={13} />} 10+ characters
+              </span>
+              <span className={`inline-flex items-center gap-1 ${rules.numberOk ? 'text-[#1F7A4D]' : 'text-muted'}`}>
+                {rules.numberOk ? <CheckCircle2 size={15} /> : <Circle size={13} />} a number
+              </span>
+              <span className={`inline-flex items-center gap-1 ${rules.symbolOk ? 'text-[#1F7A4D]' : 'text-muted'}`}>
+                {rules.symbolOk ? <CheckCircle2 size={15} /> : <Circle size={13} />} a symbol
+              </span>
             </div>
 
             {errorMsg && (

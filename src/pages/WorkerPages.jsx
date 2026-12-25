@@ -107,7 +107,7 @@ export function WorkerTasksPage() {
         </div>
       )}
 
-      <div role="tablist" aria-label="Task status" className="grid grid-cols-3 rounded-xl bg-[#E8EEF2] p-1">
+      <div role="tablist" aria-label="Task status" className="flex flex-wrap gap-2">
         {tabs.map((tb) => (
           <button
             key={tb.key}
@@ -115,12 +115,12 @@ export function WorkerTasksPage() {
             aria-selected={tab === tb.key}
             type="button"
             onClick={() => setTab(tb.key)}
-            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition-colors ${
-              tab === tb.key ? 'bg-white text-[#0F5E59] shadow-sm' : 'text-muted'
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold transition-colors ${
+              tab === tb.key ? 'bg-[#0F5E59] text-white shadow-sm' : 'border border-[#D4DCE2] bg-white text-[#16212B] hover:border-[#0F5E59]'
             }`}
           >
             <span>{tb.label}</span>
-            <span className={`rounded-full px-1.5 text-xs ${tab === tb.key ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'bg-white/60 text-muted'}`}>{tb.count}</span>
+            <span className={`rounded-full px-1.5 text-xs ${tab === tb.key ? 'bg-white/25 text-white' : 'bg-[#EEF1F3] text-muted'}`}>{tb.count}</span>
           </button>
         ))}
       </div>
@@ -480,7 +480,7 @@ export function EvidenceSubmissionPanel({ task, onSubmitted }) {
 
         <div className="grid grid-cols-2 gap-2.5">
           <label htmlFor="evidence-camera-input" className="btn-secondary cursor-pointer border border-[#C7D0D8] bg-white text-[#16212B]">
-            <Camera size={17} /> Camera
+            <Camera size={17} /> Take photo
           </label>
           <input
             id="evidence-camera-input"
@@ -492,7 +492,7 @@ export function EvidenceSubmissionPanel({ task, onSubmitted }) {
             onChange={handleFilesSelected}
           />
           <label htmlFor="evidence-gallery-input" className="btn-secondary cursor-pointer border border-[#C7D0D8] bg-white text-[#16212B]">
-            <ImagePlus size={17} /> Gallery
+            <ImagePlus size={17} /> Choose photo
           </label>
           <input
             id="evidence-gallery-input"
@@ -764,17 +764,7 @@ export function WorkerTaskDetailPage({ evidenceOnly = false }) {
               <span className="text-sm font-bold text-[#16212B]">Progress</span>
               <span className="text-sm font-bold text-[#0F5E59]">{progress}%</span>
             </div>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              step="5"
-              aria-label="Progress"
-              value={progress}
-              onChange={(e) => handleProgress(Number(e.target.value))}
-              className="mt-2 h-6 w-full accent-[#0F5E59]"
-            />
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[#EEF1F3]">
+            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#EEF1F3]">
               <div className="h-full rounded-full bg-[#0F5E59]" style={{ width: `${progress}%` }} />
             </div>
           </div>

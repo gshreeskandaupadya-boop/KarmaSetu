@@ -5,7 +5,6 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLang } from '../contexts/LangContext';
 import { useAppData } from '../contexts/DataContext';
 import { evidenceService } from '../services/evidenceService';
-import { DEMO_DISCLAIMER } from '../services/shared/constants';
 import { DemoPanel } from '../components/DemoPanel';
 
 export function WorkerShell({ children }) {
@@ -117,13 +116,9 @@ export function WorkerShell({ children }) {
           </div>
         </header>
 
-        <main className="px-3.5 pb-[132px] pt-[76px]">{children}
+        <main className="px-3.5 pb-[84px] pt-[76px]">{children}
           <DemoPanel />
         </main>
-
-        <div className="fixed bottom-[60px] left-1/2 z-30 w-full max-w-[480px] -translate-x-1/2 border-t border-[#EEF1F3] bg-white/95 px-2 py-1 text-center text-[10px] font-medium leading-tight text-[#5F6B76]">
-          {DEMO_DISCLAIMER}
-        </div>
 
         <nav
           className="fixed bottom-0 left-1/2 z-40 w-full max-w-[480px] -translate-x-1/2 border-t border-[#E1E6EA] bg-white"

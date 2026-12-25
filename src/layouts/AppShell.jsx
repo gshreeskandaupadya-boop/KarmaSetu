@@ -168,11 +168,12 @@ export function NotificationBell({ light = false }) {
         aria-label={`Notifications${unreadCount ? ` (${unreadCount} unread)` : ''}`}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className={`relative flex h-12 w-12 items-center justify-center rounded-lg md:h-10 md:w-10 ${open ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'text-[#16212B] hover:bg-[#F5F7F8]'}`}
+        className={`relative flex h-12 w-12 items-center justify-center gap-1.5 rounded-lg md:h-10 md:w-auto md:px-2.5 ${open ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'text-[#16212B] hover:bg-[#F5F7F8]'}`}
       >
-        <Bell size={20} />
+        <span className="md:hidden"><Bell size={20} /></span>
+        <span className="hidden text-sm font-semibold md:inline">{t('alerts')}</span>
         {unreadCount > 0 && (
-          <span className="absolute right-1.5 top-1.5 flex min-w-[18px] items-center justify-center rounded-full bg-[#FBE7E6] px-1 text-[10px] font-bold leading-[18px] text-[#B3261E] ring-2 ring-white md:bg-[#B3261E] md:text-white">
+          <span className="absolute right-1.5 top-1.5 flex min-w-[18px] items-center justify-center rounded-full bg-[#FBE7E6] px-1 text-[10px] font-bold leading-[18px] text-[#B3261E] ring-2 ring-white md:static md:ml-0.5 md:bg-[#B3261E] md:text-white md:ring-0">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
@@ -312,7 +313,14 @@ export function AppShell({ children }) {
   );
 
   const headerInfo = resolveHeaderTitle(location.pathname);
-  const headerTitle = headerInfo.key ? t(headerInfo.key) : headerInfo.label;
+  const dashHour = new Date().getHours();
+  const dashGreeting = dashHour < 12 ? t('goodMorning') : dashHour < 17 ? t('goodAfternoon') : t('goodEvening');
+  const headerTitle =
+    location.pathname === '/officer'
+      ? `${dashGreeting}, ${(user?.name || 'Priya').split(' ')[0]}`
+      : headerInfo.key
+        ? t(headerInfo.key)
+        : headerInfo.label;
 
   return (
     <div className="min-h-dvh bg-[#F5F7F8] text-[#16212B]">
@@ -322,27 +330,21 @@ export function AppShell({ children }) {
         </Link>
         <nav className="mt-2 flex-1 space-y-1 overflow-y-auto px-3" aria-label="Primary">
           {navItems.map((item) => {
-            const Icon = item.icon;
             const active = isItemActive(item.path);
             return (
               <Link
                 key={item.path}
                 to={item.path}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3.5 text-[14px] font-medium transition-colors ${
+                className={`flex min-h-[44px] items-center rounded-lg px-3.5 text-[14px] font-medium transition-colors ${
                   active ? 'bg-[#0F5E59] text-white shadow-sm' : 'text-[#CFE4E2] hover:bg-white/10 hover:text-white'
                 }`}
               >
-                <Icon size={18} className="shrink-0" />
                 <span className="truncate">{t(item.labelKey) || item.label}</span>
               </Link>
             );
           })}
         </nav>
-        <div className="space-y-2 p-4 text-[11px] leading-snug text-[#B9D8D5]">
-          <p className="text-xs font-semibold text-white">{role} · {user?.name}</p>
-          <p>{DEMO_DISCLAIMER}</p>
-        </div>
       </aside>
 
       <div className="flex min-h-dvh flex-col md:pl-[232px]">
@@ -364,7 +366,7 @@ export function AppShell({ children }) {
               {isOffline && (
                 <span className="rounded-full bg-[#FEF3DC] px-2.5 py-1 text-xs font-semibold text-[#9A5B00]">{t('offline')}</span>
               )}
-              <span className="hidden rounded-full bg-[#EEF1F3] px-2.5 py-1 text-[11px] font-medium text-[#4A5560] lg:inline-flex">{t('sampleData')}</span>
+              <span className="inline-flex rounded-full bg-[#EEF1F3] px-2.5 py-1 text-[11px] font-medium text-[#4A5560]">{t('sampleData')}</span>
               <div className="flex items-center rounded-md border border-[#E1E6EA] px-1 py-0.5 text-xs font-semibold">
                 <button type="button" onClick={() => setLang('en')} className={`rounded px-1.5 py-1 ${lang === 'en' ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'text-muted'}`}>EN</button>
                 <span className="text-[#D4DCE2]">|</span>
@@ -382,10 +384,7 @@ export function AppShell({ children }) {
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E8F4F3] text-xs font-bold text-[#0F5E59]">
                   {initials(user?.name, role)}
                 </span>
-                <span className="hidden max-w-[120px] leading-tight xl:block">
-                  <span className="block truncate text-xs font-semibold text-[#16212B]">{user?.name}</span>
-                  <span className="block text-[11px] text-muted">{role}</span>
-                </span>
+                <span className="hidden text-sm font-semibold text-[#16212B] md:block">{role}</span>
               </Link>
               <button
                 type="button"
@@ -435,29 +434,23 @@ export function AppShell({ children }) {
           </div>
         </header>
 
-        <main className="w-full max-w-full flex-1 px-4 pb-[128px] pt-5 sm:px-6 md:px-8 md:pb-12 md:pt-6">{children}
+        <main className="w-full max-w-full flex-1 px-4 pb-[84px] pt-5 sm:px-6 md:px-8 md:pb-12 md:pt-6">{children}
           <DemoPanel />
         </main>
-      </div>
-
-      <div className="fixed inset-x-0 bottom-[60px] z-30 border-t border-[#EEF1F3] bg-white/95 px-2 py-1 text-center text-[10px] font-medium leading-tight text-[#5F6B76] md:hidden">
-        {DEMO_DISCLAIMER}
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E1E6EA] bg-white md:hidden" aria-label="Mobile tabs">
         <div className="grid h-[60px] w-full grid-cols-5">
           {tabs.map((tab) => {
-            const Icon = tab.icon;
             const active = isItemActive(tab.path);
             return (
               <Link
                 key={tab.path}
                 to={tab.path}
-                className={`flex h-full min-w-0 flex-col items-center justify-center gap-0.5 border-t-[3px] text-[11px] font-medium ${
-                  active ? 'border-t-[#0F5E59] text-[#0F5E59]' : 'border-t-transparent text-muted'
+                className={`flex h-full min-w-0 items-center justify-center border-t-[3px] text-[13px] ${
+                  active ? 'border-t-[#0F5E59] font-bold text-[#0F5E59]' : 'border-t-transparent font-medium text-muted'
                 }`}
               >
-                <Icon size={19} />
                 <span className="max-w-full truncate px-0.5">{tab.labelKey ? t(tab.labelKey) : tab.label}</span>
               </Link>
             );
@@ -465,12 +458,11 @@ export function AppShell({ children }) {
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
-            className={`flex h-full min-w-0 flex-col items-center justify-center gap-0.5 border-t-[3px] text-[11px] font-medium ${
-              menuOpen ? 'border-t-[#0F5E59] text-[#0F5E59]' : 'border-t-transparent text-muted'
+            className={`flex h-full min-w-0 items-center justify-center border-t-[3px] text-[13px] ${
+              menuOpen ? 'border-t-[#0F5E59] font-bold text-[#0F5E59]' : 'border-t-transparent font-medium text-muted'
             }`}
           >
-            <Menu size={19} />
-            <span>{t('menu')}</span>
+            <span>{t('more')}</span>
           </button>
         </div>
       </nav>
@@ -517,6 +509,7 @@ export function AppShell({ children }) {
               {lang === 'en' ? 'ಕನ್ನಡ' : lang === 'kn' ? 'हिंदी' : 'English'}
             </button>
           </div>
+          <p className="mt-4 text-center text-[11px] leading-snug text-muted">{DEMO_DISCLAIMER}</p>
           <button type="button" onClick={doLogout} className="btn-outline mt-3 w-full text-[#B3261E]">
             <LogOut size={17} /> {t('signOut')}
           </button>

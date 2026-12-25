@@ -92,7 +92,16 @@ export function AdminOverviewPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="sr-only md:not-sr-only md:text-2xl md:font-bold md:text-[#16212B]">Overview</h1>
+      <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+        <div>
+          <h1 className="sr-only md:not-sr-only md:text-2xl md:font-bold md:text-[#16212B]">Platform overview</h1>
+          <p className="hidden text-sm text-muted md:block">All schemes, this month</p>
+        </div>
+        <div className="hidden shrink-0 gap-2.5 md:flex">
+          <Link to="/admin/users" className="btn-outline">Add user</Link>
+          <Link to="/workflows" className="btn-primary">New workflow</Link>
+        </div>
+      </div>
 
       {error && <ErrorState message={error} onRetry={load} />}
       {loading && !data ? (
@@ -416,7 +425,10 @@ export function UsersPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-bold text-[#16212B] lg:text-2xl">Users &amp; roles</h1>
+        <div>
+          <h1 className="text-xl font-bold text-[#16212B] lg:text-2xl">Users &amp; roles</h1>
+          <p className="mt-0.5 text-sm text-muted">Create accounts and control access</p>
+        </div>
         <p className="hidden text-sm text-muted lg:block">{users.filter((u) => u.isActive).length} active users across {VILLAGES.length} villages</p>
         <button type="button" className="btn-primary ml-auto" onClick={() => setMobileAddOpen(true)}>
           <Plus size={17} /> Add user
@@ -501,6 +513,7 @@ export function UsersPage() {
                     <tr>
                       <th className="px-4 py-3">User</th>
                       <th className="px-3 py-3">Role</th>
+                      <th className="px-3 py-3">Scope</th>
                       <th className="px-3 py-3">Status</th>
                       <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
@@ -510,10 +523,10 @@ export function UsersPage() {
                       <tr key={u.id}>
                         <td className="px-4 py-3.5">
                           <p className="font-semibold text-[#16212B]">{u.name}</p>
-                          <p className="text-xs text-muted">{u.role} · {u.scopeLabel || (u.villages || []).join(', ') || u.username}</p>
-                          <p className="text-[11px] text-muted">{u.username}</p>
+                          <p className="text-xs text-muted">{u.username}</p>
                         </td>
                         <td className="px-3 py-3.5 text-[#16212B]">{u.role}</td>
+                        <td className="px-3 py-3.5 text-muted">{u.scopeLabel || (u.villages || []).join(', ') || '—'}</td>
                         <td className="px-3 py-3.5">
                           <StatusChip label={u.statusLabel || (u.isActive ? 'Active' : 'Deactivated')} tone={statusTone(u)} />
                         </td>
@@ -573,15 +586,9 @@ export function UsersPage() {
         </div>
 
         <div className="hidden lg:block">
-          <div className="card sticky top-24 space-y-3 p-5 text-sm text-[#16212B]">
-            <h2 className="text-lg font-bold text-[#16212B]">Account rules</h2>
-            <p className="text-xs text-muted">Click <span className="font-semibold text-[#16212B]">Add user</span> to create an account with a one-time temporary password.</p>
-            <ul className="space-y-2 text-xs text-muted">
-              <li>• Usernames are unique and case-insensitive.</li>
-              <li>• Workers must be assigned to one village.</li>
-              <li>• New users must set a password at first sign-in.</li>
-              <li>• Deactivated accounts keep their task history and can be reactivated.</li>
-            </ul>
+          <div className="card sticky top-24 p-5">
+            <h2 className="mb-3 text-lg font-bold text-[#16212B]">Add user</h2>
+            {renderAddForm('side')}
           </div>
         </div>
       </div>
@@ -859,6 +866,13 @@ export function WorkflowBuilderPage() {
 
   const selectedStage =
     localStages.find((s) => (s.key || s.id) === selectedKey) || localStages[0] || null;
+  const selectedStageIndex = localStages.findIndex(
+    (s) => (s.key || s.id) === (selectedStage?.key || selectedStage?.id)
+  );
+  const selectedStageHeading =
+    selectedStageIndex >= 0
+      ? `Stage ${selectedStageIndex + 1}: ${selectedStage.label || selectedStage.key || 'Stage'}`
+      : 'Stage settings';
 
   const payloadForService = () => {
     // Canonical 7 stage payloads for mock/http workflow engine; extra custom stages are preserved in review checklist notes.
@@ -982,17 +996,20 @@ export function WorkflowBuilderPage() {
 
         {!isClosed && (
           <div>
-            <label htmlFor={`${prefix}-sla`} className="label">Time limit (SLA, hours)</label>
-            <input
-              id={`${prefix}-sla`}
-              type="number"
-              min="1"
-              max="720"
-              className="input"
-              disabled={!canEdit}
-              value={selectedStage.slaHours ?? ''}
-              onChange={(e) => updateStageByKey(k, { slaHours: e.target.value })}
-            />
+            <label htmlFor={`${prefix}-sla`} className="label">Time limit (SLA)</label>
+            <div className="relative">
+              <input
+                id={`${prefix}-sla`}
+                type="number"
+                min="1"
+                max="720"
+                className="input pr-14"
+                disabled={!canEdit}
+                value={selectedStage.slaHours ?? ''}
+                onChange={(e) => updateStageByKey(k, { slaHours: e.target.value })}
+              />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted">hours</span>
+            </div>
           </div>
         )}
 
@@ -1141,7 +1158,7 @@ export function WorkflowBuilderPage() {
                   }`}
                 >
                   <div className="min-w-0">
-                    <p className="text-[15px] font-bold text-[#16212B]">{st.label || STAGE_LABELS[st.key] || st.key}</p>
+                    <p className="text-[15px] font-bold text-[#16212B]">{idx + 1}. {st.label || STAGE_LABELS[st.key] || st.key}</p>
                     <p className="mt-0.5 text-xs text-muted">
                       {st.responsibleRole || st.role}
                       {st.key !== 'closed' && st.slaHours ? ` · ${st.slaHours} h` : ''}
@@ -1212,7 +1229,7 @@ export function WorkflowBuilderPage() {
 
           <div className="hidden lg:block">
             <div className="card sticky top-24 space-y-4 p-5">
-              <h2 className="text-lg font-bold text-[#16212B]">Stage settings</h2>
+              <h2 className="text-lg font-bold text-[#16212B]">{selectedStageHeading}</h2>
               {renderEditorFields('stage-desk')}
               <div className="border-t border-[#EEF1F3] pt-3">
                 <p className="text-xs font-medium text-muted">Running tasks stay on the version they started with.</p>
@@ -1239,7 +1256,7 @@ export function WorkflowBuilderPage() {
       <Modal open={mobileEditorOpen} onClose={() => setMobileEditorOpen(false)} variant="sheet">
         <div className="max-h-[90dvh] w-full max-w-full overflow-y-auto rounded-t-2xl bg-white p-5 lg:hidden" role="dialog" aria-modal="true" aria-label="Stage settings">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-bold text-[#16212B]">Stage settings</h2>
+            <h2 className="text-lg font-bold text-[#16212B]">{selectedStageHeading}</h2>
             <button type="button" onClick={() => setMobileEditorOpen(false)} className="text-xs font-semibold text-[#0F5E59]">Done</button>
           </div>
           {renderEditorFields('stage-mob')}

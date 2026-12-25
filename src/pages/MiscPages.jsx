@@ -92,6 +92,9 @@ export function ReportsPage() {
   const cards = report?.cards || {};
   const rows = report?.villagesSummary || report?.villageRows || report?.villages || [];
   const villageList = Array.isArray(rows) ? rows : [];
+  const periodNow = new Date();
+  const periodDays = new Date(periodNow.getFullYear(), periodNow.getMonth() + 1, 0).getDate();
+  const periodLabel = `Block A · 01–${periodDays} ${periodNow.toLocaleDateString('en-GB', { month: 'short' })} ${periodNow.getFullYear()}`;
   const schemesList = report?.schemes || [];
   const tasksInReport = Array.isArray(report?.tasks) ? report.tasks : [];
   const visibleTasks = tasksInReport.filter((tk) => {
@@ -105,7 +108,7 @@ export function ReportsPage() {
       <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
         <div>
           <h1 className="text-xl font-bold text-[#16212B] sm:text-2xl">{t('reports')}</h1>
-          <p className="mt-1 text-xs text-muted sm:text-sm">Summary by village and task status · simulated schemes labelled clearly</p>
+          <p className="mt-1 text-xs text-muted sm:text-sm">{periodLabel}</p>
         </div>
         <div className="grid grid-cols-2 gap-2.5 md:flex md:gap-3">
           <button type="button" className="btn-outline text-xs" onClick={exportCsv} disabled={Boolean(exporting)}>
@@ -657,16 +660,16 @@ export function ClosureRecordPage() {
               <p className="mt-1 text-xl font-bold text-[#16212B] sm:text-2xl">{formatDurationDays(Number(closure.assignedToClosedMs) || 0)}</p>
             </div>
             <div className="card p-4 sm:p-5">
-              <p className="text-xs font-medium text-muted">SLA breaches</p>
-              <p className="mt-1 text-xl font-bold text-[#16212B] sm:text-2xl">{closure.slaBreaches ?? task.slaBreaches ?? 0}</p>
-            </div>
-            <div className="card p-4 sm:p-5">
               <p className="text-xs font-medium text-muted">Evidence files</p>
               <p className="mt-1 text-xl font-bold text-[#16212B] sm:text-2xl">{closure.evidenceCount ?? (bundle?.evidence || []).length}</p>
             </div>
             <div className="card p-4 sm:p-5">
               <p className="text-xs font-medium text-muted">Issues</p>
               <p className="mt-1 text-xl font-bold text-[#16212B] sm:text-2xl">{closure.issuesCount ?? (bundle?.issues || []).length}</p>
+            </div>
+            <div className="card p-4 sm:p-5">
+              <p className="text-xs font-medium text-muted">SLA breaches</p>
+              <p className={`mt-1 text-xl font-bold sm:text-2xl ${(closure.slaBreaches ?? task.slaBreaches ?? 0) > 0 ? 'text-[#B3261E]' : 'text-[#16212B]'}`}>{closure.slaBreaches ?? task.slaBreaches ?? 0}</p>
             </div>
           </div>
 
