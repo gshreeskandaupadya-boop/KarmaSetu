@@ -1,6 +1,6 @@
 const Task = require('../models/Task');
 const Issue = require('../models/Issue');
-const { appendAudit } = require('./auditChain');
+const { appendAudit, createAnchorIfStale } = require('./auditChain');
 const { notifyUser, notifyRoleInScope } = require('./notificationService');
 const SlaMonitorLease = require('../models/SlaMonitorLease');
 const { randomUUID } = require('node:crypto');
@@ -79,6 +79,14 @@ async function processOverdue(now = new Date()) {
       await notifyRoleInScope({ role: issue.routedToRole || 'Officer', schemes: [issue.task.scheme?._id || issue.task.scheme], jurisdiction: issue.task.jurisdiction, notification: { type: 'sla_overdue', title: 'Issue SLA overdue', message: `${issue.referenceNumber}: ${issue.description}`, entityType: 'Issue', entityId: issue._id, dedupeKey: key } });
       await appendAudit({ action: 'issue.sla.overdue', entityType: 'Issue', entityId: issue._id, actor: null, payload: { referenceNumber: issue.referenceNumber, slaDueAt: issue.slaDueAt, status: issue.status } });
       result.issues += 1;
+    }
+    // Anchor the audit chain at most once a day (this process holds the
+    // monitor lease, so exactly one instance anchors).
+    try {
+      const anchor = await createAnchorIfStale();
+      if (anchor) console.log(`[karmasetu] audit chain anchored at sequence ${anchor.sequence}`);
+    } catch (error) {
+      console.error('[karmasetu] audit anchoring failed:', error.message);
     }
     return result;
   } finally {

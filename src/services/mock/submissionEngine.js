@@ -17,6 +17,7 @@ import {
   withMutex,
 } from './db';
 import { requireActor } from './session';
+import { computePerceptualHash, findClosestDuplicate } from '../shared/perceptualHash';
 import {
   assertRole,
   enrichTask,
@@ -203,6 +204,7 @@ async function persistPhotosToDb(db, photos) {
     const name = p.name || `photo-${i + 1}.${p.type === 'image/png' ? 'png' : 'jpg'}`;
     const type = p.type || p.mimeType || (name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
     const size = Number(p.size || Math.round(dataUrl.length * 0.75));
+    const perceptualHash = dataUrl ? await computePerceptualHash(dataUrl) : '';
     const photoRow = {
       id: pid,
       name,
@@ -210,6 +212,7 @@ async function persistPhotosToDb(db, photos) {
       size,
       dataUrl,
       isSample: Boolean(p.isSample),
+      perceptualHash,
     };
     await db.put('photos', photoRow);
     ids.push(pid);
@@ -250,11 +253,28 @@ export async function applySubmissionInternal({
   const at = nowIso();
   const submissionId = idempotencyKey ? `batch_${hashToken(idempotencyKey)}` : `batch_${uid('b')}`;
   const evidenceIds = [];
+  // Duplicate-photo detection: hashes of earlier evidence on this task
+  // plus photos already processed in this batch.
+  const priorEvidenceHashes = (await db.getAll('evidence'))
+    .filter((e) => e.taskId === task.id && e.perceptualHash)
+    .map((e) => ({ id: e.id, hash: e.perceptualHash }));
+  const batchSeenHashes = [];
 
   for (let i = 0; i < photoIds.length; i += 1) {
     const eid = uid('ev');
     evidenceIds.push(eid);
     const prevRow = await db.get('photos', photoIds[i]);
+    const photoHash = prevRow?.perceptualHash || '';
+    let possibleDuplicateOf = null;
+    let duplicateDistance = null;
+    if (photoHash) {
+      const match = findClosestDuplicate(photoHash, [...priorEvidenceHashes, ...batchSeenHashes]);
+      if (match) {
+        possibleDuplicateOf = match.id;
+        duplicateDistance = match.distance;
+      }
+      batchSeenHashes.push({ id: photoIds[i], hash: photoHash });
+    }
     const ev = {
       id: eid,
       taskId: task.id,
@@ -279,6 +299,9 @@ export async function applySubmissionInternal({
       status: 'submitted',
       round: phase === 'correction' ? 'correction' : 'initial',
       isCorrection: phase === 'correction',
+      perceptualHash: photoHash,
+      possibleDuplicateOf,
+      duplicateDistance,
     };
     await db.put('evidence', ev);
   }

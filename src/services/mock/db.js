@@ -1,5 +1,6 @@
 import { openDB } from 'idb';
 import { computeChainHash } from './sha256';
+import { wrapPhotoEncryption } from './photoCrypto';
 
 export const DB_NAME = 'karmasetu-mock-db';
 export const DB_VERSION = 1;
@@ -116,7 +117,7 @@ export function getDb() {
       blocking() {
         // Never block other tabs indefinitely; version is fixed at 1.
       },
-    });
+    }).then((db) => wrapPhotoEncryption(db));
   }
   return dbPromise;
 }

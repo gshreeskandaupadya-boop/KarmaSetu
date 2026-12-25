@@ -229,10 +229,36 @@ const resetUserPassword = asyncHandler(async (req, res) => {
   return ok(res, null, 'Password reset. Share the initial password with the user through an approved secure channel.');
 });
 
+const anonymizeUser = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'User not found');
+  const user = await User.findById(req.params.id);
+  if (!user) return fail(res, 404, 'User not found');
+  if (String(user._id) === String(req.user._id)) return fail(res, 409, 'You cannot anonymize your own account');
+  if (String(user.email || '').startsWith('anonymized-')) return fail(res, 409, 'This account has already been anonymized');
+  if (user.role === 'Admin' && user.isActive) {
+    const remaining = await User.countDocuments({ role: 'Admin', isActive: true, _id: { $ne: user._id } });
+    if (!remaining) return fail(res, 409, 'The last active administrator cannot be anonymized');
+  }
+  const previousRole = user.role;
+  user.name = 'Anonymized user';
+  user.email = `anonymized-${user._id}@invalid.local`;
+  user.phone = '';
+  user.employeeId = '';
+  user.jurisdiction = {};
+  user.isActive = false;
+  user.passwordHash = await bcrypt.hash(`anonymized:${user._id}:${Date.now()}:${Math.random()}`, 12);
+  await user.save();
+  await Session.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  // Historical audit entries keep actor ids (the chain hashes them); only
+  // the live profile's personal data is erased here.
+  await logAudit('user.anonymized', 'User', user._id, { previousRole }, req.user);
+  return ok(res, publicShape(user, true), 'User anonymized — personal data erased and account deactivated');
+});
+
 const getMySummary = asyncHandler(async (req, res) => {
   const counted = await Task.aggregate([{ $match: taskScopeFilter(req.user) }, { $group: { _id: '$status', count: { $sum: 1 } } }]);
   const byStatus = counted.reduce((acc, row) => ({ ...acc, [row._id]: row.count }), {});
   return ok(res, { byStatus, total: counted.reduce((sum, row) => sum + row.count, 0) });
 });
 
-module.exports = { listUsers, getUserById, getMySummary, createUser, updateOwnProfile, updateAdminUser, setUserStatus, resetUserPassword };
+module.exports = { listUsers, getUserById, getMySummary, createUser, updateOwnProfile, updateAdminUser, setUserStatus, resetUserPassword, anonymizeUser };

@@ -40,7 +40,7 @@ const userSchema = new Schema(
     // (jurisdiction) are Admin-managed and are never writable via /api/me.
     employeeId: { type: String, trim: true, maxlength: 50, default: '' },
     phone: { type: String, trim: true, maxlength: 20, default: '' },
-    language: { type: String, enum: ['en', 'hi'], default: 'en' },
+    language: { type: String, enum: ['en', 'kn', 'hi'], default: 'en' },
     isActive: { type: Boolean, default: true },
     // Password-reset workflow (Module 1). Only the hash is stored; the raw
     // token is never persisted. Email delivery is optional (see auth

@@ -59,6 +59,29 @@ export function AccountPage() {
   const [error, setError] = useState('');
   const [phone, setPhone] = useState('');
   const [language, setLanguage] = useState('en');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+
+  const downloadMyData = async () => {
+    setExporting(true);
+    setExportError('');
+    try {
+      const data = await accountService.exportMyData();
+      const blob = data instanceof Blob ? data : new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'karmasetu-my-data.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setExportError(err?.message || 'Could not prepare your data export.');
+    } finally {
+      setExporting(false);
+    }
+  };
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
@@ -87,7 +110,7 @@ export function AccountPage() {
       const me = await accountService.getMe();
       setProfile(me);
       setPhone(me?.phone || '');
-      setLanguage(me?.language === 'hi' ? 'hi' : 'en');
+      setLanguage(me?.language === 'hi' || me?.language === 'kn' ? me?.language : 'en');
     } catch (err) {
       setError(err?.message || 'Could not load your account.');
     } finally {
@@ -128,7 +151,7 @@ export function AccountPage() {
 
   const profileDirty =
     profile &&
-    (phone !== (profile.phone || '') || language !== (profile.language === 'hi' ? 'hi' : 'en'));
+    (phone !== (profile.phone || '') || language !== (profile.language === 'hi' || profile.language === 'kn' ? profile.language : 'en'));
 
   const handleSaveProfile = async (e) => {
     e?.preventDefault?.();
@@ -139,7 +162,7 @@ export function AccountPage() {
       const updated = await accountService.updateMe({ phone: phone.trim(), language });
       setProfile(updated);
       setPhone(updated?.phone || '');
-      setLanguage(updated?.language === 'hi' ? 'hi' : 'en');
+      setLanguage(updated?.language === 'hi' || updated?.language === 'kn' ? updated?.language : 'en');
       if (updated) setUser(updated);
       if (updated?.language && updated.language !== lang) setLang(updated.language);
       toastApi.toast('Account details saved.', 'success');
@@ -285,6 +308,7 @@ export function AccountPage() {
             <div className="inline-flex items-center rounded-lg border border-[#C7D0D8] p-1" role="radiogroup" aria-label="Language">
               {[
                 { value: 'en', label: 'English (EN)' },
+                { value: 'kn', label: 'ಕನ್ನಡ (KN)' },
                 { value: 'hi', label: 'हिंदी (HI)' },
               ].map((opt) => (
                 <button
@@ -314,6 +338,18 @@ export function AccountPage() {
             {saving ? 'Saving…' : t('save')}
           </button>
         </form>
+      </section>
+
+      <section className="card p-4 sm:p-5" aria-label="Your data">
+        <h2 className="mb-1 text-sm font-bold text-[#16212B]">Your data &amp; privacy</h2>
+        <p className="text-xs leading-relaxed text-muted">
+          Download everything KarmaSetu holds about you. For how your data is used and erased, see the{' '}
+          <Link to="/privacy" className="font-semibold text-[#0F5E59] hover:underline">privacy notice</Link>.
+        </p>
+        <button type="button" className="btn-outline mt-3" onClick={downloadMyData} disabled={exporting}>
+          {exporting ? 'Preparing…' : t('downloadMyData')}
+        </button>
+        {exportError && <p className="mt-2 text-xs font-semibold text-[#B3261E]">{exportError}</p>}
       </section>
 
       {/* Worker only: online status + pending uploads */}

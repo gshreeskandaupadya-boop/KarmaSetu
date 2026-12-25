@@ -84,6 +84,6 @@ test('accountShape exposes read-only profile fields without secrets', () => {
 test('User model carries self-service phone/language/employeeId fields', () => {
   assert.equal(User.schema.path('phone').instance, 'String');
   assert.equal(User.schema.path('language').instance, 'String');
-  assert.deepEqual(User.schema.path('language').enumValues, ['en', 'hi']);
+  assert.deepEqual(User.schema.path('language').enumValues, ['en', 'kn', 'hi']);
   assert.equal(User.schema.path('employeeId').instance, 'String');
 });

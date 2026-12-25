@@ -9,6 +9,7 @@ const { canAccessTask } = require('../middleware/scope');
 const { ok, created, fail, asyncHandler } = require('../utils/response');
 const { logAudit } = require('../utils/audit');
 const { UPLOAD_DIR, hasValidImageSignature } = require('./evidence.controller');
+const { normalizeHash, findClosestDuplicate } = require('../utils/perceptualHash');
 
 const removeUploaded = (file) => { if (file?.path) fs.promises.unlink(file.path).catch(() => {}); };
 
@@ -34,9 +35,17 @@ const uploadCorrectiveEvidence = asyncHandler(async (req, res) => {
   const issue = await Issue.findById(action.issue).select('_id').lean();
   const capturedAt = req.body?.capturedAt ? new Date(req.body.capturedAt) : new Date();
   if (Number.isNaN(capturedAt.getTime())) { cleanup(); return fail(res, 422, 'Invalid capture timestamp'); }
+  const normalizedHash = normalizeHash(req.body?.perceptualHash);
+  let possibleDuplicateOf = null;
+  let duplicateDistance = null;
+  if (normalizedHash) {
+    const prior = await Evidence.find({ task: task._id, perceptualHash: { $ne: '' } }).select('perceptualHash').limit(50).lean();
+    const match = findClosestDuplicate(normalizedHash, prior.map((row) => ({ id: row._id, hash: row.perceptualHash })));
+    if (match) { possibleDuplicateOf = match.id; duplicateDistance = match.distance; }
+  }
   const evidenceId = new mongoose.Types.ObjectId();
   try {
-    const evidence = await Evidence.create({ _id: evidenceId, task: task._id, submittedBy: req.user._id, photoPath: `/api/evidence/file/${evidenceId}`, storageKey: req.file.filename, originalName: req.file.originalname, mimeType: req.file.mimetype, sizeBytes: req.file.size, lat, lng, capturedAt, remarks: String(req.body?.remarks || '').trim().slice(0, 1000), geoSource: req.body?.geoSource === 'browser' ? 'browser' : 'manual', purpose: 'corrective', issue: issue._id });
+    const evidence = await Evidence.create({ _id: evidenceId, task: task._id, submittedBy: req.user._id, photoPath: `/api/evidence/file/${evidenceId}`, storageKey: req.file.filename, originalName: req.file.originalname, mimeType: req.file.mimetype, sizeBytes: req.file.size, lat, lng, capturedAt, remarks: String(req.body?.remarks || '').trim().slice(0, 1000), geoSource: req.body?.geoSource === 'browser' ? 'browser' : 'manual', purpose: 'corrective', issue: issue._id, perceptualHash: normalizedHash, possibleDuplicateOf, duplicateDistance });
     action.evidence = evidence._id;
     action.history.push({ status: action.status, by: req.user._id, note: 'Corrective evidence attached' });
     await action.save();

@@ -9,6 +9,7 @@ const { ok, created, fail, asyncHandler } = require('../utils/response');
 const { logAudit } = require('../utils/audit');
 const { canAccessTask, schemeIds } = require('../middleware/scope');
 const { notifyUser } = require('../services/notificationService');
+const { normalizeHash, findClosestDuplicate } = require('../utils/perceptualHash');
 
 const UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
 
@@ -39,7 +40,7 @@ function removeUploaded(file) {
  * evidenceRequirements — nothing about the rules is hard-coded per scheme.
  */
 const submitEvidence = asyncHandler(async (req, res) => {
-  const { taskId, lat, lng, capturedAt, remarks = '', geoSource = 'browser' } = req.body || {};
+  const { taskId, lat, lng, capturedAt, remarks = '', geoSource = 'browser', perceptualHash = '' } = req.body || {};
 
   const cleanup = () => removeUploaded(req.file);
 
@@ -124,6 +125,18 @@ const submitEvidence = asyncHandler(async (req, res) => {
     return fail(res, 422, 'Evidence does not meet this scheme’s requirements', errors);
   }
 
+  // Duplicate-photo signal: compare the client-computed perceptual hash
+  // against earlier evidence on this task. Advisory only — the upload is
+  // accepted either way and the match is stored for reviewers.
+  const normalizedHash = normalizeHash(perceptualHash);
+  let possibleDuplicateOf = null;
+  let duplicateDistance = null;
+  if (normalizedHash) {
+    const prior = await Evidence.find({ task: task._id, perceptualHash: { $ne: '' } }).select('perceptualHash').limit(50).lean();
+    const match = findClosestDuplicate(normalizedHash, prior.map((row) => ({ id: row._id, hash: row.perceptualHash })));
+    if (match) { possibleDuplicateOf = match.id; duplicateDistance = match.distance; }
+  }
+
   const evidenceId = new mongoose.Types.ObjectId();
   let evidence;
   try {
@@ -141,6 +154,9 @@ const submitEvidence = asyncHandler(async (req, res) => {
       capturedAt: captured,
       remarks: String(remarks).trim(),
       geoSource: geoSource === 'manual' ? 'manual' : hasGeo ? 'browser' : 'worksite',
+      perceptualHash: normalizedHash,
+      possibleDuplicateOf,
+      duplicateDistance,
     });
   } catch (err) {
     cleanup();

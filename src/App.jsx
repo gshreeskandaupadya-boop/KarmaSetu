@@ -10,6 +10,7 @@ import { ForbiddenView } from './components/ui';
 import { LANDING_BY_ROLE } from './services/shared/constants';
 
 import { LoginPage, SetPasswordPage } from './pages/AuthPages';
+import { PublicTaskPage, PrivacyPage } from './pages/PublicPages';
 import { AdminOverviewPage, UsersPage, SchemesPage, WorkflowBuilderPage } from './pages/AdminPages';
 import { OfficerDashboardPage, CreateTaskPage, TasksListPage, TaskDetailPage } from './pages/OfficerPages';
 import {
@@ -110,6 +111,10 @@ function AppRoutes() {
       <Route path="/login" element={<LoginRoute />} />
       <Route path="/set-password" element={<PasswordRoute />} />
       <Route path="/change-password" element={<PasswordRoute />} />
+
+      {/* Public (no login): QR work-status tracker + privacy notice */}
+      <Route path="/track/:token" element={<PublicTaskPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
 
       {/* Admin */}
       <Route path="/admin/overview" element={<Guard roles={['Admin']}><AdminOverviewPage /></Guard>} />

@@ -3,12 +3,24 @@ import { translate } from '../i18n';
 
 const LANG_KEY = 'karmasetu_lang';
 
+// English, Kannada, Hindi. The toggle cycles in this order.
+export const SUPPORTED_LANGS = ['en', 'kn', 'hi'];
+
+export function normalizeLang(value) {
+  return SUPPORTED_LANGS.includes(value) ? value : 'en';
+}
+
+export function nextLang(lang) {
+  const index = SUPPORTED_LANGS.indexOf(normalizeLang(lang));
+  return SUPPORTED_LANGS[(index + 1) % SUPPORTED_LANGS.length];
+}
+
 const LangContext = createContext(null);
 
 export function LangProvider({ children }) {
   const [lang, setLangState] = useState(() => {
     try {
-      return localStorage.getItem(LANG_KEY) === 'hi' ? 'hi' : 'en';
+      return normalizeLang(localStorage.getItem(LANG_KEY));
     } catch {
       return 'en';
     }
@@ -26,11 +38,11 @@ export function LangProvider({ children }) {
   }, [lang]);
 
   const setLang = useCallback((next) => {
-    setLangState(next === 'hi' ? 'hi' : 'en');
+    setLangState(normalizeLang(next));
   }, []);
 
   const toggleLang = useCallback(() => {
-    setLangState((l) => (l === 'hi' ? 'en' : 'hi'));
+    setLangState((current) => nextLang(current));
   }, []);
 
   const t = useCallback((key) => translate(lang, key), [lang]);

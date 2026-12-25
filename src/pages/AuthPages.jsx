@@ -23,6 +23,15 @@ function LangSwitcherInline() {
       <span className="text-[#BCC6CF]">|</span>
       <button
         type="button"
+        onClick={() => setLang('kn')}
+        aria-pressed={lang === 'kn'}
+        className={`min-h-[44px] px-1.5 ${lang === 'kn' ? 'font-bold text-[#16212B] underline decoration-[#0F5E59] decoration-2 underline-offset-4' : 'text-muted'}`}
+      >
+        KN
+      </button>
+      <span className="text-[#BCC6CF]">|</span>
+      <button
+        type="button"
         onClick={() => setLang('hi')}
         aria-pressed={lang === 'hi'}
         className={`min-h-[44px] px-1.5 ${lang === 'hi' ? 'font-bold text-[#16212B] underline decoration-[#0F5E59] decoration-2 underline-offset-4' : 'text-muted'}`}

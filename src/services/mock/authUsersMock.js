@@ -234,6 +234,27 @@ export const authMock = {
  * `passwordRules` as the set-password flow.
  */
 export const accountMock = {
+  async exportMyData() {
+    await mockDelay();
+    const actor = await requireActor();
+    const db = await getDb();
+    const [tasks, notifications, audit] = await Promise.all([db.getAll('tasks'), db.getAll('notifications'), db.getAll('audit')]);
+    const pickTask = (t) => ({ id: t.id, code: t.code, title: t.title, status: t.status, stage: t.stage, createdAt: t.createdAt, updatedAt: t.updatedAt });
+    return {
+      exportedAt: new Date().toISOString(),
+      profile: publicUser(actor),
+      tasksAssignedToMe: tasks.filter((t) => t.workerId === actor.id || t.assignedTo === actor.id).map(pickTask),
+      tasksAssignedByMe: tasks.filter((t) => t.supervisorId === actor.id || t.assignedBy === actor.id).map(pickTask),
+      notifications: notifications
+        .filter((n) => n.userId === actor.id)
+        .map((n) => ({ type: n.type, title: n.title, message: n.message, entityType: n.entityType, entityId: n.entityId, createdAt: n.createdAt, readAt: n.readAt || null })),
+      auditEntries: audit
+        .filter((e) => e.actorId === actor.id)
+        .map((e) => ({ action: e.action, entityType: e.entityType, entityId: e.entityId, timestamp: e.timestamp })),
+      note: 'Export of personal data held in KarmaSetu (demo mode). Password hashes, photo files and other users\u2019 personal data are not included.',
+    };
+  },
+
   async getMe() {
     await mockDelay();
     const actor = await requireActor();
@@ -451,7 +472,7 @@ export const userMock = {
         villages: role === 'Admin' ? [] : villages,
         scopeLabel,
         phone: normalizePhone(data.phone) || '',
-        language: data.language === 'hi' ? 'hi' : 'en',
+        language: data.language === 'hi' || data.language === 'kn' ? data.language : 'en',
         schemeIds: Array.isArray(data.schemeIds) && data.schemeIds.length ? data.schemeIds : ['sch-vbgramg', 'sch-jjm', 'sch-sbmg'],
         isActive: true,
         mustChangePassword: true,
@@ -627,6 +648,61 @@ export const userMock = {
       return publicUser(u, 0);
     }).then((res) => {
       emitDataChange('user-status');
+      return res;
+    });
+  },
+
+  async anonymizeUser(id) {
+    await mockDelay();
+    return withMutex(async () => {
+      const actor = await requireActor();
+      assertRole(actor, ['Admin'], 'Only an Admin can anonymize an account.');
+      const db = await getDb();
+      const u = await db.get('users', id);
+      if (!u) throw notFoundError('User not found.');
+      if (u.id === actor.id) {
+        throw validationError('You cannot anonymize your own account.', { status: 'Cannot anonymize own account' });
+      }
+      if (String(u.email || '').startsWith('anonymized-')) {
+        throw validationError('This account has already been anonymized.', { status: 'Already anonymized' });
+      }
+      if (u.role === 'Admin' && u.isActive !== false) {
+        const others = (await db.getAll('users')).filter(
+          (x) => x.id !== u.id && x.role === 'Admin' && x.isActive !== false
+        );
+        if (!others.length) {
+          throw validationError('The last active Admin cannot be anonymized.', { status: 'Last active Admin' });
+        }
+      }
+      const previousRole = u.role;
+      u.name = 'Anonymized user';
+      u.email = `anonymized-${u.id}@invalid.local`;
+      u.phone = '';
+      u.employeeId = '';
+      u.jurisdiction = {};
+      u.villages = [];
+      u.isActive = false;
+      // Unusable credential so the erased account can never sign in again.
+      u.passwordHash = 'anonymized-no-login';
+      u.lockUntil = 0;
+      u.failedAttempts = 0;
+      await db.put('users', u);
+      const sessions = await db.getAll('sessions');
+      for (const s of sessions) {
+        if (s.userId === u.id) await db.delete('sessions', s.token);
+      }
+      await appendAuditInternal({
+        action: 'user.anonymized',
+        label: 'User anonymized',
+        entityType: 'User',
+        entityId: u.id,
+        actorId: actor.id,
+        actorName: actor.name,
+        payload: { previousRole },
+      });
+      return publicUser(u, 0);
+    }).then((res) => {
+      emitDataChange('user-anonymized');
       return res;
     });
   },

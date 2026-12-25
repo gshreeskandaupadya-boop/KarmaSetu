@@ -6,7 +6,10 @@ const { ROLES, defaultMatrix, permissionTarget, isPermissionAllowed } = require(
 
 const routesDirectory = path.resolve(__dirname, '../../routes');
 const routeModules = fs.readdirSync(routesDirectory)
-  .filter((file) => file.endsWith('.routes.js'))
+  // public.routes.js is the one deliberate exemption: app.js mounts it
+  // without authentication (public QR status lookups). It is covered by
+  // its own test below instead of the permission audit.
+  .filter((file) => file.endsWith('.routes.js') && file !== 'public.routes.js')
   .sort()
   .map((file) => ({ file, ...require(path.join(routesDirectory, file)) }));
 
@@ -72,4 +75,20 @@ test('every mounted API method maps through default permission and declared four
   assert.ok(methodCount >= 50, `route inventory must cover the current mounted API, found ${methodCount} methods`);
   assert.ok(findings.some((row) => row.expected), 'at least one positive role/action is covered');
   assert.ok(findings.some((row) => !row.expected), 'denied role/actions are covered');
+});
+
+test('public QR status router is intentionally unauthenticated and read-only', () => {
+  // The QR portal (/track/:token) must work without a login. app.js mounts
+  // this router outside the authenticate/permission-matrix gate; this test
+  // pins that exemption so the public surface can never grow by accident.
+  const publicMod = require('../../routes/public.routes');
+  const router = publicMod.router || publicMod.default || publicMod;
+  assert.equal(publicMod.basePath, '/public');
+  const routeLayers = router.stack.filter((layer) => layer.route);
+  assert.ok(routeLayers.length >= 1, 'public router declares at least one route');
+  for (const layer of routeLayers) {
+    assert.deepEqual(Object.keys(layer.route.methods), ['get'], 'public router must stay read-only');
+  }
+  const hasAuthGate = router.stack.some((item) => !item.route && item.handle?.name === 'authenticate');
+  assert.equal(hasAuthGate, false, 'public router must not mount authenticate');
 });

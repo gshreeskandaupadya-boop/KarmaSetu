@@ -111,6 +111,71 @@ export const auditMock = {
       .sort((a, b) => a.sequence - b.sequence);
     return all.map((a) => publicAuditRow(a));
   },
+
+  async listAnchors() {
+    await mockDelay();
+    const actor = await requireActor();
+    assertRole(actor, ['Admin'], 'Only an Admin can view audit anchors.');
+    const db = await getDb();
+    const all = await db.getAll('audit');
+    return all
+      .filter((a) => a.action === 'audit.anchor.created')
+      .sort((a, b) => b.sequence - a.sequence)
+      .map((a) => ({
+        id: a.id,
+        sequence: a.payload?.sequence ?? a.sequence,
+        hash: a.payload?.hash || a.hash,
+        anchoredBy: a.actorName || 'System',
+        auto: Boolean(a.payload?.auto),
+        note: a.payload?.note || '',
+        createdAt: a.timestamp,
+      }));
+  },
+
+  async createAnchor(note = '') {
+    await mockDelay();
+    const actor = await requireActor();
+    assertRole(actor, ['Admin'], 'Only an Admin can create audit anchors.');
+    const db = await getDb();
+    const all = await db.getAll('audit');
+    if (!all.length) throw new Error('Cannot anchor an empty audit chain.');
+    const head = all.reduce((acc, a) => (a.sequence > acc.sequence ? a : acc), all[0]);
+    const entry = await appendAuditInternal({
+      action: 'audit.anchor.created',
+      label: 'Audit chain anchored',
+      entityType: 'AuditAnchor',
+      entityId: '',
+      actorId: actor.id,
+      actorName: actor.name,
+      payload: { sequence: head.sequence, hash: head.hash, auto: false, note: String(note || '').slice(0, 500) },
+    });
+    return { id: entry.id, sequence: head.sequence, hash: head.hash, createdAt: entry.timestamp };
+  },
+
+  async verifyAnchor(id) {
+    await mockDelay();
+    const actor = await requireActor();
+    assertRole(actor, ['Admin'], 'Only an Admin can verify audit anchors.');
+    const db = await getDb();
+    const entry = await db.get('audit', id);
+    const anchorSeq = entry?.payload?.sequence;
+    const anchorHash = entry?.payload?.hash;
+    if (!entry || entry.action !== 'audit.anchor.created' || !anchorSeq) {
+      return { valid: false, reason: 'anchor-not-found', sequence: anchorSeq || null };
+    }
+    const chain = await verifyAuditChainInternal();
+    const all = await db.getAll('audit');
+    const atSeq = all.find((a) => a.sequence === anchorSeq);
+    const valid = Boolean(chain.valid && atSeq && atSeq.hash === anchorHash);
+    return {
+      valid,
+      sequence: anchorSeq,
+      anchoredHash: anchorHash,
+      recomputedHeadHash: chain.headHash || null,
+      checked: chain.checked,
+      ...(valid ? {} : { reason: 'head-hash-mismatch' }),
+    };
+  },
 };
 
 export const notificationMock = {

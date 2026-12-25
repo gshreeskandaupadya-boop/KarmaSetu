@@ -1,6 +1,6 @@
 const express = require('express');
 const { authenticate } = require('../middleware/auth');
-const { getMe, updateMe, changeMyPassword } = require('../controllers/account.controller');
+const { getMe, updateMe, changeMyPassword, exportMyData } = require('../controllers/account.controller');
 
 const router = express.Router();
 
@@ -13,5 +13,7 @@ router.use(authenticate);
 router.get('/', getMe);
 router.patch('/', updateMe);
 router.post('/password', changeMyPassword);
+// Access right: download everything the system holds about the caller.
+router.get('/export', exportMyData);
 
 module.exports = { router, basePath: '/me' };

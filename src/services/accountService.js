@@ -53,6 +53,14 @@ export const accountService = {
     }
     return res;
   },
+
+  async exportMyData() {
+    if (IS_MOCK) {
+      await ensureMockReady();
+      return accountMock.exportMyData();
+    }
+    return meHttp.exportMyData();
+  },
 };
 
 export default accountService;

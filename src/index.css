@@ -16,7 +16,7 @@
     margin: 0;
     background-color: #f5f7f8;
     color: #16212b;
-    font-family: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-family: 'Inter', 'Noto Sans Devanagari', 'Noto Sans Kannada', system-ui, -apple-system, 'Segoe UI', sans-serif;
     font-size: 14px;
     line-height: 1.45;
     @apply antialiased;
