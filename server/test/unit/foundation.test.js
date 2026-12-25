@@ -179,6 +179,8 @@ test('demo seeder requires a dedicated _demo database and a strong local passwor
   assert.equal(validateSeedConfig('karmasetu_demo', 'unique-local-demo-password', 'mongodb://127.0.0.1:27017/karmasetu_demo', 'test'), true);
   assert.equal(validateSeedConfig('karmasetu_demo', 'unique-local-demo-password', 'mongodb://localhost:27017/karmasetu_demo', 'test'), true);
   assert.equal(validateSeedConfig('karmasetu_demo', 'unique-local-demo-password', 'mongodb://[::1]:27017/karmasetu_demo', 'test'), true);
+  // Docker Compose local service name for the demo MongoDB container.
+  assert.equal(validateSeedConfig('karmasetu_demo', 'unique-local-demo-password', 'mongodb://mongo:27017/karmasetu_demo', 'test'), true);
   assert.throws(() => validateSeedConfig('karmasetu', 'unique-local-demo-password'), /must end in _demo/);
   assert.throws(() => validateSeedConfig('karmasetu_demo', 'short'), /12–128/);
 });
