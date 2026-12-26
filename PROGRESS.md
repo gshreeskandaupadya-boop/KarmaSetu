@@ -228,7 +228,23 @@ Bugs found and fixed during this module:
   - Contract `POST /tasks/:ref/evidence` takes `{ photos, remark, location: { lat, lng, accuracyM }, phase, draftKey?, idempotencyKey? }`. The server route uses `singlePhoto('photo')` (one file, not `photos`) and has NO demo gates. Its handler `submitTaskEvidence` reads the body differently.
   - Decision needed before moving the client: add `demoGate`-style failure and offline gates to the contract route, and accept `photos` (array) and `location`. Then move the client, and keep `/evidence` only if the demo still needs it.
 
-## Session status (branch arena/4da60e2d-y-is-this-project): NOT COMPLETE
+## Worker evidence on the contract route (PR #63): what was built
+
+- `POST /tasks/:ref/evidence` (`server/routes/task.routes.js`) runs `offlineGate` (503 `Network lost`) and `failNextUploadGate` (one-shot 503) before the photo parser. It accepts `photo` or `photos[]`.
+- `normaliseContractEvidenceBody` (`taskReview.controller.js`) maps `remark` to `remarks` and `location` (object or JSON string) to `lat`/`lng`. A malformed location returns 422 with `field: location`.
+- Worker `EvidenceUpload.jsx` and `offlineEvidenceSync.js` post to the contract route with `remark`, `location` (JSON) and `phase=initial`. Legacy `POST /evidence` stays because it is still in the demo path.
+- Tests: `server/test/integration/task-evidence-contract.test.js` (DB-gated; passed in CI on PR #63). Covers photos[] plus remark and location JSON, malformed location 422, offline 503 then success, fail-next 503 once then success, Officer denied 403.
+- Merged to `main` after `verify` and `server-tests` both passed.
+
+## Session status (branch arena/b13aa620-y-is-this-project): NOT COMPLETE
+
+Done and merged: Admin screens, Officer dashboard, Officer create-task, task detail, issue centre, and PR #63 (Worker evidence on the contract route).
+
+Next step: Worker screen audit at 390 px and 1280 px (task list, task detail, evidence upload, offline banner, sync queue with Retry). Check each control against its contract route, and add browser blocks for loading, empty and error states. Then Supervisor, account page and demo panel, end-to-end HTTP and mock test, whole-app review, README and `.env.example`.
+
+Not verified here: browser tests and DB-gated tests run only in GitHub Actions (no Chrome or MongoDB in the sandbox). Atlas and Vercel/Render deployment are the user's; nothing is marked deployed. Creating a `develop` branch was not possible in an earlier pinned session, so none is claimed.
+
+## Earlier session status (branch arena/4da60e2d-y-is-this-project): NOT COMPLETE
 
 Done: Admin screens (earlier PRs), Officer dashboard (PR #52), Officer create-task (PR #54).
 Not done, in the order of the user's plan:
