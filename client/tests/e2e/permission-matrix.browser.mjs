@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { chromium as playwrightChromium } from 'playwright-core';
+import { seedBrowserFixtures } from './browser-fixtures.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(process.cwd(), '..');
@@ -109,15 +110,22 @@ try {
   await waitForHttp(api, `${apiBase}/api/health`, 'Express API', () => apiOutput);
   await waitForHttp(vite, `${webBase}/login`, 'Vite production preview', () => viteOutput);
 
+  // Own the isolated _test database: wipe it and create exactly the accounts and
+  // records this journey asserts on. Nothing is inherited from the server suite,
+  // whose cleanup removes shared JJM tasks and would otherwise decide the outcome.
+  const mongoose = serverRequire('mongoose');
+  // Use Mongoose's default connection: server models such as Task call Counter.next(),
+  // and Counter is bound to the default connection.
+  await mongoose.connect(testMongoUri, { serverSelectionTimeoutMS: 10000 });
+  fixtureConnection = mongoose.connection;
+  await seedBrowserFixtures({
+    connection: fixtureConnection, serverRequire, demoPassword, workerPassword: accounts.Worker.password,
+  });
   // Add enough synthetic _test-only accounts to exercise the Admin UI's
   // server-backed pagination without calling user-creation APIs in a loop.
-  const mongoose = serverRequire('mongoose');
-  const UserModel = serverRequire('./models/User');
-  fixtureConnection = await mongoose.createConnection(testMongoUri, { serverSelectionTimeoutMS: 10000 }).asPromise();
-  assert.match(fixtureConnection.name, /_test$/i, 'browser fixtures must use an isolated _test database');
-  const FixtureUser = fixtureConnection.model('User', UserModel.schema);
+  const FixtureUser = fixtureConnection.model('User');
   const passwordSource = await FixtureUser.findOne({ email: 'worker.one@example.test' }).select('+passwordHash').lean();
-  assert.ok(passwordSource?.passwordHash, 'integration tests must have created the test worker fixture');
+  assert.ok(passwordSource?.passwordHash, 'browser fixtures must create the worker fixture');
   await FixtureUser.insertMany(Array.from({ length: 45 }, (_, index) => ({
     name: `ZZ Pagination Fixture ${String(index).padStart(3, '0')}`,
     email: `zz-pagination-${String(index).padStart(3, '0')}@example.test`,
