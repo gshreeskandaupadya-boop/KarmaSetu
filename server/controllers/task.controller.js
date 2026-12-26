@@ -179,11 +179,23 @@ const TASK_POPULATE_PATHS = [
   { path: 'assignmentHistory.assignedBy', select: 'name role' },
 ];
 
+function toObjectId(value) {
+  return value instanceof mongoose.Types.ObjectId ? value : new mongoose.Types.ObjectId(String(value));
+}
+
 /** Deadline-ordered page with undated tasks last. Aggregation does not cast filters, so IDs are cast here. */
 async function findTasksByDeadline(filter, direction, page, limit) {
   const match = { ...filter };
-  if (match.scheme) match.scheme = new mongoose.Types.ObjectId(String(match.scheme));
-  if (match.assignedTo) match.assignedTo = new mongoose.Types.ObjectId(String(match.assignedTo));
+  for (const key of ['scheme', 'assignedTo']) {
+    if (match[key] === undefined) continue;
+    // Scope filters use { $in: [...] }; query filters use a single ID string.
+    const value = match[key];
+    if (value && typeof value === 'object' && Array.isArray(value.$in)) {
+      match[key] = { ...value, $in: value.$in.map(toObjectId) };
+    } else {
+      match[key] = toObjectId(value);
+    }
+  }
   const rows = await Task.aggregate([
     { $match: match },
     { $addFields: { _sortDeadline: { $ifNull: ['$deadline', FAR_FUTURE] } } },
