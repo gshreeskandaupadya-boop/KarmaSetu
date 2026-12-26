@@ -4,26 +4,129 @@ Ownership follows `reference-materials/Prompt for the project.txt` §8.
 Shared and entry files belong to **A**. Each member works only on files marked with their letter.
 If an entry looks wrong, raise it before editing.
 
-## Member areas
+## Where each member's code lives
 
-- **A — Core**: core, auth, RBAC, schemas, workflow, admin, shared UI, API contract.
-- **B — Tasks and field work**: tasks, worker portal, evidence upload, offline queue, supervisor queue.
-- **C — Issues and closure**: issues, grievances, SLA, corrective action, verification, closure.
-- **D — Audit, reports and release**: audit, reports, notifications, seed, tests, docs, deployment.
-
-## Folder layout
-
-- `src/member-a..d/` — frontend (root Vite app, mock-first).
-- `client/src/member-a..d/` — client app (module-based, auto-wired by `client/src/App.jsx`).
-- `server/member-a..d/` — Express API (routes auto-mounted by `server/app.js`).
-- Entry, config and deploy files stay where tools expect them (`index.html`, `vite.config.js`, `package.json`, `server/app.js`, `server/server.js`, `server/package.json`, `Dockerfile`, `docker-compose.yml`, `nginx.conf`).
+- **A/** — `A/frontend` (root React app: pages, layouts, services, mock engine) and `A/client` (client app core modules: admin, auth).
+- **B/** — `B/frontend` and `B/client` (tasks, worker portal, evidence upload, supervisor queue).
+- **C/** — `C/frontend` and `C/client` (issues, closure, review, corrective action).
+- **D/** — `D/frontend` and `D/client` (audit, reports, notifications, demo panel).
+- **server/member-a..d/** — Express API code per member. Kept inside `server/` because the server's `package.json`, Dockerfile and CI build context all live there.
+- Entry, config and deploy files stay where tools expect them: `index.html`, `src/main.jsx`, `src/index.css`, `vite.config.js`, `tailwind.config.js`, `package.json`, `client/src/App.jsx`, `client/src/main.jsx`, `client/vite.config.js`, `server/app.js`, `server/server.js`, `server/package.json`, `Dockerfile`, `docker-compose.yml`, `nginx.conf`.
 
 ## Ownership table (220 files)
 
 | File | Owner |
 |---|---|
 | `.github/workflows/ci.yml` | D |
+| `A/client/api/axios.js` | A |
+| `A/client/components/Loader.jsx` | A |
+| `A/client/components/Navbar.jsx` | A |
+| `A/client/components/ProtectedRoute.jsx` | A |
+| `A/client/components/StatusBadge.jsx` | A |
+| `A/client/components/Toast.jsx` | A |
+| `A/client/context/AuthContext.jsx` | A |
+| `A/client/modules/admin/pages/PermissionMatrixAdmin.jsx` | A |
+| `A/client/modules/admin/pages/SchemeAdmin.jsx` | A |
+| `A/client/modules/admin/pages/UserAdmin.jsx` | A |
+| `A/client/modules/admin/pages/WorkflowAdmin.jsx` | A |
+| `A/client/modules/admin/routes.jsx` | A |
+| `A/client/modules/auth/pages/Login.jsx` | A |
+| `A/client/modules/auth/pages/PasswordSettings.jsx` | A |
+| `A/client/modules/auth/pages/ProfileSettings.jsx` | A |
+| `A/client/modules/auth/routes.jsx` | A |
+| `A/frontend/App.jsx` | A |
+| `A/frontend/components/PublicQrCard.jsx` | A |
+| `A/frontend/components/ui.jsx` | A |
+| `A/frontend/config.js` | A |
+| `A/frontend/contexts/AuthContext.jsx` | A |
+| `A/frontend/contexts/DataContext.jsx` | A |
+| `A/frontend/contexts/LangContext.jsx` | A |
+| `A/frontend/contexts/ToastContext.jsx` | A |
+| `A/frontend/i18n.js` | A |
+| `A/frontend/layouts/AppShell.jsx` | A |
+| `A/frontend/pages/AccountPage.jsx` | A |
+| `A/frontend/pages/AdminPages.jsx` | A |
+| `A/frontend/pages/AuthPages.jsx` | A |
+| `A/frontend/pages/NotFoundPage.jsx` | A |
+| `A/frontend/pages/PublicPages.jsx` | A |
+| `A/frontend/services/accountService.js` | A |
+| `A/frontend/services/authService.js` | A |
+| `A/frontend/services/errors.js` | A |
+| `A/frontend/services/http/adapters.js` | A |
+| `A/frontend/services/httpClient.js` | A |
+| `A/frontend/services/mock/authUsersMock.js` | A |
+| `A/frontend/services/mock/boot.js` | A |
+| `A/frontend/services/mock/db.js` | A |
+| `A/frontend/services/mock/engine.js` | A |
+| `A/frontend/services/mock/photoCrypto.js` | A |
+| `A/frontend/services/mock/placeholders.js` | A |
+| `A/frontend/services/mock/session.js` | A |
+| `A/frontend/services/mock/sha256.js` | A |
+| `A/frontend/services/mock/workflowMock.js` | A |
+| `A/frontend/services/publicService.js` | A |
+| `A/frontend/services/shared/accountRules.js` | A |
+| `A/frontend/services/shared/constants.js` | A |
+| `A/frontend/services/shared/format.js` | A |
+| `A/frontend/services/userService.js` | A |
+| `A/frontend/services/workflowService.js` | A |
 | `API_CONTRACT.md` | A |
+| `B/client/modules/tasks/components/EvidenceViewer.jsx` | B |
+| `B/client/modules/tasks/components/LifecycleStepper.jsx` | B |
+| `B/client/modules/tasks/components/OfflineSyncManager.jsx` | B |
+| `B/client/modules/tasks/components/TaskFilters.jsx` | B |
+| `B/client/modules/tasks/components/TaskPagination.jsx` | B |
+| `B/client/modules/tasks/components/TaskTable.jsx` | B |
+| `B/client/modules/tasks/components/useSchemes.js` | B |
+| `B/client/modules/tasks/components/useTasks.js` | B |
+| `B/client/modules/tasks/offlineEvidenceStore.js` | B |
+| `B/client/modules/tasks/offlineEvidenceSync.js` | B |
+| `B/client/modules/tasks/pages/AdminAllTasks.jsx` | B |
+| `B/client/modules/tasks/pages/CreateTask.jsx` | B |
+| `B/client/modules/tasks/pages/EvidenceUpload.jsx` | B |
+| `B/client/modules/tasks/pages/OfficerDashboard.jsx` | B |
+| `B/client/modules/tasks/pages/SupervisorDashboard.jsx` | B |
+| `B/client/modules/tasks/pages/TaskDetail.jsx` | B |
+| `B/client/modules/tasks/pages/WorkerPortal.jsx` | B |
+| `B/client/modules/tasks/routes.jsx` | B |
+| `B/client/modules/tasks/utils/format.js` | B |
+| `B/frontend/components/WorkerModals.jsx` | B |
+| `B/frontend/layouts/WorkerShell.jsx` | B |
+| `B/frontend/pages/OfficerPages.jsx` | B |
+| `B/frontend/pages/SupervisorQueuePage.jsx` | B |
+| `B/frontend/pages/WorkerPages.jsx` | B |
+| `B/frontend/services/evidenceService.js` | B |
+| `B/frontend/services/mock/evidenceMock.js` | B |
+| `B/frontend/services/mock/submissionEngine.js` | B |
+| `B/frontend/services/mock/taskMock.js` | B |
+| `B/frontend/services/taskService.js` | B |
+| `C/client/modules/issues/pages/IssueCenter.jsx` | C |
+| `C/client/modules/issues/routes.jsx` | C |
+| `C/frontend/pages/ClosureRecordPage.jsx` | C |
+| `C/frontend/pages/IssuePages.jsx` | C |
+| `C/frontend/pages/ReviewPage.jsx` | C |
+| `C/frontend/services/issueService.js` | C |
+| `C/frontend/services/mock/issueMock.js` | C |
+| `C/frontend/services/shared/evidenceRules.js` | C |
+| `C/frontend/services/shared/perceptualHash.js` | C |
+| `D/client/modules/audit/pages/AuditChain.jsx` | D |
+| `D/client/modules/audit/pages/Dashboard.jsx` | D |
+| `D/client/modules/audit/routes.jsx` | D |
+| `D/client/modules/notifications/pages/NotificationCenter.jsx` | D |
+| `D/client/modules/notifications/routes.jsx` | D |
+| `D/client/modules/reports/pages/Reports.jsx` | D |
+| `D/client/modules/reports/routes.jsx` | D |
+| `D/frontend/components/DemoPanel.jsx` | D |
+| `D/frontend/pages/AuditPage.jsx` | D |
+| `D/frontend/pages/NotificationsPage.jsx` | D |
+| `D/frontend/pages/ReportsPage.jsx` | D |
+| `D/frontend/services/auditService.js` | D |
+| `D/frontend/services/mock/analyticsMock.js` | D |
+| `D/frontend/services/mock/demoMock.js` | D |
+| `D/frontend/services/mock/seed.js` | D |
+| `D/frontend/services/notificationService.js` | D |
+| `D/frontend/services/reportService.js` | D |
+| `D/frontend/services/shared/exportBuilders.js` | D |
+| `D/frontend/services/shared/notificationLink.js` | D |
 | `Dockerfile` | D |
 | `README.md` | D |
 | `client/index.html` | A |
@@ -32,50 +135,6 @@ If an entry looks wrong, raise it before editing.
 | `client/src/App.jsx` | A |
 | `client/src/index.css` | A |
 | `client/src/main.jsx` | A |
-| `client/src/member-a/api/axios.js` | A |
-| `client/src/member-a/components/Loader.jsx` | A |
-| `client/src/member-a/components/Navbar.jsx` | A |
-| `client/src/member-a/components/ProtectedRoute.jsx` | A |
-| `client/src/member-a/components/StatusBadge.jsx` | A |
-| `client/src/member-a/components/Toast.jsx` | A |
-| `client/src/member-a/context/AuthContext.jsx` | A |
-| `client/src/member-a/modules/admin/pages/PermissionMatrixAdmin.jsx` | A |
-| `client/src/member-a/modules/admin/pages/SchemeAdmin.jsx` | A |
-| `client/src/member-a/modules/admin/pages/UserAdmin.jsx` | A |
-| `client/src/member-a/modules/admin/pages/WorkflowAdmin.jsx` | A |
-| `client/src/member-a/modules/admin/routes.jsx` | A |
-| `client/src/member-a/modules/auth/pages/Login.jsx` | A |
-| `client/src/member-a/modules/auth/pages/PasswordSettings.jsx` | A |
-| `client/src/member-a/modules/auth/pages/ProfileSettings.jsx` | A |
-| `client/src/member-a/modules/auth/routes.jsx` | A |
-| `client/src/member-b/modules/tasks/components/EvidenceViewer.jsx` | B |
-| `client/src/member-b/modules/tasks/components/LifecycleStepper.jsx` | B |
-| `client/src/member-b/modules/tasks/components/OfflineSyncManager.jsx` | B |
-| `client/src/member-b/modules/tasks/components/TaskFilters.jsx` | B |
-| `client/src/member-b/modules/tasks/components/TaskPagination.jsx` | B |
-| `client/src/member-b/modules/tasks/components/TaskTable.jsx` | B |
-| `client/src/member-b/modules/tasks/components/useSchemes.js` | B |
-| `client/src/member-b/modules/tasks/components/useTasks.js` | B |
-| `client/src/member-b/modules/tasks/offlineEvidenceStore.js` | B |
-| `client/src/member-b/modules/tasks/offlineEvidenceSync.js` | B |
-| `client/src/member-b/modules/tasks/pages/AdminAllTasks.jsx` | B |
-| `client/src/member-b/modules/tasks/pages/CreateTask.jsx` | B |
-| `client/src/member-b/modules/tasks/pages/EvidenceUpload.jsx` | B |
-| `client/src/member-b/modules/tasks/pages/OfficerDashboard.jsx` | B |
-| `client/src/member-b/modules/tasks/pages/SupervisorDashboard.jsx` | B |
-| `client/src/member-b/modules/tasks/pages/TaskDetail.jsx` | B |
-| `client/src/member-b/modules/tasks/pages/WorkerPortal.jsx` | B |
-| `client/src/member-b/modules/tasks/routes.jsx` | B |
-| `client/src/member-b/modules/tasks/utils/format.js` | B |
-| `client/src/member-c/modules/issues/pages/IssueCenter.jsx` | C |
-| `client/src/member-c/modules/issues/routes.jsx` | C |
-| `client/src/member-d/modules/audit/pages/AuditChain.jsx` | D |
-| `client/src/member-d/modules/audit/pages/Dashboard.jsx` | D |
-| `client/src/member-d/modules/audit/routes.jsx` | D |
-| `client/src/member-d/modules/notifications/pages/NotificationCenter.jsx` | D |
-| `client/src/member-d/modules/notifications/routes.jsx` | D |
-| `client/src/member-d/modules/reports/pages/Reports.jsx` | D |
-| `client/src/member-d/modules/reports/routes.jsx` | D |
 | `client/tailwind.config.js` | A |
 | `client/tests/e2e/permission-matrix.browser.mjs` | D |
 | `client/vite.config.js` | A |
@@ -176,70 +235,6 @@ If an entry looks wrong, raise it before editing.
 | `server/server.js` | A |
 | `src/index.css` | A |
 | `src/main.jsx` | A |
-| `src/member-a/App.jsx` | A |
-| `src/member-a/components/PublicQrCard.jsx` | A |
-| `src/member-a/components/ui.jsx` | A |
-| `src/member-a/config.js` | A |
-| `src/member-a/contexts/AuthContext.jsx` | A |
-| `src/member-a/contexts/DataContext.jsx` | A |
-| `src/member-a/contexts/LangContext.jsx` | A |
-| `src/member-a/contexts/ToastContext.jsx` | A |
-| `src/member-a/i18n.js` | A |
-| `src/member-a/layouts/AppShell.jsx` | A |
-| `src/member-a/pages/AccountPage.jsx` | A |
-| `src/member-a/pages/AdminPages.jsx` | A |
-| `src/member-a/pages/AuthPages.jsx` | A |
-| `src/member-a/pages/NotFoundPage.jsx` | A |
-| `src/member-a/pages/PublicPages.jsx` | A |
-| `src/member-a/services/accountService.js` | A |
-| `src/member-a/services/authService.js` | A |
-| `src/member-a/services/errors.js` | A |
-| `src/member-a/services/http/adapters.js` | A |
-| `src/member-a/services/httpClient.js` | A |
-| `src/member-a/services/mock/authUsersMock.js` | A |
-| `src/member-a/services/mock/boot.js` | A |
-| `src/member-a/services/mock/db.js` | A |
-| `src/member-a/services/mock/engine.js` | A |
-| `src/member-a/services/mock/photoCrypto.js` | A |
-| `src/member-a/services/mock/placeholders.js` | A |
-| `src/member-a/services/mock/session.js` | A |
-| `src/member-a/services/mock/sha256.js` | A |
-| `src/member-a/services/mock/workflowMock.js` | A |
-| `src/member-a/services/publicService.js` | A |
-| `src/member-a/services/shared/accountRules.js` | A |
-| `src/member-a/services/shared/constants.js` | A |
-| `src/member-a/services/shared/format.js` | A |
-| `src/member-a/services/userService.js` | A |
-| `src/member-a/services/workflowService.js` | A |
-| `src/member-b/components/WorkerModals.jsx` | B |
-| `src/member-b/layouts/WorkerShell.jsx` | B |
-| `src/member-b/pages/OfficerPages.jsx` | B |
-| `src/member-b/pages/SupervisorQueuePage.jsx` | B |
-| `src/member-b/pages/WorkerPages.jsx` | B |
-| `src/member-b/services/evidenceService.js` | B |
-| `src/member-b/services/mock/evidenceMock.js` | B |
-| `src/member-b/services/mock/submissionEngine.js` | B |
-| `src/member-b/services/mock/taskMock.js` | B |
-| `src/member-b/services/taskService.js` | B |
-| `src/member-c/pages/ClosureRecordPage.jsx` | C |
-| `src/member-c/pages/IssuePages.jsx` | C |
-| `src/member-c/pages/ReviewPage.jsx` | C |
-| `src/member-c/services/issueService.js` | C |
-| `src/member-c/services/mock/issueMock.js` | C |
-| `src/member-c/services/shared/evidenceRules.js` | C |
-| `src/member-c/services/shared/perceptualHash.js` | C |
-| `src/member-d/components/DemoPanel.jsx` | D |
-| `src/member-d/pages/AuditPage.jsx` | D |
-| `src/member-d/pages/NotificationsPage.jsx` | D |
-| `src/member-d/pages/ReportsPage.jsx` | D |
-| `src/member-d/services/auditService.js` | D |
-| `src/member-d/services/mock/analyticsMock.js` | D |
-| `src/member-d/services/mock/demoMock.js` | D |
-| `src/member-d/services/mock/seed.js` | D |
-| `src/member-d/services/notificationService.js` | D |
-| `src/member-d/services/reportService.js` | D |
-| `src/member-d/services/shared/exportBuilders.js` | D |
-| `src/member-d/services/shared/notificationLink.js` | D |
 | `tailwind.config.js` | A |
 | `vite.config.js` | A |
 

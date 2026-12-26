@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider, useAuth } from './member-a/context/AuthContext';
-import { ToastProvider } from './member-a/components/Toast';
-import Navbar from './member-a/components/Navbar';
-import ProtectedRoute from './member-a/components/ProtectedRoute';
-import Loader from './member-a/components/Loader';
-import OfflineSyncManager from './member-b/modules/tasks/components/OfflineSyncManager';
+import { AuthProvider, useAuth } from '../../A/client/context/AuthContext';
+import { ToastProvider } from '../../A/client/components/Toast';
+import Navbar from '../../A/client/components/Navbar';
+import ProtectedRoute from '../../A/client/components/ProtectedRoute';
+import Loader from '../../A/client/components/Loader';
+import OfflineSyncManager from '../../B/client/modules/tasks/components/OfflineSyncManager';
 
 /**
  * AUTO-WIRING: every module (owned by any member) drops a routes.jsx here and
@@ -13,7 +13,7 @@ import OfflineSyncManager from './member-b/modules/tasks/components/OfflineSyncM
  * Each module default-exports:
  *   [{ path, element, roles: string[], public?: boolean, nav?: { label } }]
  */
-const modules = import.meta.glob('./member-*/modules/*/routes.jsx', { eager: true });
+const modules = import.meta.glob('../../*/client/modules/*/routes.jsx', { eager: true });
 
 const moduleRoutes = Object.entries(modules).flatMap(([file, mod]) => {
   const routes = mod.default || [];

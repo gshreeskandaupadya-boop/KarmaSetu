@@ -59,3 +59,22 @@ Not tested in this sandbox: browser flows (login, create task, offline upload, r
 ## 5. Workflow still to do
 
 This report covers the folder split only, committed on the current branch. The per-member steps in the original prompts (separate `feature/member-*` branches, per-member audits, PRs to main, and `docs/member-*.md` files) have not been run yet.
+
+## 6. Layout update: top-level A/ B/ C/ D/ folders
+
+The member code is now visible at the repo root:
+
+- `A/`, `B/`, `C/`, `D/` each hold that member's **frontend** (`frontend/`, the root React app) and **client** (`client/`, the client modules). Each folder has a `README.md` listing its files.
+- Server code stays in `server/member-a..d/`. The server's `package.json`, Dockerfile and CI build context all live in `server/`, and its dependencies only resolve from there. Moving the server code out would break the Docker build and any Render setting that points at `server/`.
+- Entry and config files stay where tools expect them (`src/main.jsx`, `client/src/App.jsx`, `vite.config.js`, `client/vite.config.js`, `tailwind.config.js`, `server/app.js`, and so on).
+
+Changes made for this layout:
+
+- 108 files moved with `git mv`; 63 files had imports rewritten.
+- `client/src/App.jsx` now globs `../../*/client/modules/*/routes.jsx` (all 7 member route modules are found).
+- `client/vite.config.js`: `resolve.dedupe` for react, react-dom, react-router-dom and axios, because member client code now resolves packages from the root `node_modules`. Without it React was bundled twice (172 modules instead of 142). `server.fs.allow: ['..']` lets the dev server serve `A/client` etc.
+- Tailwind `content` globs in the root and client configs now include the four folders.
+- `scripts/*.mjs` service paths point at `A/frontend/services/...` etc.
+- `MEMBERS.md` regenerated for the new paths.
+
+Verification after the layout change: root build PASS; client build PASS (142 modules); server check PASS; server tests 37 pass / 45 skipped / 0 fail; root and client Vite dev servers serve every page and all 7 client route modules. Browser flows still not run (no Chromium in the sandbox).
