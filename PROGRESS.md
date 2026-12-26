@@ -212,11 +212,19 @@ Bugs found and fixed during this module:
 - Still on legacy routes with no contract row: `PATCH /tasks/:id/advance` (closure-stage advance), `POST /tasks/:id/comments`, and `PATCH /tasks/:id` (edit). Edit is used by the Officer and is covered by the browser test. Keep until a contract row exists.
 - Browser coverage: Worker starts "Undated task" through the UI and the status becomes in progress. Officer edits priority and adds a comment on "Urgent task". Both widths checked for overflow.
 
+## Issue centre on contract routes (PR #58)
+
+- `POST /issues` takes the contract body `{ taskId, reason, category?, severity? }`. The server also still accepts `{ description, type }`. Missing reason returns 422 `Reason is required`.
+- Reviewer assignment calls `POST /issues/:ref/reassign` with `deadlineAt` (date input, default 3 days, must be in the future). It used legacy `/assign`.
+- New controls: `POST /issues/:ref/comments` (text box, Add comment) and `POST /issues/:ref/resolve` (Resolve issue, Officer or Admin). `CA_NOT_VERIFIED` shows as the toast message.
+- Still legacy, no contract row: `POST /issues/:id/escalate` (Escalate button), `POST /issues/evidence/:id/decision|flag`, `POST /issues/corrective-actions/:id/evidence|submit|verify` (contract only lists the corrective-action create and reads). Keep until the contract has rows.
+- Tests: `server/test/integration/issue-contract-shape.test.js` (DB-gated: contract create, 422 without reason, comment 201, resolve 200 closed). Browser block: Officer registers, comments, resolves, 390 and 1280 px. Reassign is NOT browser-tested and NOT server-tested in this PR (no fixture for an eligible reviewer); gap to close.
+
 ## Session status (branch arena/4da60e2d-y-is-this-project): NOT COMPLETE
 
 Done: Admin screens (earlier PRs), Officer dashboard (PR #52), Officer create-task (PR #54).
 Not done, in the order of the user's plan:
-1. Remaining Officer screens (issue and evidence views reached from the dashboard) to check against the contract. Task detail controls are done (PR #56). Next exact step: open the Officer issue centre (`/issues`, `IssueCenter.jsx`) at 390 px and 1280 px, list each control and its contract route (`POST /issues/:ref/...`, `POST /issues/:ref/resolve`, escalations), and add a browser block for any dead button or missing empty/error state.
+1. Remaining Officer screens (issue and evidence views reached from the dashboard) to check against the contract. Task detail controls are done (PR #56). Issue centre is done (PR #58), except reassign test gap. Next exact step: Worker screens, starting with the Worker task list and evidence upload, each control checked against its contract route at both widths. Old note: open the Officer issue centre (`/issues`, `IssueCenter.jsx`) at 390 px and 1280 px, list each control and its contract route (`POST /issues/:ref/...`, `POST /issues/:ref/resolve`, escalations), and add a browser block for any dead button or missing empty/error state.
 2. Worker screens (online and offline, retry), Supervisor screens, Account page and demo panel.
 4. Full end-to-end workflow test in HTTP and mock mode, then the whole-app review (every bug with a test), then README and `.env.example`.
 Not verified in this session: DB-gated tests run only in CI (no MongoDB in the sandbox). Atlas and Vercel/Render deployment are the user's; nothing here is marked deployed. Creating a `develop` branch was not possible in an earlier pinned session, so none is claimed.
