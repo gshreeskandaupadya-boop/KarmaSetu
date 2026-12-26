@@ -13,6 +13,7 @@ process.env.JWT_EXPIRES_IN ||= '1h';
 const PASSWORD = 'E2e-Workflow-Password-1!';
 const SCHEME_CODE = 'JJM';
 const WORKFLOW_NAME = 'E2E workflow published version';
+const BASE_WORKFLOW_NAME = 'E2E base workflow version';
 const TITLE = 'E2E workflow task';
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 9)]);
 const KEYS = ['assigned', 'in_progress', 'submitted', 'review', 'correction', 'verification', 'closed'];
@@ -149,7 +150,33 @@ test('the full workflow runs end to end over HTTP and every step is audited', { 
   }
   for (const key of ['officer', 'supervisor', 'reviewer', 'worker']) tokens[key] = await login(EMAILS[key]);
 
-  // 2. Publish a workflow version (builder: draft, then publish).
+  // 2. Publish a workflow version (builder: draft, then publish). Publishing inherits the engine stages
+  //    and transitions from the live version, so a base version is created first, as the builder tests do.
+  await WorkflowDefinition.create({
+    scheme: scheme._id,
+    name: BASE_WORKFLOW_NAME,
+    version: 1,
+    stages: [
+      { key: 'assignment', label: 'Assignment', order: 1, permittedRoles: ['Officer', 'Admin'] },
+      { key: 'evidence', label: 'Evidence capture', order: 2, permittedRoles: ['Supervisor', 'Worker'] },
+      { key: 'validation', label: 'Validation', order: 3, permittedRoles: ['Officer', 'Supervisor'] },
+      { key: 'complete', label: 'Complete', order: 4, permittedRoles: ['Officer', 'Admin'] },
+    ],
+    transitions: [
+      { from: 'assignment', to: 'evidence', permittedRoles: ['Supervisor', 'Worker'] },
+      { from: 'validation', to: 'complete', permittedRoles: ['Officer', 'Admin'] },
+    ],
+    issueTransitions: [
+      { from: 'new', to: 'open', permittedRoles: ['Admin', 'Officer', 'Supervisor', 'Worker'] },
+      { from: 'open', to: 'corrective_action', permittedRoles: ['Admin', 'Officer'] },
+      { from: 'corrective_action', to: 'verification', permittedRoles: ['Admin', 'Officer', 'Supervisor', 'Worker'] },
+      { from: 'verification', to: 'closed', permittedRoles: ['Admin', 'Officer'] },
+      { from: 'verification', to: 'corrective_action', permittedRoles: ['Admin', 'Officer'], requiresNote: true },
+    ],
+    evidenceRequirements: { photo: true, geoTag: true, timestamp: true, remarks: true, maxPhotoMb: 5, allowedFormats: ['jpg', 'jpeg', 'png'] },
+    escalationRules: [],
+    isActive: true,
+  });
   const draft = await request(app).put('/api/workflows/draft').set('Authorization', `Bearer ${admin}`).send(completeWorkflowBody());
   assert.equal(draft.status, 200, draft.text);
   const published = await request(app).post('/api/workflows/publish').set('Authorization', `Bearer ${admin}`).send(completeWorkflowBody());
