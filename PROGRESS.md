@@ -26,7 +26,7 @@ Module numbers follow the order in this file's history. Status: **Done** = serve
 | 3 | Issues and corrective actions (`POST /issues/:ref/...`, `GET /corrective-actions/:ref`, `POST /grievances`) | **Done (server).** Server tests 147/147 green on `ff37b6f` (PR #39, not merged). Frontend adapters and screens in module 10. |
 | 4 | SLA and escalations (`GET /escalations`, `POST /escalations/:id/resolve`) | **Done (server).** Server tests 150/150 green on `abb043a` (PR #40, not merged). Frontend in module 10. |
 | 5 | Verification and closure | Done as part of module 1. |
-| 6 | Audit, reports, notifications (`GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/*`, notification `POST .../read`) | Partial. |
+| 6 | Audit, reports, notifications (`GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/*`, notification `POST .../read`) | **Done (server).** `Server tests (branch)` green on `c144a2d` (PR #41, not merged), unit tests 59/59 locally. Frontend adapters and screens in module 10. |
 | 7 | Workflow builder (`GET /workflows/builder`, drafts, validate, publish) | Partial (legacy workflow routes exist). |
 | 8 | Offline sync and drafts (`/sync/queue*`, `/drafts/:key*`) | Missing. |
 | 9 | Demo routes (`/demo/state|offline|advance-time|fail-next-upload|reset`) | Missing. |
@@ -131,12 +131,26 @@ Bugs found and fixed during this module:
 7. **Status and advance routes are kept.** Callers still on them: root `src/services/http/adapters.js` (~line 711, ~921), `client/src/modules/tasks/pages/SupervisorDashboard.jsx:119`, `client/src/modules/tasks/pages/TaskDetail.jsx:58,68`, `server/test/integration/auth-scope-issue.test.js`. Also `POST /issues/evidence/:id/decision` (legacy evidence decision) still exists beside the contract review routes, so there are two review paths. Remove the legacy ones when the UI moves.
 8. **Corrective-action status `pending` renamed to `assigned`** in the server, seed, and `IssueCenter.jsx`.
 
+## Module 6 (audit, reports, notifications): what was built
+
+- `GET /api/audit`: Admin and Officer. Officers see only entries whose task is inside their scope (`officerScopeFilter`). Supervisor and Worker get 403. This is a deliberate choice: the contract allows Officers to read the audit list, and scope is enforced in the controller.
+- `GET /api/audit/verify` and `GET /api/audit/chain`: Admin only. The message says "Tamper-evident", never "tamper-proof". Uses `verifyAuditChain` and the anchor check from `services/auditChain.js`.
+- `GET /api/tasks/:id/audit` (by ObjectId or task code): Supervisor, Officer and Admin, scope-checked with `canAccessTask`. Outside users get 403.
+- `GET /api/reports/summary`: scoped to the caller; `status` and `scheme` are validated (422 on unknown values).
+- `GET /api/reports/admin-overview`: Admin only, includes `auditCheck`.
+- `GET /api/reports/export.csv|export.pdf?type=`: `type` defaults to `tasks`; unknown types are refused. Export wrappers call the same `reportService` code as `/:type.csv`.
+- Notifications: `POST /api/notifications/:id/read` and `POST /api/notifications/read-all` (contract). The PATCH routes are kept as aliases. Officers have `create` on notifications.
+- Decision: tasks have no village field. The report "village" is `jurisdiction.gramPanchayat`.
+- Permission matrix: Officer has `audit: ['read']`. Supervisor and Worker do not.
+- Tests: `test/integration/audit-reports-module6.test.js` (DB, CI). `auth-scope-issue.test.js` inventory is now 102 protected method-route pairs, and the audit-policy assertions are updated to the contract.
+- Not done: the frontend Account, audit, and reports screens and adapters (module 10).
+
 ## Outstanding (in order)
 
 1. ~~Module 2, evidence and GridFS~~ (done, see the module 2 section). Previous notes kept for reference: `POST /evidence/validate` (pre-check of rules, no write). `GET /photos/:photoId` returns `{ dataUrl, ... }`. Move photo storage from `server/middleware/upload.js` (multer on disk, files in `server/uploads/`) to GridFS. Affected code: `evidence.controller.js` (`submitEvidence`, `getEvidenceFile`), `correctiveEvidence.controller.js`, `taskReview.controller.js` (`submitTaskEvidence`), the tests in `report-and-upload.test.js` and `auth-scope-issue.test.js`. Then accept `photos` (array) per contract, keeping the single `photo` field working. Add DB tests for each.
 2. ~~Module 3~~ (done, see the module 3 section). Previous notes kept: `POST /issues/:ref/comments|corrective-actions|reassign|resolve`, `GET /corrective-actions`, `GET /corrective-actions/:ref`, `POST /grievances`. Keep the legacy `/issues/:id/*` routes until the UI moves.
 3. ~~Module 4~~ (done, see the module 4 section).
-4. Module 6: `GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/summary|admin-overview|export.csv|export.pdf`, notifications `POST /notifications/:id/read` and `POST /notifications/read-all` (contract uses POST; server uses PATCH today).
+4. ~~Module 6~~ (done, see the module 6 section).
 5. Module 7: workflow builder endpoints.
 6. Module 8: offline sync and drafts.
 7. Module 9: demo routes.

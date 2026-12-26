@@ -12,17 +12,17 @@ const DEFAULT_GRANTS = {
   Admin: Object.fromEntries(RESOURCES.map((resource) => [resource, ACTIONS])),
   Officer: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read'],
-    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
-    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'], correctiveActions: ['read'],
+    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update', 'create'], reports: ['read'],
+    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'], correctiveActions: ['read'], audit: ['read'],
   },
   Supervisor: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
-    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
+    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update', 'create'], reports: ['read'],
     schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'], correctiveActions: ['read'],
   },
   Worker: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
-    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
+    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update', 'create'], reports: ['read'],
     schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'], correctiveActions: ['read'],
   },
 };
