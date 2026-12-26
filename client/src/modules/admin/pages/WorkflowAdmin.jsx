@@ -140,7 +140,13 @@ export default function WorkflowAdmin() {
   );
 
   const selectedStage = form?.stages.find((stage) => stage.key === selectedKey);
-  const invalidFields = validation?.fieldErrors ? Object.entries(validation.fieldErrors) : [];
+  // The server returns fieldErrors as a list of { field, message } (or a map); render text only.
+  const fieldErrorText = (fe) => {
+    if (!fe) return [];
+    if (Array.isArray(fe)) return fe.map((item) => `${item.field}: ${item.message}`);
+    return Object.entries(fe).map(([field, message]) => `${field}: ${message}`);
+  };
+  const invalidFields = fieldErrorText(validation?.fieldErrors);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
@@ -224,8 +230,8 @@ export default function WorkflowAdmin() {
                 <p className="font-semibold">{validation.valid ? 'Valid. You can publish this version.' : 'This workflow cannot be published yet.'}</p>
                 {!validation.valid && (
                   <ul className="mt-2 list-disc pl-5">
-                    {(validation.errors || []).map((message) => <li key={message}>{message}</li>)}
-                    {invalidFields.map(([field, message]) => <li key={field}>{field}: {String(message)}</li>)}
+                    {(validation.errors || []).map((message) => <li key={String(message)}>{String(message)}</li>)}
+                    {invalidFields.map((line) => <li key={line}>{line}</li>)}
                   </ul>
                 )}
               </section>
