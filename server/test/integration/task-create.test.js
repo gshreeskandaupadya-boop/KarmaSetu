@@ -31,10 +31,12 @@ let officer;
 let worker;
 let token;
 
-function cookieFrom(response) {
+// Cookie-authenticated unsafe requests need an allowed Origin (CSRF guard). API clients
+// send the same session token as a Bearer header, as the contract allows.
+function tokenFrom(response) {
   const cookie = (response.headers['set-cookie'] || []).find((value) => value.startsWith('karmasetu_session='));
   assert.ok(cookie, 'login sets the session cookie');
-  return cookie.split(';')[0];
+  return decodeURIComponent(cookie.match(/^karmasetu_session=([^;]+)/)[1]);
 }
 
 async function cleanup() {
@@ -98,7 +100,7 @@ before(async (context) => {
   });
   const login = await request(app).post('/api/auth/login').send({ email: OFFICER_EMAIL, password: PASSWORD });
   assert.equal(login.status, 200);
-  token = cookieFrom(login);
+  token = tokenFrom(login);
 });
 
 after(async () => {
@@ -111,7 +113,7 @@ after(async () => {
 
 test('a valid create returns 201 at the first workflow stage', async (context) => {
   if (!canRun) return context.skip('no test database');
-  const res = await request(app).post('/api/tasks').set('Cookie', token).send(validBody());
+  const res = await request(app).post('/api/tasks').set('Authorization', `Bearer ${token}`).send(validBody());
   assert.equal(res.status, 201);
   assert.equal(res.body.data.currentStage.label, 'Assignment');
   assert.equal(res.body.data.status, 'assigned');
@@ -119,21 +121,21 @@ test('a valid create returns 201 at the first workflow stage', async (context) =
 
 test('a malformed scheme ID returns 422 with a scheme field error, not 500', async (context) => {
   if (!canRun) return context.skip('no test database');
-  const res = await request(app).post('/api/tasks').set('Cookie', token).send(validBody({ scheme: 'not-an-id' }));
+  const res = await request(app).post('/api/tasks').set('Authorization', `Bearer ${token}`).send(validBody({ scheme: 'not-an-id' }));
   assert.equal(res.status, 422);
   assert.ok(res.body.errors.some((e) => e.field === 'scheme'));
 });
 
 test('a malformed assignee ID returns 422 with an assignedTo field error, not 500', async (context) => {
   if (!canRun) return context.skip('no test database');
-  const res = await request(app).post('/api/tasks').set('Cookie', token).send(validBody({ assignedTo: '123' }));
+  const res = await request(app).post('/api/tasks').set('Authorization', `Bearer ${token}`).send(validBody({ assignedTo: '123' }));
   assert.equal(res.status, 422);
   assert.ok(res.body.errors.some((e) => e.field === 'assignedTo'));
 });
 
 test('an invalid deadline returns 422 with a deadline field error', async (context) => {
   if (!canRun) return context.skip('no test database');
-  const res = await request(app).post('/api/tasks').set('Cookie', token).send(validBody({ deadline: 'next tuesday-ish' }));
+  const res = await request(app).post('/api/tasks').set('Authorization', `Bearer ${token}`).send(validBody({ deadline: 'next tuesday-ish' }));
   assert.equal(res.status, 422);
   assert.ok(res.body.errors.some((e) => e.field === 'deadline'));
 });
@@ -142,7 +144,7 @@ test('missing title and worksite coordinates are reported per field', async (con
   if (!canRun) return context.skip('no test database');
   const res = await request(app)
     .post('/api/tasks')
-    .set('Cookie', token)
+    .set('Authorization', `Bearer ${token}`)
     .send(validBody({ title: '', worksite: { name: '', lat: '', lng: '' } }));
   assert.equal(res.status, 422);
   const fields = res.body.errors.map((e) => e.field);
@@ -153,6 +155,6 @@ test('a Worker cannot create tasks', async (context) => {
   if (!canRun) return context.skip('no test database');
   const login = await request(app).post('/api/auth/login').send({ email: WORKER_EMAIL, password: PASSWORD });
   assert.equal(login.status, 200);
-  const res = await request(app).post('/api/tasks').set('Cookie', cookieFrom(login)).send(validBody());
+  const res = await request(app).post('/api/tasks').set('Authorization', `Bearer ${tokenFrom(login)}`).send(validBody());
   assert.equal(res.status, 403);
 });
