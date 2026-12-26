@@ -5,7 +5,9 @@ const path = require('node:path');
 const { ROLES, ACTIONS, RESOURCES, defaultMatrix, permissionTarget } = require('../../config/permissionMatrix');
 
 const routeModules = fs.readdirSync(path.resolve(__dirname, '../../routes'))
-  .filter((file) => file.endsWith('.routes.js'))
+  // public.routes.js is the single deliberate unauthenticated exemption (QR status
+  // lookups); route-permission-matrix.test.js covers it separately.
+  .filter((file) => file.endsWith('.routes.js') && file !== 'public.routes.js')
   .sort()
   .map((file) => ({ file, ...require(path.resolve(__dirname, '../../routes', file)) }));
 
