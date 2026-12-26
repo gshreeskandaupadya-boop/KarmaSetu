@@ -6,6 +6,28 @@ const Session = require('../models/Session');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { logAudit } = require('../utils/audit');
 const { recordSuccessfulLogin } = require('../middleware/loginRateLimit');
+const { LOCKOUT, isLocked } = require('../config/lockout');
+
+const LOCKED_MESSAGE = 'This account is locked after too many failed sign-in attempts. Ask an administrator to unlock it.';
+
+/** Atomically counts one failed password attempt and locks the account at the threshold. */
+async function recordFailedLogin(user, now) {
+  const updated = await User.findOneAndUpdate(
+    { _id: user._id },
+    { $inc: { failedLoginCount: 1 } },
+    { returnDocument: 'after', projection: { failedLoginCount: 1 } },
+  ).lean();
+  if (updated && updated.failedLoginCount >= LOCKOUT.maxFailedLogins) {
+    // The lockedUntil:null guard means a concurrent failure cannot extend an active lock.
+    const result = await User.updateOne(
+      { _id: user._id, lockedUntil: null },
+      { $set: { lockedUntil: new Date(now.getTime() + LOCKOUT.lockMinutes * 60 * 1000) } },
+    );
+    if (result.modifiedCount === 1) {
+      await logAudit('auth.lockout', 'User', user._id, { failedLoginCount: updated.failedLoginCount, lockMinutes: LOCKOUT.lockMinutes }, user);
+    }
+  }
+}
 
 function normalizeLoginEmail(value) {
   // Keep the account identifier semantics consistent with Admin provisioning:
@@ -33,8 +55,20 @@ const login = asyncHandler(async (req, res) => {
   // Same message for unknown email and wrong password (no account enumeration).
   if (!user || !user.isActive) return fail(res, 401, 'Invalid email or password');
 
+  const now = new Date();
+  // An expired lock starts a fresh count of failed attempts.
+  if (user.lockedUntil && new Date(user.lockedUntil).getTime() <= now.getTime()) {
+    await User.updateOne({ _id: user._id, lockedUntil: { $lte: now } }, { $set: { failedLoginCount: 0, lockedUntil: null } });
+    user.failedLoginCount = 0;
+    user.lockedUntil = null;
+  }
+  if (isLocked(user, now)) return fail(res, 423, LOCKED_MESSAGE);
+
   const matches = await bcrypt.compare(password, user.passwordHash);
-  if (!matches) return fail(res, 401, 'Invalid email or password');
+  if (!matches) {
+    await recordFailedLogin(user, now);
+    return fail(res, 401, 'Invalid email or password');
+  }
 
   try { await recordSuccessfulLogin(req); }
   catch { return fail(res, 503, 'Login service is temporarily unavailable'); }
@@ -42,6 +76,8 @@ const login = asyncHandler(async (req, res) => {
   const token = signToken(user);
   await registerSession(token, user, req);
   user.lastLoginAt = new Date();
+  user.failedLoginCount = 0;
+  user.lockedUntil = null;
   await user.save();
   await logAudit('auth.login', 'User', user._id, { role: user.role }, user);
 
