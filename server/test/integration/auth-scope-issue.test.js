@@ -225,10 +225,10 @@ test('API requires authentication and rejects invalid bearer tokens', { skip: !c
 test('every mounted protected endpoint enforces authentication, route roles, and its persisted resource permission', { skip: !canRun }, async () => {
   const PermissionMatrix = require('../../models/PermissionMatrix');
   const routes = inventoryRoutes().filter((route) => !(route.method === 'POST' && route.routePath === '/api/auth/login'));
-  // 73 protected method-route pairs (74 mounted, minus the public login route).
-  // Includes POST /api/tasks/:id/assign, /start and /review/start.
+  // 74 protected method-route pairs (75 mounted, minus the public login route).
+  // Includes POST /api/tasks/:id/assign, /start, /review/start and /review/approve.
   // Update this count and the authorization report when mounted endpoints change.
-  assert.equal(routes.length, 73, 'update the authorization report and this executable inventory when mounted endpoints change');
+  assert.equal(routes.length, 74, 'update the authorization report and this executable inventory when mounted endpoints change');
   const previous = await PermissionMatrix.findById(PermissionMatrix.GLOBAL_ID).lean();
   const tokens = { Admin: adminToken, Officer: officerToken, Supervisor: supervisorToken, Worker: token };
   const allowAll = defaultMatrix();

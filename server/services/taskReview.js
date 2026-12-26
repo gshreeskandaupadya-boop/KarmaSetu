@@ -69,4 +69,45 @@ async function startReview(task, actor) {
   return task;
 }
 
-module.exports = { STAGES, canReviewTask, stageFor, moveTask, assertNotSelf, latestEvidence, startReview };
+/**
+ * Checks arrive as an array or a map of booleans. Every item must be true, and
+ * there must be at least one item, so an empty confirmation never passes.
+ */
+function allChecksConfirmed(checks) {
+  let values;
+  if (Array.isArray(checks)) values = checks;
+  else if (checks && typeof checks === 'object') values = Object.values(checks);
+  else throw new TaskLifecycleError('checks must confirm each review item', 422);
+  if (!values.length) throw new TaskLifecycleError('checks must confirm each review item', 422);
+  return values.every((value) => value === true);
+}
+
+/** POST /tasks/:ref/review/approve — a non-self Supervisor confirms the submitted evidence. */
+async function approveReview(task, actor, { checks, note = '' } = {}) {
+  if (task.status !== 'evidence_submitted' || task.currentStage?.key !== STAGES.validation) {
+    throw new TaskLifecycleError('Start the review before approving it', 409);
+  }
+  if (!canReviewTask(actor, task)) throw new TaskLifecycleError('This task is outside your review scope', 403);
+  const evidence = await latestEvidence(task);
+  if (!evidence) throw new TaskLifecycleError('There is no evidence to review', 409);
+  assertNotSelf(actor, evidence);
+  if (!allChecksConfirmed(checks)) throw new TaskLifecycleError('Every review check must be confirmed before approval', 422);
+  const trimmedNote = String(note || '').trim().slice(0, 1000);
+
+  const reviewAt = new Date();
+  const reviewed = await Evidence.findOneAndUpdate(
+    { _id: evidence._id, status: 'submitted' },
+    { $set: { status: 'validated', verifiedBy: actor._id, verifiedAt: reviewAt }, $push: { reviewHistory: { action: 'validated', by: actor._id, at: reviewAt, reason: trimmedNote } } },
+    { new: true }
+  );
+  if (!reviewed) throw new TaskLifecycleError('This evidence has already been reviewed', 409);
+
+  const { stage } = await stageFor(task, STAGES.validation);
+  moveTask(task, { status: 'validated', stage, actor, note: trimmedNote ? `Review approved: ${trimmedNote}` : 'Review approved' });
+  task.verificationPassed = true;
+  await task.save();
+  await logAudit('task.review.approve', 'Task', task._id, { code: task.code, evidence: String(evidence._id) }, actor);
+  return task;
+}
+
+module.exports = { STAGES, canReviewTask, stageFor, moveTask, assertNotSelf, latestEvidence, startReview, allChecksConfirmed, approveReview };

@@ -195,3 +195,44 @@ test('review start is refused for workers, supervisors outside scope, tasks with
   const missing = await request(app).post('/api/tasks/KS-999999999/review/start').set('Authorization', `Bearer ${tokens.supervisor}`).send({});
   assert.equal(missing.status, 404);
 });
+
+test('a non-submitting supervisor approves reviewed evidence; the evidence and task move to validated and audit', { skip: !canRun }, async () => {
+  const task = await newTask();
+  const evidence = await seedOriginalEvidence(task, users.worker);
+  await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.officer}`).send({});
+  const res = await request(app).post(`/api/tasks/${task.code}/review/approve`).set('Authorization', `Bearer ${tokens.supervisor}`)
+    .send({ checks: [true, true, true], note: 'Photo and location match the worksite' });
+  assert.equal(res.status, 200, res.text);
+  const persisted = await Task.findById(task._id).lean();
+  assert.equal(persisted.status, 'validated');
+  assert.equal(persisted.verificationPassed, true);
+  assert.equal(persisted.currentStage.key, 'validation');
+  assert.match(persisted.statusHistory.at(-1).note, /Review approved: Photo and location match/);
+  const reviewed = await Evidence.findById(evidence._id).lean();
+  assert.equal(reviewed.status, 'validated');
+  assert.equal(String(reviewed.verifiedBy), String(users.supervisor._id));
+  assert.ok(await AuditLog.findOne({ action: 'task.review.approve', entityId: task._id }).lean(), 'task.review.approve is audited');
+});
+
+test('review approval is refused for the submitter, for officers, before review starts, and with unconfirmed checks', { skip: !canRun }, async () => {
+  // The assigned supervisor submitted the evidence, so they cannot approve it.
+  const selfTask = await newTask({ assignedTo: users.supervisor._id, status: 'evidence_submitted', currentStage: { key: 'validation', label: 'Validation' } });
+  await seedOriginalEvidence(selfTask, users.supervisor);
+  const selfReview = await request(app).post(`/api/tasks/${selfTask.code}/review/approve`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ checks: [true] });
+  assert.equal(selfReview.status, 403, 'a submitter cannot approve their own evidence');
+
+  const task = await newTask();
+  await seedOriginalEvidence(task, users.worker);
+  const beforeStart = await request(app).post(`/api/tasks/${task.code}/review/approve`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ checks: [true] });
+  assert.equal(beforeStart.status, 409, 'review must start first');
+  await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.officer}`).send({});
+  const byOfficer = await request(app).post(`/api/tasks/${task.code}/review/approve`).set('Authorization', `Bearer ${tokens.officer}`).send({ checks: [true] });
+  assert.equal(byOfficer.status, 403, 'only a supervisor approves reviews');
+  const missingChecks = await request(app).post(`/api/tasks/${task.code}/review/approve`).set('Authorization', `Bearer ${tokens.supervisor}`).send({});
+  assert.equal(missingChecks.status, 422);
+  const unconfirmed = await request(app).post(`/api/tasks/${task.code}/review/approve`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ checks: { photo: true, location: false } });
+  assert.equal(unconfirmed.status, 422, 'a single unchecked item blocks approval');
+  const untouched = await Task.findById(task._id).lean();
+  assert.equal(untouched.status, 'evidence_submitted', 'refused approvals change nothing');
+  assert.equal(untouched.verificationPassed, false);
+});
