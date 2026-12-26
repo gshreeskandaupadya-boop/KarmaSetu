@@ -92,6 +92,12 @@ async function login(page, role, account = accounts[role]) {
   await page.waitForURL((url) => !url.pathname.endsWith('/login'));
 }
 
+async function optionValue(page, selector, text) {
+  const value = await page.locator(`${selector} option`, { hasText: text }).first().getAttribute('value');
+  assert.ok(value, `option containing "${text}" in ${selector}`);
+  return value;
+}
+
 async function authorizedResponse(page, pathname, method = 'GET', body, responseType = 'json') {
   return page.evaluate(async ({ pathname, method, body, responseType }) => {
     const response = await fetch(pathname, {
@@ -290,12 +296,12 @@ try {
   await createPage.getByRole('button', { name: 'Create task' }).click();
   await createPage.getByText('Title is required').waitFor();
   await createPage.getByText('Select a scheme').waitFor();
-  await createPage.locator('#scheme').selectOption({ label: /JJM/ });
+  await createPage.locator('#scheme').selectOption(await optionValue(createPage, '#scheme', 'JJM'));
   await createPage.locator('#title').fill('Browser created task');
   await createPage.locator('#worksiteName').fill('Browser created site');
   await createPage.locator('#lat').fill('12.95');
   await createPage.locator('#lng').fill('77.65');
-  await createPage.locator('#assignedTo').selectOption({ label: /Worker One/ });
+  await createPage.locator('#assignedTo').selectOption(await optionValue(createPage, '#assignedTo', 'Worker One'));
   await createPage.locator('#deadline').fill('2099-01-15');
   await createPage.getByRole('button', { name: 'Create task' }).click();
   await createPage.waitForURL(/\/officer\/tasks\/[a-f0-9]{24}$|\/officer\/tasks\/KS-/);
@@ -311,12 +317,12 @@ try {
     if (route.request().method() !== 'POST') return route.continue();
     await route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'Please correct the highlighted fields', errors: [{ field: 'worksite.lat', message: 'Latitude is outside the mapped area' }] }) });
   });
-  await createPage.locator('#scheme').selectOption({ label: /JJM/ });
+  await createPage.locator('#scheme').selectOption(await optionValue(createPage, '#scheme', 'JJM'));
   await createPage.locator('#title').fill('Server error task');
   await createPage.locator('#worksiteName').fill('Server error site');
   await createPage.locator('#lat').fill('12.95');
   await createPage.locator('#lng').fill('77.65');
-  await createPage.locator('#assignedTo').selectOption({ label: /Worker One/ });
+  await createPage.locator('#assignedTo').selectOption(await optionValue(createPage, '#assignedTo', 'Worker One'));
   await createPage.getByRole('button', { name: 'Create task' }).click();
   await createPage.locator('form').getByText('Latitude is outside the mapped area').waitFor();
   await createPage.unroute('**/api/tasks');
