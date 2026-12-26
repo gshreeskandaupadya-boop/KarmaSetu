@@ -23,6 +23,8 @@ let User;
 let Task;
 let WorkflowDefinition;
 let LoginAttemptBucket;
+let PermissionMatrix;
+let savedMatrix;
 let scheme;
 let officer;
 let worker;
@@ -58,8 +60,13 @@ before(async (context) => {
   Task = require('../../models/Task');
   WorkflowDefinition = require('../../models/WorkflowDefinition');
   LoginAttemptBucket = require('../../models/LoginAttemptBucket');
+  PermissionMatrix = require('../../models/PermissionMatrix');
   await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
   await Promise.all([User.init(), Task.init()]);
+  // Other test files can leave a global permission matrix that denies Officer task access.
+  // Save it, use the default matrix for this file, and restore it in after().
+  savedMatrix = await PermissionMatrix.findById(PermissionMatrix.GLOBAL_ID).lean();
+  await PermissionMatrix.deleteOne({ _id: PermissionMatrix.GLOBAL_ID });
   await cleanup();
   await LoginAttemptBucket.deleteMany({});
   scheme = await Scheme.findOneAndUpdate({ code: SCHEME_CODE }, { $setOnInsert: { name: 'Jal Jeevan Mission (deadline tests)' } }, { upsert: true, new: true });
@@ -94,6 +101,8 @@ before(async (context) => {
 after(async () => {
   if (!canRun || !mongoose) return;
   await cleanup();
+  if (savedMatrix) await PermissionMatrix.replaceOne({ _id: PermissionMatrix.GLOBAL_ID }, savedMatrix, { upsert: true });
+  else await PermissionMatrix.deleteOne({ _id: PermissionMatrix.GLOBAL_ID });
   await mongoose.disconnect();
 });
 
