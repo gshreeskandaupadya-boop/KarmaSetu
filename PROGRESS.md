@@ -29,7 +29,7 @@ Module numbers follow the order in this file's history. Status: **Done** = serve
 | 6 | Audit, reports, notifications (`GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/*`, notification `POST .../read`) | **Done (server).** `Server tests (branch)` green on `c144a2d` (PR #41, not merged), unit tests 59/59 locally. Frontend adapters and screens in module 10. |
 | 7 | Workflow builder (`GET /workflows/builder`, drafts, validate, publish) | **Done (server).** `Server tests (branch)` green on `0e89594` (PR #42, not merged). Frontend builder screen and adapters in module 10. |
 | 8 | Offline sync and drafts (`/sync/queue*`, `/drafts/:key*`) | **Done (server).** `Server tests (branch)` green on `7547dda` (PR #43, not merged). Frontend adapters in module 10. |
-| 9 | Demo routes (`/demo/state|offline|advance-time|fail-next-upload|reset`) | Missing. |
+| 9 | Demo routes (`/demo/state|offline|advance-time|fail-next-upload|reset`) | **Done (server).** `Server tests (branch)` green on `36829aa` (PR #44, not merged). Unit tests 78/78 locally. Frontend demo panel in module 10. Browser testing not run. |
 | 10 | Frontend HTTP adapters matching the contract | Missing for module 1 routes. |
 | 11 | README (run, test, seed, CI replica set) | Missing. |
 
@@ -175,6 +175,19 @@ Bugs found and fixed during this module:
 - Tests: `test/unit/offline-sync.test.js` (6, run locally). `test/integration/sync-drafts-module8.test.js` (DB, CI), which covers draft isolation, queue idempotency, assignment, sync into real evidence exactly once, failure reasons, retry and the 409/404 cases. Protected-route inventory is now 114.
 - Not done: the Worker's offline-queue screens and the adapters (module 10). The demo `fail-next-upload` switch (module 9) is not wired into sync yet.
 
+## Module 9 (demo routes): what was built
+
+- Routes (Admin only, all under `/api/demo`, 403 for other roles, 401 anonymous): `GET /state`, `POST /offline` `{ offline }` (422 unless boolean), `POST /advance-time` `{ hours }` (422 unless a whole number from 1 to 720), `POST /fail-next-upload` `{ fail }` (422 unless boolean), `POST /reset` (409 unless the database name ends in `_demo` or `_test`).
+- Every demo route returns 404 when `NODE_ENV=production` or `DEMO_TOOLS=false`.
+- `GET /state` returns `offline`, `browserOnline` (`!offline`, because the server cannot read browser connectivity), `failNextUpload`, `offsetHours`, `nowIso`, `updatedBy` and `updatedAt`.
+- Offline: `POST /api/evidence` and `POST /api/sync/queue/sync` return 503 `Network lost`. Queueing (`POST /api/sync/queue`) still works, so offline retry can be shown.
+- One-shot failure: the next evidence upload, or the next item synced from the queue, fails once with `Network lost`. Queue items become `failed` and can be retried with `POST /api/sync/queue/:id/retry`.
+- Advance time: adds hours to a stored offset and runs one SLA pass at the simulated time (`processOverdue(now)`). The SLA timer also uses the simulated clock (`clockNow()`), so an escalation happens during the demo without waiting.
+- Reset: clears queued uploads (and their GridFS photos), local drafts and workflow drafts, plus the switches and the clock. Tasks and seeded accounts are kept. A full reseed means a fresh `_demo` database. Reset writes an audit entry.
+- Permissions: demo routes map to the existing Admin-only `permissions` resource. No new resource and no backfill of stored matrices. Stored matrices stay strict: a missing entry is denied (`auth-scope-issue` test).
+- Tests: `test/unit/demo-module9.test.js` (4, local). `test/integration/demo-module9.test.js` (DB, CI): role denial, validation 422, offline 503 on evidence and sync, queueing while offline, one-shot failure and retry, advance-time escalating an overdue issue, reset. Protected-route inventory is now 119.
+- Not run: browser testing of the demo panel (module 10). The demo routes are not in the frontend yet.
+
 ## Outstanding (in order)
 
 1. ~~Module 2, evidence and GridFS~~ (done, see the module 2 section). Previous notes kept for reference: `POST /evidence/validate` (pre-check of rules, no write). `GET /photos/:photoId` returns `{ dataUrl, ... }`. Move photo storage from `server/middleware/upload.js` (multer on disk, files in `server/uploads/`) to GridFS. Affected code: `evidence.controller.js` (`submitEvidence`, `getEvidenceFile`), `correctiveEvidence.controller.js`, `taskReview.controller.js` (`submitTaskEvidence`), the tests in `report-and-upload.test.js` and `auth-scope-issue.test.js`. Then accept `photos` (array) per contract, keeping the single `photo` field working. Add DB tests for each.
@@ -183,7 +196,7 @@ Bugs found and fixed during this module:
 4. ~~Module 6~~ (done, see the module 6 section).
 5. ~~Module 7~~ (done, see the module 7 section).
 6. ~~Module 8~~ (done, see the module 8 section).
-7. Module 9: demo routes.
+7. ~~Module 9~~ (done, see the module 9 section).
 8. Module 10: adapters in `src/services/http/adapters.js` for every contract path, and the client screens for module 1 (they still call the legacy `/status`, `/advance` routes and the old evidence decision route).
 9. Module 11: README (run, test, seed, CI replica set).
 
