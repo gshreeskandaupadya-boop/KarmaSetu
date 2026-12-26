@@ -255,9 +255,19 @@ test('the full workflow runs end to end over HTTP and every step is audited', { 
 });
 
 test('the journey refuses each role outside its permissions', { skip: !canRun }, async () => {
-  const worker = tokens.worker;
-  assert.equal((await request(app).get('/api/audit').set('Authorization', `Bearer ${worker}`)).status, 403);
-  assert.equal((await request(app).post('/api/tasks').set('Authorization', `Bearer ${worker}`).send({})).status, 403);
-  assert.equal((await request(app).post('/api/demo/reset').set('Authorization', `Bearer ${tokens.officer}`).send({})).status, 403);
-  assert.equal((await request(app).get('/api/audit/verify').set('Authorization', `Bearer ${tokens.supervisor}`)).status, 403);
+  // Each token must still be a valid session before the role check is meaningful.
+  for (const key of ['worker', 'officer', 'supervisor']) {
+    const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${tokens[key]}`);
+    assert.equal(me.status, 200, `${key} session is valid: ${me.text}`);
+  }
+  const expectations = [
+    ['worker', 'get', '/api/audit', 403],
+    ['worker', 'post', '/api/tasks', 403],
+    ['officer', 'post', '/api/demo/reset', 403],
+    ['supervisor', 'get', '/api/audit/verify', 403],
+  ];
+  for (const [key, method, path, status] of expectations) {
+    const res = await request(app)[method](path).set('Authorization', `Bearer ${tokens[key]}`).send({});
+    assert.equal(res.status, status, `${key} ${method.toUpperCase()} ${path}: ${res.text}`);
+  }
 });
