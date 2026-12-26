@@ -5,6 +5,7 @@ import CreateTask from './pages/CreateTask';
 import TaskDetail from './pages/TaskDetail';
 import EvidenceUpload from './pages/EvidenceUpload';
 import WorkerPortal from './pages/WorkerPortal';
+import SupervisorReview from './pages/SupervisorReview';
 
 const routes = [
   {
@@ -32,6 +33,11 @@ const routes = [
   {
     path: '/supervisor/:id',
     element: <TaskDetail basePath="/supervisor" backTo="/supervisor" backLabel="My tasks" />,
+    roles: ['Supervisor'],
+  },
+  {
+    path: '/supervisor/:id/review',
+    element: <SupervisorReview basePath="/supervisor" backTo="/supervisor" />,
     roles: ['Supervisor'],
   },
   {
