@@ -235,6 +235,8 @@ Merged:
 - Screen 5, workflow builder: PR #49. Scheme selector, ordered 7-stage list, stage name and time limit, evidence rules, review checklist, Save draft, Validate, Publish (disabled until the current form validates; any edit clears validation). Browser test covers the publish gate, a 201 publish that makes the next version live, and phone width. A browser run found a React crash (server `fieldErrors` are `{ field, message }` objects); fixed and covered.
 - Known gap (contract): the builder stores per-stage label and time limit only. Per-stage roles, approve/reject paths and escalation targets from spec screen 5 are not in the module 7 builder contract and are not editable.
 
+Verified on `main` `f470fdd` (after PR #50): `KarmaSetu quality gates` success, including the browser step with the Admin users, overview and workflow builder checks. No repair was needed in the merged code. Officer, Worker, Supervisor, Account and demo work is not started.
+
 ## Next steps (NOT COMPLETE)
 
 Still open, in order:
@@ -249,15 +251,6 @@ Still open, in order:
 Each screen: loading, empty and error states; checked at 390 px and 1280 px; browser tests run in GitHub Actions (sandbox has no Chrome or MongoDB).
 
 Next step: Officer dashboard (screen 6), then create task (screen 7), each in its own PR with a browser test.
-
-## Next steps (NOT COMPLETE)
-
-The brief for this turn (repair, full review, module 10, module 11, end-to-end tests) is only partly done. Only the repair is finished. Still open, in order:
-1. Review the whole app against `API_CONTRACT.md` and the problem statement. Fix each bug with a test.
-2. Module 10: connect every screen for Admin, Officer, Supervisor and Worker to the contract routes, including the Account page and demo panel, with loading, empty and error states at 390 px and 1280 px.
-3. Module 11: README (run, test, seed, CI) and `.env.example` files.
-4. End-to-end browser tests in GitHub Actions, covering the full workflow in http and mock modes, plus per-role permissions, wrong inputs, failed upload and retry, lockout and unlock, and zero unexpected console errors or 500s.
-5. Final report: Feature | Pass/Fail | proving test.
 
 - Browser testing, Vercel and Render deployment, real Atlas: code and config only, pending the user. Not marked Done.
 - `docs/reports/*` still record the older route counts. They are historical reports and were not rewritten.
