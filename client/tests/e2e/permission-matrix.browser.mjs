@@ -377,6 +377,8 @@ try {
   await editSection.getByRole('button', { name: 'Save user changes' }).click();
   await adminPage.getByText('Phase One UI Admin Edited', { exact: true }).waitFor();
   await adminPage.getByRole('status').filter({ hasText: 'User updated' }).waitFor();
+  // Deactivate asks for confirmation (spec screen 4); accept it here.
+  adminPage.once('dialog', (dialog) => dialog.accept());
   await createdAdminRow().getByRole('button', { name: 'Deactivate' }).click();
   await adminPage.getByRole('status').filter({ hasText: 'Account deactivated' }).waitFor();
   await createdAdminRow().getByText('Inactive', { exact: true }).waitFor();
