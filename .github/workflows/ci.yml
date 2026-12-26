@@ -79,6 +79,8 @@ jobs:
           path: server-test.log
           if-no-files-found: ignore
       - run: npm --prefix client run build
+      - name: Client unit tests (offline sync)
+        run: npm --prefix client run test:unit
       - name: Run permission matrix browser tests
         run: |
           set +e

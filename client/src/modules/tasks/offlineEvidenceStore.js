@@ -1,5 +1,5 @@
 const DB_NAME = 'karmasetu-offline';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const TASKS = 'tasks';
 const QUEUE = 'evidenceQueue';
 
@@ -12,7 +12,12 @@ function openDb() {
       if (!db.objectStoreNames.contains(TASKS)) db.createObjectStore(TASKS, { keyPath: '_id' });
       if (!db.objectStoreNames.contains(QUEUE)) {
         const store = db.createObjectStore(QUEUE, { keyPath: 'id' });
-        store.createIndex('taskId', 'taskId', { unique: true });
+        store.createIndex('taskId', 'taskId', { unique: false });
+      } else {
+        // v1 had a unique taskId index, which allowed only one queued capture per task.
+        const store = request.transaction.objectStore(QUEUE);
+        if (store.indexNames.contains('taskId')) store.deleteIndex('taskId');
+        store.createIndex('taskId', 'taskId', { unique: false });
       }
     };
     request.onsuccess = () => resolve(request.result);
