@@ -173,6 +173,8 @@ Bugs found and fixed during this module:
 
 ## Not verified / not in scope now
 
+- **Browser step (`KarmaSetu quality gates`, `verify` job) is still red on every branch since before module 6.** Latest run on `a26e24d` (module 7, PR #42): the failing step is `Run permission matrix browser tests`. The CI annotation shows the test waiting 30 s for the Worker page to show "Own task" (`client/tests/e2e/permission-matrix.browser.mjs` line 233) after a browser-console 500. The cause is not identified. This sandbox has no Chrome, no MongoDB, and the CI log download is blocked, so it could not be reproduced. Not repaired; not marked Done.
+
 - Browser testing, Vercel and Render deployment, real Atlas: code and config only, pending the user. Not marked Done.
 - `docs/reports/*` still record the older route counts. They are historical reports and were not rewritten.
 - Not run in this session: `npm run build` for the client, the browser tests. Run them before the final PR for the whole build.
