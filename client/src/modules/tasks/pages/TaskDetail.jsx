@@ -189,6 +189,9 @@ export default function TaskDetail({ basePath = '/officer/tasks', backTo = '/off
                 {['Supervisor', 'Worker'].includes(user?.role) && isAssignee && task.status !== 'closed' && (
                   <button type="button" className="btn-secondary" onClick={() => setIssueOpen((open) => !open)}>Report an issue</button>
                 )}
+                {user?.role === 'Supervisor' && task.status === 'evidence_submitted' && (
+                  <Link to={`${basePath}/${task._id}/review`} className="btn-primary">Review evidence</Link>
+                )}
                 {canUpload && (
                   <Link to={`${basePath}/${task._id}/evidence`} className="btn-primary">
                     Submit evidence
