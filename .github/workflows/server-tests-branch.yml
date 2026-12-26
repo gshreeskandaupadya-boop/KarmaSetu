@@ -1,10 +1,10 @@
 name: Server tests (branch)
 
 # Runs the full server suite, including the MongoDB-backed tests, on every push
-# to this working branch. Browser tests are intentionally not run here.
+# to any working branch (arena/**). Browser tests are intentionally not run here.
 on:
   push:
-    branches: [arena/0a4c6a95-y-is-this-project]
+    branches: ['arena/**']
   workflow_dispatch:
 
 permissions:
