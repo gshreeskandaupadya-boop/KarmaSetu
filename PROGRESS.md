@@ -28,7 +28,7 @@ Module numbers follow the order in this file's history. Status: **Done** = serve
 | 5 | Verification and closure | Done as part of module 1. |
 | 6 | Audit, reports, notifications (`GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/*`, notification `POST .../read`) | **Done (server).** `Server tests (branch)` green on `c144a2d` (PR #41, not merged), unit tests 59/59 locally. Frontend adapters and screens in module 10. |
 | 7 | Workflow builder (`GET /workflows/builder`, drafts, validate, publish) | **Done (server).** `Server tests (branch)` green on `0e89594` (PR #42, not merged). Frontend builder screen and adapters in module 10. |
-| 8 | Offline sync and drafts (`/sync/queue*`, `/drafts/:key*`) | Missing. |
+| 8 | Offline sync and drafts (`/sync/queue*`, `/drafts/:key*`) | **Done (server).** `Server tests (branch)` green on `7547dda` (PR #43, not merged). Frontend adapters in module 10. |
 | 9 | Demo routes (`/demo/state|offline|advance-time|fail-next-upload|reset`) | Missing. |
 | 10 | Frontend HTTP adapters matching the contract | Missing for module 1 routes. |
 | 11 | README (run, test, seed, CI replica set) | Missing. |
@@ -159,6 +159,22 @@ Bugs found and fixed during this module:
 - Tests: `test/unit/workflow-builder.test.js` (10 unit tests, run locally). `test/integration/workflow-builder-module7.test.js` (DB, CI). Protected-route inventory is now 107.
 - Not done: the frontend builder screen and its adapters (module 10).
 
+## Module 8 (offline sync and drafts): what was built
+
+- `PUT /api/drafts/:key` `{ key?, data }`: upsert a private draft for the signed-in user (any role). Key must match `[A-Za-z0-9_.:-]{1,120}`; `key` in the body must match the URL; `data` must be a plain object of at most 64 KB. Returns `{ key, data, updatedAt }`.
+- `GET /api/drafts/:key`: 200 with the draft, or 404 when none exists. The client treats 404 as "no draft" (contract §5). Drafts are never visible to other users.
+- `POST /api/drafts/:key/discard`: always 200 with `{ key, discarded }`. Idempotent.
+- `POST /api/sync/queue` (Supervisor, Worker; multipart, same photo fields as evidence): queues one offline evidence submission. Required `clientId` is idempotent per user (a repeat returns the same item with 200). Photos are stored in GridFS when queued. The task must be the caller's own assignment, and photo bytes must match JPG or PNG signatures.
+- `GET /api/sync/queue`: `{ items, counts }`. Items carry `status` (`queued` | `uploading` | `failed` | `synced`), `attempts`, `lastError`, `evidenceId`. `counts` always has all four statuses.
+- `POST /api/sync/queue/sync` `{ options?: { retryFailed? } }`: claims queued items atomically (failed items too when `retryFailed` is true, max 50 per call). Each item runs through the same `submitEvidence` path as the online form, so the evidence rules, state checks and audit trail are identical. Success sets `synced` and deletes the queue copies of the photos. Any other result sets `failed` with the server message and keeps the photos for retry. Returns `{ processed, synced, failed, items, counts }`.
+- `POST /api/sync/queue/:id/retry`: failed items only (409 otherwise). 404 for unknown ids and for items that belong to another user.
+- Decision: the contract lists no route that creates queue items, but the sync routes need a source of items. `POST /sync/queue` is the addition. The mock-mode IndexedDB queue is unchanged.
+- Decision: `GET /sync/queue` returns `data: { items, counts }`, not a bare array.
+- Permissions: `drafts` maps to the `me` grant and `sync` maps to the `evidence` grant, so every role keeps its existing access.
+- Models: `LocalDraft` (unique per owner and key), `SyncQueueItem` (unique per owner and client id). Service `services/offlineSync.js` holds the pure rules.
+- Tests: `test/unit/offline-sync.test.js` (6, run locally). `test/integration/sync-drafts-module8.test.js` (DB, CI), which covers draft isolation, queue idempotency, assignment, sync into real evidence exactly once, failure reasons, retry and the 409/404 cases. Protected-route inventory is now 114.
+- Not done: the Worker's offline-queue screens and the adapters (module 10). The demo `fail-next-upload` switch (module 9) is not wired into sync yet.
+
 ## Outstanding (in order)
 
 1. ~~Module 2, evidence and GridFS~~ (done, see the module 2 section). Previous notes kept for reference: `POST /evidence/validate` (pre-check of rules, no write). `GET /photos/:photoId` returns `{ dataUrl, ... }`. Move photo storage from `server/middleware/upload.js` (multer on disk, files in `server/uploads/`) to GridFS. Affected code: `evidence.controller.js` (`submitEvidence`, `getEvidenceFile`), `correctiveEvidence.controller.js`, `taskReview.controller.js` (`submitTaskEvidence`), the tests in `report-and-upload.test.js` and `auth-scope-issue.test.js`. Then accept `photos` (array) per contract, keeping the single `photo` field working. Add DB tests for each.
@@ -166,7 +182,7 @@ Bugs found and fixed during this module:
 3. ~~Module 4~~ (done, see the module 4 section).
 4. ~~Module 6~~ (done, see the module 6 section).
 5. ~~Module 7~~ (done, see the module 7 section).
-6. Module 8: offline sync and drafts.
+6. ~~Module 8~~ (done, see the module 8 section).
 7. Module 9: demo routes.
 8. Module 10: adapters in `src/services/http/adapters.js` for every contract path, and the client screens for module 1 (they still call the legacy `/status`, `/advance` routes and the old evidence decision route).
 9. Module 11: README (run, test, seed, CI replica set).
