@@ -136,6 +136,8 @@ test('unauthenticated unlock is rejected with 401', { skip: !canRun }, async () 
 });
 
 test('the admin user list reports a locked account, and unlock clears it so sign-in works again', { skip: !canRun }, async () => {
+  // The login limiter is per IP (8 failures per 15 minutes) and earlier tests in this file used it up.
+  await LoginAttemptBucket.deleteMany({});
   for (let i = 0; i < 5; i += 1) {
     assert.equal((await login(EMAILS[2], 'wrong-password-value')).status, 401);
   }
