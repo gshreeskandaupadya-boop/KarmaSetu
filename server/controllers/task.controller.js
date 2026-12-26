@@ -51,9 +51,14 @@ const createTask = asyncHandler(async (req, res) => {
   if (!worksite || worksite.lng === undefined || worksite.lng === null || worksite.lng === '') {
     errors.push({ field: 'worksite.lng', message: 'Worksite longitude is required' });
   }
+  if (schemeId && !mongoose.isValidObjectId(schemeId)) errors.push({ field: 'scheme', message: 'Select a scheme from the list' });
   if (!assignedTo) errors.push({ field: 'assignedTo', message: 'Assignee is required' });
+  else if (!mongoose.isValidObjectId(assignedTo)) errors.push({ field: 'assignedTo', message: 'Select a supervisor or worker from the list' });
   if (priority && !PRIORITIES.includes(priority)) {
     errors.push({ field: 'priority', message: `Priority must be one of ${PRIORITIES.join(', ')}` });
+  }
+  if (deadline !== undefined && deadline !== null && deadline !== '' && Number.isNaN(new Date(deadline).getTime())) {
+    errors.push({ field: 'deadline', message: 'Deadline must be a valid date' });
   }
   if (errors.length) return fail(res, 422, 'Please correct the highlighted fields', errors);
 
