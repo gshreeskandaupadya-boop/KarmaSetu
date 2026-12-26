@@ -109,6 +109,15 @@ jobs:
             console.log('::error title=Server test failure ' + (index + 1) + '::' + escape(text.slice(0, 3500)));
           }
           NODE
+      - name: Publish test totals as a notice
+        if: always()
+        run: |
+          if [ -f server-test.log ]; then
+            totals=$(grep -E '^# (tests|pass|fail|skipped|todo|cancelled) ' server-test.log | tr '\n' ' ')
+            echo "::notice title=Server test totals::$totals"
+          else
+            echo '::notice title=Server test totals::no log produced'
+          fi
       - name: Upload server test log
         if: always()
         uses: actions/upload-artifact@v4
