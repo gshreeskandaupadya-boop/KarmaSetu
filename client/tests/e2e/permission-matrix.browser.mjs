@@ -407,7 +407,8 @@ try {
   await issuePage.getByText('Comment: Browser issue comment').waitFor();
   await issuePage.getByRole('button', { name: 'Resolve issue' }).click();
   await issuePage.getByText('Issue resolved').waitFor();
-  assert.equal(await issuePage.getByRole('button', { name: 'Resolve issue' }).count(), 0, 'a resolved issue no longer offers resolve');
+  // The toast appears before the issue reloads, so wait for the button to leave the DOM.
+  await issuePage.getByRole('button', { name: 'Resolve issue' }).waitFor({ state: 'detached' });
   for (const width of [390, 1280]) {
     await issuePage.setViewportSize({ width, height: 844 });
     await issuePage.getByRole('heading', { name: 'Issues & grievances' }).waitFor();
