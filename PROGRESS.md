@@ -29,7 +29,7 @@ Module numbers follow the order in this file's history. Status: **Done** = serve
 | 6 | Audit, reports, notifications (`GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/*`, notification `POST .../read`) | **Done (server).** `Server tests (branch)` green on `c144a2d` (PR #41, not merged), unit tests 59/59 locally. Frontend adapters and screens in module 10. |
 | 7 | Workflow builder (`GET /workflows/builder`, drafts, validate, publish) | **Done (server).** `Server tests (branch)` green on `0e89594` (PR #42, not merged). Frontend builder screen and adapters in module 10. |
 | 8 | Offline sync and drafts (`/sync/queue*`, `/drafts/:key*`) | **Done (server).** `Server tests (branch)` green on `7547dda` (PR #43, not merged). Frontend adapters in module 10. |
-| 9 | Demo routes (`/demo/state|offline|advance-time|fail-next-upload|reset`) | **Done (server).** `Server tests (branch)` green on `36829aa` (PR #44, not merged). Unit tests 78/78 locally. Frontend demo panel in module 10. Browser testing not run. |
+| 9 | Demo routes (`/demo/state|offline|advance-time|fail-next-upload|reset`) | **Done (server).** Merged in PR #44 (`ec64a5c`). `Server tests (branch)` green on `36829aa` (PR #44, not merged). Unit tests 78/78 locally. Frontend demo panel in module 10. Browser testing not run. |
 | 10 | Frontend HTTP adapters matching the contract | Missing for module 1 routes. |
 | 11 | README (run, test, seed, CI replica set) | Missing. |
 
@@ -202,7 +202,17 @@ Bugs found and fixed during this module:
 
 ## Not verified / not in scope now
 
-- **Browser step (`KarmaSetu quality gates`, `verify` job) is still red on every branch since before module 6.** Latest run on `a26e24d` (module 7, PR #42): the failing step is `Run permission matrix browser tests`. The CI annotation shows the test waiting 30 s for the Worker page to show "Own task" (`client/tests/e2e/permission-matrix.browser.mjs` line 233) after a browser-console 500. The cause is not identified. This sandbox has no Chrome, no MongoDB, and the CI log download is blocked, so it could not be reproduced. Not repaired; not marked Done.
+- **Browser step: repaired (PR #45, merged at `6af1b3f`).** Root cause: `permission-matrix.browser.mjs` read fixtures created by `auth-scope-issue.test.js`. Five later integration suites clean up every task on the shared `JJM` scheme, so `Own task` was gone and the Worker list was empty. The only 500 in the CI log was the test's own simulated dashboard failure. Fix: `client/tests/e2e/browser-fixtures.mjs` wipes the isolated `_test` database and seeds exactly what the journey asserts on. The browser test now uses Mongoose's default connection, because `Counter` (used by `Task`) is bound to it. CI: `KarmaSetu quality gates` and `Server tests (branch)` green on `31bea6d`.
+- Browser step is run only in GitHub Actions. This sandbox has no MongoDB, Chrome or apt, so the browser test cannot run locally. Fixture documents were validated offline against the real Mongoose schemas.
+
+## Next steps (NOT COMPLETE)
+
+The brief for this turn (repair, full review, module 10, module 11, end-to-end tests) is only partly done. Only the repair is finished. Still open, in order:
+1. Review the whole app against `API_CONTRACT.md` and the problem statement. Fix each bug with a test.
+2. Module 10: connect every screen for Admin, Officer, Supervisor and Worker to the contract routes, including the Account page and demo panel, with loading, empty and error states at 390 px and 1280 px.
+3. Module 11: README (run, test, seed, CI) and `.env.example` files.
+4. End-to-end browser tests in GitHub Actions, covering the full workflow in http and mock modes, plus per-role permissions, wrong inputs, failed upload and retry, lockout and unlock, and zero unexpected console errors or 500s.
+5. Final report: Feature | Pass/Fail | proving test.
 
 - Browser testing, Vercel and Render deployment, real Atlas: code and config only, pending the user. Not marked Done.
 - `docs/reports/*` still record the older route counts. They are historical reports and were not rewritten.

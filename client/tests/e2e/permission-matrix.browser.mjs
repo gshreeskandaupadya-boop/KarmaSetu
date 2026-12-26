@@ -377,6 +377,8 @@ try {
   await editSection.getByRole('button', { name: 'Save user changes' }).click();
   await adminPage.getByText('Phase One UI Admin Edited', { exact: true }).waitFor();
   await adminPage.getByRole('status').filter({ hasText: 'User updated' }).waitFor();
+  // Deactivate asks for confirmation (spec screen 4); accept it here.
+  adminPage.once('dialog', (dialog) => dialog.accept());
   await createdAdminRow().getByRole('button', { name: 'Deactivate' }).click();
   await adminPage.getByRole('status').filter({ hasText: 'Account deactivated' }).waitFor();
   await createdAdminRow().getByText('Inactive', { exact: true }).waitFor();
@@ -426,6 +428,44 @@ try {
   assert.equal(editedWorker.status, 200);
   assert.equal(editedWorker.body.data.role, 'Supervisor');
   assert.deepEqual(editedWorker.body.data.schemeIds, createdWorker.schemeIds);
+
+  // Admin user screen: five wrong passwords lock the account and the row shows
+  // Locked; Unlock clears it and sign-in works again. Deactivate asks first, can
+  // be cancelled, and Activate restores the account. Nothing is deleted.
+  const correctWorkerPassword = 'KarmaSetu-Scoped-Worker-Password!';
+  const lockProbe = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const signInStatus = (password) => lockProbe.evaluate(async ({ email, password }) => {
+    const response = await fetch('/api/auth/login', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+    return response.status;
+  }, { email: createdWorkerEmail, password });
+  await lockProbe.goto(`${webBase}/login`);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    assert.equal(await signInStatus('Wrong-Password-Attempt-1!'), 401);
+  }
+  assert.equal(await signInStatus(correctWorkerPassword), 423, 'a locked account is refused even with the right password');
+  await adminPage.goto(`${webBase}/admin/users`);
+  await adminPage.getByRole('heading', { name: 'User & access administration' }).waitFor();
+  const scopedRow = () => adminPage.getByRole('row').filter({ hasText: createdWorkerEmail });
+  await scopedRow().getByText('Locked', { exact: true }).waitFor();
+  await scopedRow().getByRole('button', { name: 'Unlock' }).click();
+  await adminPage.getByRole('status').filter({ hasText: 'is unlocked' }).waitFor();
+  await scopedRow().getByText('Locked', { exact: true }).waitFor({ state: 'detached' });
+  assert.equal(await signInStatus(correctWorkerPassword), 200, 'an unlocked account signs in again');
+
+  adminPage.once('dialog', (dialog) => dialog.dismiss());
+  await scopedRow().getByRole('button', { name: 'Deactivate' }).click();
+  await scopedRow().getByText('Active', { exact: true }).waitFor();
+  assert.equal((await authorizedJson(adminPage, `/api/users/${createdWorker.id}`)).body.data.isActive, true, 'cancelling the confirmation must not deactivate the account');
+  adminPage.once('dialog', (dialog) => dialog.accept());
+  const deactivateResponsePromise = adminPage.waitForResponse((response) => response.url().endsWith(`/api/users/${createdWorker.id}/status`) && response.request().method() === 'PATCH');
+  await scopedRow().getByRole('button', { name: 'Deactivate' }).click();
+  const deactivateResponse = await deactivateResponsePromise;
+  assert.equal(deactivateResponse.status(), 200, `deactivate must succeed: ${await deactivateResponse.text()}`);
+  await adminPage.getByRole('status').filter({ hasText: 'Account deactivated' }).waitFor();
+  await scopedRow().getByText('Inactive', { exact: true }).waitFor();
+  await scopedRow().getByRole('button', { name: 'Activate' }).click();
+  await adminPage.getByRole('status').filter({ hasText: 'Account activated' }).waitFor();
+  await lockProbe.close();
   assert.equal(editedWorker.body.data.jurisdiction.block, 'South');
 
   const resetAdminPassword = 'KarmaSetu-UI-Reset-Admin-Password!';

@@ -17,6 +17,7 @@ export default function UserAdmin() {
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ page: 1, limit: 50, total: 0, pages: 0 });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
   const { success, error: toastError } = useToast();
   const { user: currentUser, logout, refreshUser } = useAuth();
@@ -28,7 +29,8 @@ export default function UserAdmin() {
       setUsers(usersResponse.data.data?.items || []);
       setPagination(usersResponse.data.data?.pagination || { page, limit: 50, total: 0, pages: 0 });
       setSchemes(schemesResponse.data.data || []);
-    } catch (err) { toastError(err.message); }
+      setLoadError('');
+    } catch (err) { setLoadError(err.message); }
     finally { setLoading(false); }
   }, [page, toastError]);
   useEffect(() => { load(); }, [load]);
@@ -78,8 +80,15 @@ export default function UserAdmin() {
   };
 
   const setActive = async (user, isActive) => {
+    if (!isActive && !window.confirm(`Deactivate ${user.name}? They will be signed out and cannot sign in. The account and its history are kept; accounts are never deleted.`)) return;
     setBusy(true);
     try { await api.patch(`/users/${user.id}/status`, { isActive }); success(isActive ? 'Account activated' : 'Account deactivated'); await load(); }
+    catch (err) { toastError(err.message); }
+    finally { setBusy(false); }
+  };
+  const unlock = async (user) => {
+    setBusy(true);
+    try { await api.post(`/users/${user.id}/unlock`); success(`${user.name} is unlocked`); await load(); }
     catch (err) { toastError(err.message); }
     finally { setBusy(false); }
   };
@@ -93,6 +102,7 @@ export default function UserAdmin() {
   };
 
   if (loading) return <Loader label="Loading user administration…" />;
+  if (loadError && !users.length) return <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6"><div role="alert" className="card p-6 text-sm text-rose-800"><p>Users could not be loaded: {loadError}</p><button className="btn-primary mt-4" onClick={load}>Retry</button></div></div>;
   return <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6"><header className="mb-6"><p className="text-xs font-bold uppercase tracking-widest text-brand-700">Administration</p><h1 className="mt-1 text-2xl font-bold">User & access administration</h1><p className="mt-1 text-sm text-slate-600">Role, scheme, and jurisdiction assignments are validated by the server. Passwords are hashed, and all account actions are audited.</p></header>
     <section className="card mb-6"><div className="card-header"><h2 className="font-semibold">Create user</h2></div><form className="card-body grid gap-3 md:grid-cols-2" onSubmit={create}>
       <label className="text-xs font-semibold">Full name<input className="input mt-1" required maxLength={120} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
@@ -112,6 +122,6 @@ export default function UserAdmin() {
       <label className="text-xs font-semibold">Gram Panchayat<input className="input mt-1" value={editDraft.gramPanchayat} disabled={editDraft.role === 'Admin'} onChange={(e) => setEditDraft({ ...editDraft, gramPanchayat: e.target.value })} /></label>
       <div className="flex items-end gap-2"><button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save user changes'}</button><button type="button" className="btn-secondary" disabled={busy} onClick={() => { setEditing(null); setEditDraft(null); }}>Cancel</button></div>
     </form></section>}
-    <section className="card overflow-hidden"><div className="card-header"><h2 className="font-semibold">Accounts</h2><button className="btn-secondary" onClick={load}>Refresh</button></div><div className="overflow-x-auto"><table className="table-base"><thead><tr><th>Name / email</th><th>Role</th><th>Jurisdiction</th><th>Scheme access</th><th>Status</th><th>Account actions</th></tr></thead><tbody>{users.length ? users.map((user) => <tr key={user.id}><td><p className="font-semibold">{user.name}</p><p className="text-xs text-slate-500">{user.email}</p></td><td>{user.role}</td><td className="text-xs">{[user.jurisdiction?.district, user.jurisdiction?.block, user.jurisdiction?.gramPanchayat].filter(Boolean).join(' / ') || 'All'}</td><td className="text-xs">{(user.schemeIds || []).length} scheme(s)</td><td>{user.isActive ? 'Active' : 'Inactive'}</td><td><div className="flex min-w-64 flex-wrap gap-2"><button className="btn-secondary" disabled={busy} onClick={() => beginEdit(user)}>Edit</button><button className="btn-secondary" disabled={busy} onClick={() => setActive(user, !user.isActive)}>{user.isActive ? 'Deactivate' : 'Activate'}</button><input className="input min-w-40" type="password" minLength={12} placeholder="New password" aria-label={`New password for ${user.name}`} value={resetPasswords[user.id] || ''} onChange={(e) => setResetPasswords((prev) => ({ ...prev, [user.id]: e.target.value }))} /><button className="btn-secondary" disabled={busy} onClick={() => reset(user)}>Reset</button></div></td></tr>) : <tr><td colSpan="6" className="py-8 text-center text-slate-500">No accounts found.</td></tr>}</tbody></table></div><div className="flex items-center justify-between gap-3 border-t border-slate-100 p-3 text-xs text-slate-600"><span>Showing {users.length ? (pagination.page - 1) * pagination.limit + 1 : 0}–{(pagination.page - 1) * pagination.limit + users.length} of {pagination.total} accounts · Page {pagination.page} of {Math.max(pagination.pages, 1)}</span><div className="flex gap-2"><button type="button" className="btn-secondary" disabled={loading || busy || page <= 1} onClick={() => setPage((current) => Math.max(current - 1, 1))}>Previous</button><button type="button" className="btn-secondary" disabled={loading || busy || page >= pagination.pages} onClick={() => setPage((current) => current + 1)}>Next</button></div></div></section>
+    <section className="card overflow-hidden"><div className="card-header"><h2 className="font-semibold">Accounts</h2><button className="btn-secondary" onClick={load}>Refresh</button></div><div className="overflow-x-auto"><table className="table-base"><thead><tr><th>Name / email</th><th>Role</th><th>Jurisdiction</th><th>Scheme access</th><th>Status</th><th>Account actions</th></tr></thead><tbody>{users.length ? users.map((user) => <tr key={user.id}><td><p className="font-semibold">{user.name}</p><p className="text-xs text-slate-500">{user.email}</p></td><td>{user.role}</td><td className="text-xs">{[user.jurisdiction?.district, user.jurisdiction?.block, user.jurisdiction?.gramPanchayat].filter(Boolean).join(' / ') || 'All'}</td><td className="text-xs">{(user.schemeIds || []).length} scheme(s)</td><td><div className="flex flex-wrap gap-1"><span className={`rounded-full px-2 py-1 text-xs font-bold ${user.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{user.isActive ? 'Active' : 'Inactive'}</span>{user.locked && <span className="rounded-full bg-rose-100 px-2 py-1 text-xs font-bold text-rose-800">Locked</span>}</div></td><td><div className="flex min-w-64 flex-wrap gap-2"><button className="btn-secondary" disabled={busy} onClick={() => beginEdit(user)}>Edit</button><button className="btn-secondary" disabled={busy} onClick={() => unlock(user)}>Unlock</button><button className="btn-secondary" disabled={busy} onClick={() => setActive(user, !user.isActive)}>{user.isActive ? 'Deactivate' : 'Activate'}</button><input className="input min-w-40" type="password" minLength={12} placeholder="New password" aria-label={`New password for ${user.name}`} value={resetPasswords[user.id] || ''} onChange={(e) => setResetPasswords((prev) => ({ ...prev, [user.id]: e.target.value }))} /><button className="btn-secondary" disabled={busy} onClick={() => reset(user)}>Reset</button></div></td></tr>) : <tr><td colSpan="6" className="py-8 text-center text-slate-500">No accounts found.</td></tr>}</tbody></table></div><div className="flex items-center justify-between gap-3 border-t border-slate-100 p-3 text-xs text-slate-600"><span>Showing {users.length ? (pagination.page - 1) * pagination.limit + 1 : 0}–{(pagination.page - 1) * pagination.limit + users.length} of {pagination.total} accounts · Page {pagination.page} of {Math.max(pagination.pages, 1)}</span><div className="flex gap-2"><button type="button" className="btn-secondary" disabled={loading || busy || page <= 1} onClick={() => setPage((current) => Math.max(current - 1, 1))}>Previous</button><button type="button" className="btn-secondary" disabled={loading || busy || page >= pagination.pages} onClick={() => setPage((current) => current + 1)}>Next</button></div></div></section>
   </div>;
 }
