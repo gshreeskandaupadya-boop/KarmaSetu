@@ -55,8 +55,16 @@ export default function TaskDetail({ basePath = '/officer/tasks', backTo = '/off
   const advanceLifecycle = async (destination) => {
     setBusy(true);
     try {
-      await api.patch(`/tasks/${id}/advance`, { to: destination.key });
-      success(destination.key === 'complete' ? 'Task closed' : `Task advanced to ${destination.label}`);
+      if (destination.key === 'complete') {
+        // Closing is checked by the server (open issues, verified corrections, remark).
+        const remark = window.prompt('Closing remark (at least 3 characters)', '');
+        if (remark === null) return;
+        await api.post(`/tasks/${id}/close`, { remark });
+        success('Task closed');
+      } else {
+        await api.patch(`/tasks/${id}/advance`, { to: destination.key });
+        success(`Task advanced to ${destination.label}`);
+      }
       await load();
     } catch (err) { toastError(err.message); }
     finally { setBusy(false); }
