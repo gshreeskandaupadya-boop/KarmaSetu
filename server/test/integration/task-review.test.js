@@ -609,3 +609,19 @@ test('the closure record is returned as JSON, CSV and PDF with the task code, a 
   const byWorker = await request(app).get(`/api/tasks/${task.code}/closure-record`).set('Authorization', `Bearer ${tokens.worker}`);
   assert.equal(byWorker.status, 403, 'workers do not read the closure record');
 });
+
+test('GET /tasks/:ref returns the review bundle: issues, corrective actions, escalations and the closing checklist', { skip: !canRun }, async () => {
+  const { task, issueId, actionId } = await runToCorrection();
+  const res = await request(app).get(`/api/tasks/${task.code}`).set('Authorization', `Bearer ${tokens.officer}`);
+  assert.equal(res.status, 200, res.text);
+  const bundle = res.body.data;
+  assert.equal(bundle.task.code, task.code);
+  assert.equal(bundle.issues.length, 1);
+  assert.equal(String(bundle.issues[0]._id), issueId);
+  assert.equal(bundle.correctiveActions.length, 1);
+  assert.equal(String(bundle.correctiveActions[0]._id), actionId);
+  assert.deepEqual(bundle.grievances, []);
+  assert.deepEqual(bundle.escalations, []);
+  assert.equal(bundle.closing.canClose, false);
+  assert.ok(bundle.evidence.length >= 2, 'the bundle keeps the evidence list');
+});

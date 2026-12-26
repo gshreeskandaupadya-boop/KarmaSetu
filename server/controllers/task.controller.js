@@ -1,5 +1,8 @@
 const Task = require('../models/Task');
 const Evidence = require('../models/Evidence');
+const Issue = require('../models/Issue');
+const CorrectiveAction = require('../models/CorrectiveAction');
+const { closeConditions } = require('../services/taskClosure');
 const User = require('../models/User');
 const Scheme = require('../models/Scheme');
 const WorkflowDefinition = require('../models/WorkflowDefinition');
@@ -214,7 +217,24 @@ const getTask = asyncHandler(async (req, res) => {
     ? await WorkflowDefinition.findOne({ _id: task.workflow, version: task.workflowVersion }).populate('scheme', 'code name').lean()
     : null;
 
-  return ok(res, { task, evidence, comments, workflow }, 'Task detail');
+  // Contract §4 bundle: issues, grievances, corrective actions, escalations and the closing checklist.
+  const issues = await Issue.find({ task: task._id }).sort({ createdAt: 1 }).lean();
+  const correctiveActions = issues.length
+    ? await CorrectiveAction.find({ issue: { $in: issues.map((issue) => issue._id) } }).sort({ createdAt: 1 }).lean()
+    : [];
+  const closing = await closeConditions(task);
+
+  return ok(res, {
+    task,
+    evidence,
+    comments,
+    workflow,
+    issues,
+    grievances: issues.filter((issue) => issue.type === 'grievance'),
+    correctiveActions,
+    escalations: issues.filter((issue) => issue.escalatedAt),
+    closing,
+  }, 'Task detail');
 });
 
 /** PATCH /api/tasks/:id — edit permitted task details or reassign before work starts. */
