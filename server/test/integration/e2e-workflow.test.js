@@ -140,14 +140,12 @@ after(async () => {
 test('the full workflow runs end to end over HTTP and every step is audited', { skip: !canRun }, async () => {
   const admin = tokens.admin;
 
-  // 1. Create users through POST /users (Admin). The route reads schemes; jurisdiction is set on the
-  //    model afterwards because the create route does not accept it yet (recorded in PROGRESS.md).
+  // 1. Create users through POST /users (Admin): name, email, password, role, schemes and a district jurisdiction.
   for (const [key, role] of [['officer', 'Officer'], ['supervisor', 'Supervisor'], ['reviewer', 'Supervisor'], ['worker', 'Worker']]) {
     const created = await request(app).post('/api/users').set('Authorization', `Bearer ${admin}`)
-      .send({ name: `E2E ${key}`, email: EMAILS[key], password: PASSWORD, role, schemes: [String(scheme._id)] });
+      .send({ name: `E2E ${key}`, email: EMAILS[key], password: PASSWORD, role, schemes: [String(scheme._id)], jurisdiction });
     assert.equal(created.status, 201, `create ${key}: ${created.text}`);
     userIds[key] = created.body.data.id;
-    await User.updateOne({ _id: userIds[key] }, { $set: { jurisdiction } });
   }
   for (const key of ['officer', 'supervisor', 'reviewer', 'worker']) tokens[key] = await login(EMAILS[key]);
 
