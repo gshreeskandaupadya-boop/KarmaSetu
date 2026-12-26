@@ -244,6 +244,16 @@ Next step: Worker screen audit at 390 px and 1280 px (task list, task detail, ev
 
 Not verified here: browser tests and DB-gated tests run only in GitHub Actions (no Chrome or MongoDB in the sandbox). Atlas and Vercel/Render deployment are the user's; nothing is marked deployed. Creating a `develop` branch was not possible in an earlier pinned session, so none is claimed.
 
+## Worker offline queue (PR #65): what was built
+
+- Fixed: the IndexedDB `taskId` index was unique, so only one queued capture per task was possible. Now non-unique (DB version 2).
+- Fixed: sync dropped a queued photo when any other evidence already existed on the task. Now it reconciles by `capturedAt`.
+- Sync uses contract `GET/POST /tasks/:id/evidence`. Legacy `/evidence/task` is no longer called by the Worker app.
+- Failed uploads (network loss or 503) are queued and shown as Failed with Retry upload. 409 is kept as a conflict.
+- Tests: `client/tests/unit/offline-sync-core.test.mjs` (9, run in CI as `test:unit`).
+
+Still NOT DONE (client has no code for these): Supervisor review and reject dialog, account page, demo panel, browser checks at 390 px and 1280 px for Worker and Supervisor screens, end-to-end workflow test, whole-app review, README and `.env.example`.
+
 ## Earlier session status (branch arena/4da60e2d-y-is-this-project): NOT COMPLETE
 
 Done: Admin screens (earlier PRs), Officer dashboard (PR #52), Officer create-task (PR #54).
