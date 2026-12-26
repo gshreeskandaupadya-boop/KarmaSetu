@@ -1,0 +1,197 @@
+const { before, after, test } = require('node:test');
+const assert = require('node:assert/strict');
+
+const mongoUri = process.env.KARMASETU_TEST_MONGO_URI;
+const canRun = Boolean(mongoUri);
+process.env.JWT_SECRET ||= 'integration-test-secret-with-more-than-thirty-two-characters';
+process.env.JWT_EXPIRES_IN ||= '1h';
+
+// Contract §4 review, correction, verification and closure. Fixtures use the
+// JJM scheme (upserted, never deleted) and a dedicated pinned workflow.
+const PASSWORD = 'Review-Test-Password-1!';
+const EMAILS = {
+  officer: 'rv.officer@example.test',
+  supervisor: 'rv.supervisor@example.test',
+  supervisor2: 'rv.supervisor2@example.test',
+  worker: 'rv.worker@example.test',
+  worker2: 'rv.worker2@example.test',
+  admin: 'rv.admin@example.test',
+  outside: 'rv.outside@example.test',
+};
+const SCHEME_CODE = 'JJM';
+const WORKFLOW_NAME = 'Task review test workflow';
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 7)]);
+
+let mongoose;
+let request;
+let app;
+let Scheme;
+let User;
+let Task;
+let Evidence;
+let Issue;
+let CorrectiveAction;
+let WorkflowDefinition;
+let AuditLog;
+let LoginAttemptBucket;
+let scheme;
+let workflow;
+const users = {};
+const tokens = {};
+const jurisdiction = { district: 'Review District', block: 'South', gramPanchayat: 'GP-R1' };
+const createdTaskIds = [];
+
+function tokenFrom(response) {
+  const cookie = (response.headers['set-cookie'] || []).find((value) => value.startsWith('karmasetu_session='));
+  assert.ok(cookie, 'login sets the session cookie');
+  return decodeURIComponent(cookie.match(/^karmasetu_session=([^;]+)/)[1]);
+}
+
+async function loginAs(email) {
+  const res = await request(app).post('/api/auth/login').send({ email, password: PASSWORD });
+  assert.equal(res.status, 200, `login for ${email}`);
+  return tokenFrom(res);
+}
+
+/** A task already at the given point in the lifecycle, created through the model. */
+async function newTask(overrides = {}) {
+  const task = await Task.create({
+    title: 'Review fixture task',
+    description: 'Created for review tests',
+    scheme: scheme._id,
+    worksite: { name: 'Review Site', lat: 12.9, lng: 77.6 },
+    jurisdiction,
+    assignedTo: users.worker._id,
+    assignedBy: users.officer._id,
+    status: 'evidence_submitted',
+    currentStage: { key: 'evidence', label: 'Evidence capture' },
+    workflow: workflow._id,
+    workflowVersion: workflow.version,
+    assignmentHistory: [{ assignedTo: users.worker._id, assignedBy: users.officer._id, note: 'Initial assignment' }],
+    statusHistory: [{ status: 'assigned', stageKey: 'assignment', by: users.officer._id, note: 'Task assigned' }],
+    ...overrides,
+  });
+  createdTaskIds.push(task._id);
+  return task;
+}
+
+/** Original (initial) evidence submitted by the assigned user. */
+async function seedOriginalEvidence(task, submitter, overrides = {}) {
+  return Evidence.create({
+    task: task._id, submittedBy: submitter._id, photoPath: '', storageKey: '', originalName: 'site.jpg', mimeType: 'image/jpeg', sizeBytes: JPEG.length,
+    lat: 12.9, lng: 77.6, capturedAt: new Date(), remarks: 'Initial site work', geoSource: 'browser', purpose: 'original', ...overrides,
+  });
+}
+
+async function cleanup() {
+  const emails = Object.values(EMAILS);
+  const userDocs = await User.find({ email: { $in: emails } }).select('_id').lean();
+  const userIds = userDocs.map((u) => u._id);
+  const schemeDoc = await Scheme.findOne({ code: SCHEME_CODE }).select('_id').lean();
+  if (schemeDoc) {
+    const tasks = await Task.find({ $or: [{ scheme: schemeDoc._id }, { assignedTo: { $in: userIds } }] }).select('_id').lean();
+    const taskIds = tasks.map((t) => t._id);
+    const issueIds = (await Issue.find({ task: { $in: taskIds } }).select('_id').lean()).map((i) => i._id);
+    await CorrectiveAction.deleteMany({ issue: { $in: issueIds } });
+    await Issue.deleteMany({ task: { $in: taskIds } });
+    await Evidence.deleteMany({ task: { $in: taskIds } });
+    await Task.deleteMany({ _id: { $in: taskIds } });
+    await WorkflowDefinition.deleteMany({ scheme: schemeDoc._id });
+  }
+  await User.deleteMany({ email: { $in: emails } });
+}
+
+before(async (context) => {
+  if (!canRun) {
+    context.skip('Set KARMASETU_TEST_MONGO_URI to a disposable database ending in _test to run task review tests');
+    return;
+  }
+  const databaseName = new URL(mongoUri).pathname.replace(/^\//, '');
+  if (!/_test$/i.test(databaseName)) throw new Error('Refusing to run: test database name must end in _test');
+  mongoose = require('mongoose');
+  request = require('supertest');
+  app = require('../../app');
+  Scheme = require('../../models/Scheme');
+  User = require('../../models/User');
+  Task = require('../../models/Task');
+  Evidence = require('../../models/Evidence');
+  Issue = require('../../models/Issue');
+  CorrectiveAction = require('../../models/CorrectiveAction');
+  WorkflowDefinition = require('../../models/WorkflowDefinition');
+  AuditLog = require('../../models/AuditLog');
+  LoginAttemptBucket = require('../../models/LoginAttemptBucket');
+  await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
+  await Promise.all([User.init(), Task.init(), Evidence.init(), Issue.init(), CorrectiveAction.init()]);
+  await cleanup();
+  await LoginAttemptBucket.deleteMany({});
+  scheme = await Scheme.findOneAndUpdate({ code: SCHEME_CODE }, { $setOnInsert: { name: 'Jal Jeevan Mission (review tests)' } }, { upsert: true, new: true });
+  const bcrypt = require('bcrypt');
+  const passwordHash = await bcrypt.hash(PASSWORD, 4);
+  const granted = [scheme._id];
+  const created = await User.create([
+    { name: 'RV Officer', email: EMAILS.officer, passwordHash, role: 'Officer', schemes: granted, jurisdiction },
+    { name: 'RV Supervisor', email: EMAILS.supervisor, passwordHash, role: 'Supervisor', schemes: granted, jurisdiction },
+    { name: 'RV Supervisor Two', email: EMAILS.supervisor2, passwordHash, role: 'Supervisor', schemes: granted, jurisdiction },
+    { name: 'RV Worker', email: EMAILS.worker, passwordHash, role: 'Worker', schemes: granted, jurisdiction },
+    { name: 'RV Worker Two', email: EMAILS.worker2, passwordHash, role: 'Worker', schemes: granted, jurisdiction },
+    { name: 'RV Admin', email: EMAILS.admin, passwordHash, role: 'Admin' },
+    { name: 'RV Outside', email: EMAILS.outside, passwordHash, role: 'Supervisor', schemes: granted, jurisdiction: { district: 'Other District', block: 'East', gramPanchayat: 'GP-9' } },
+  ]);
+  [users.officer, users.supervisor, users.supervisor2, users.worker, users.worker2, users.admin, users.outside] = created;
+  // Stage keys match every seeded scheme: evidence, validation, complete.
+  workflow = await WorkflowDefinition.create({
+    scheme: scheme._id,
+    name: WORKFLOW_NAME,
+    version: 1,
+    stages: [
+      { key: 'assignment', label: 'Assignment', order: 1, permittedRoles: ['Officer', 'Admin'] },
+      { key: 'evidence', label: 'Evidence capture', order: 2, permittedRoles: ['Supervisor', 'Worker'] },
+      { key: 'validation', label: 'Validation', order: 3, permittedRoles: ['Officer', 'Supervisor'] },
+      { key: 'complete', label: 'Complete', order: 4, permittedRoles: ['Officer', 'Admin'] },
+    ],
+    transitions: [{ from: 'assignment', to: 'evidence', permittedRoles: ['Supervisor', 'Worker'] }],
+    issueTransitions: [{ from: 'new', to: 'open', permittedRoles: ['Admin', 'Officer', 'Supervisor', 'Worker'] }],
+    evidenceRequirements: { photo: true, geoTag: true, timestamp: true, remarks: true, maxPhotoMb: 5, allowedFormats: ['jpg', 'jpeg', 'png'] },
+    escalationRules: [],
+    isActive: true,
+  });
+  for (const key of Object.keys(EMAILS)) tokens[key] = await loginAs(EMAILS[key]);
+});
+
+after(async () => {
+  if (!canRun) return;
+  await cleanup();
+  await mongoose.disconnect();
+});
+
+test('review start moves submitted evidence into the validation stage, for a non-assigned supervisor in scope', { skip: !canRun }, async () => {
+  const task = await newTask();
+  await seedOriginalEvidence(task, users.worker);
+  const res = await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.supervisor}`).send({});
+  assert.equal(res.status, 200, res.text);
+  const persisted = await Task.findById(task._id).lean();
+  assert.equal(persisted.currentStage.key, 'validation');
+  assert.equal(persisted.status, 'evidence_submitted');
+  assert.equal(persisted.statusHistory.at(-1).note, 'Review started');
+  const audit = await AuditLog.findOne({ action: 'task.review.start', entityId: task._id }).lean();
+  assert.ok(audit, 'task.review.start is audited');
+});
+
+test('review start is refused for workers, supervisors outside scope, tasks without submitted evidence, and a second start', { skip: !canRun }, async () => {
+  const task = await newTask();
+  await seedOriginalEvidence(task, users.worker);
+  const byWorker = await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.worker}`).send({});
+  assert.equal(byWorker.status, 403, 'workers are not reviewers');
+  const outside = await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.outside}`).send({});
+  assert.equal(outside.status, 403, 'a supervisor outside the jurisdiction cannot review');
+  const first = await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.officer}`).send({});
+  assert.equal(first.status, 200, 'an officer may open review');
+  const again = await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.supervisor}`).send({});
+  assert.equal(again.status, 409, 'review cannot start twice');
+
+  const notSubmitted = await newTask({ status: 'in_progress', currentStage: { key: 'evidence', label: 'Evidence capture' } });
+  const early = await request(app).post(`/api/tasks/${notSubmitted.code}/review/start`).set('Authorization', `Bearer ${tokens.supervisor}`).send({});
+  assert.equal(early.status, 409, 'review needs submitted evidence');
+  const missing = await request(app).post('/api/tasks/KS-999999999/review/start').set('Authorization', `Bearer ${tokens.supervisor}`).send({});
+  assert.equal(missing.status, 404);
+});

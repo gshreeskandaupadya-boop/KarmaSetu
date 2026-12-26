@@ -14,6 +14,8 @@ const {
   addTaskComment,
 } = require('../controllers/task.controller');
 
+const { reviewStartByRef } = require('../controllers/taskReview.controller');
+
 const router = express.Router();
 
 router.use(authenticate);
@@ -31,5 +33,7 @@ router.patch('/:id/status', requireRole('Supervisor', 'Worker', 'Officer', 'Admi
 router.post('/:id/assign', requireRole('Officer', 'Admin'), assignTaskByRef);
 router.post('/:id/start', requireRole('Supervisor', 'Worker', 'Officer', 'Admin'), startTaskByRef);
 router.patch('/:id/advance', requireRole('Supervisor', 'Officer', 'Admin'), advanceTask);
+// Contract §4 review (`:id` is the task code). Reviewer scope is checked in the service.
+router.post('/:id/review/start', requireRole('Officer', 'Supervisor'), reviewStartByRef);
 
 module.exports = { router, basePath: '/tasks' };
