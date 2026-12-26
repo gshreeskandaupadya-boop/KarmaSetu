@@ -294,7 +294,7 @@ const createCorrectiveAction = asyncHandler(async (req, res) => {
   if (deadline && Number.isNaN(deadline.getTime())) return fail(res, 422, 'Invalid corrective-action deadline');
   try { await transitionIssue(found.issue, found.task, 'corrective_action', req.user, 'Corrective action assigned'); }
   catch (err) { if (err.status) return fail(res, err.status, err.message); throw err; }
-  const action = await CorrectiveAction.create({ issue: found.issue._id, assignedTo: assignee._id, assignedBy: req.user._id, description: String(req.body.description).trim().slice(0, 2000), deadline, history: [{ status: 'pending', by: req.user._id, note: 'Corrective action assigned' }] });
+  const action = await CorrectiveAction.create({ issue: found.issue._id, assignedTo: assignee._id, assignedBy: req.user._id, description: String(req.body.description).trim().slice(0, 2000), deadline, history: [{ status: 'assigned', by: req.user._id, note: 'Corrective action assigned' }] });
   await found.issue.save();
   await logAudit('corrective_action.assign', 'CorrectiveAction', action._id, { issue: String(found.issue._id), assignedTo: String(assignee._id) }, req.user);
   await notifyUser(assignee._id, { type: 'corrective_action', title: 'Corrective action assigned', message: action.description, entityType: 'Issue', entityId: found.issue._id, link: `/issues/${found.issue._id}`, dedupeKey: `corrective-action:${action._id}` });
@@ -305,7 +305,7 @@ const submitCorrectiveAction = asyncHandler(async (req, res) => {
   const action = await CorrectiveAction.findById(req.params.actionId);
   if (!action) return fail(res, 404, 'Corrective action not found');
   if (String(action.assignedTo) !== String(req.user._id) && req.user.role !== 'Admin') return fail(res, 403, 'Only the assigned user may submit progress');
-  if (!['pending', 'rejected'].includes(action.status)) return fail(res, 409, 'Corrective action is not accepting a submission');
+  if (!['assigned', 'rejected'].includes(action.status)) return fail(res, 409, 'Corrective action is not accepting a submission');
   const found = await loadScopedIssue(action.issue, req.user);
   if (found.error) return fail(res, ...found.error);
   action.progressNote = String(req.body?.progressNote || '').trim().slice(0, 2000);
@@ -317,7 +317,7 @@ const submitCorrectiveAction = asyncHandler(async (req, res) => {
   catch (err) { if (err.status) return fail(res, err.status, err.message); throw err; }
   const submittedAt = new Date();
   const updatedAction = await CorrectiveAction.findOneAndUpdate(
-    { _id: action._id, status: { $in: ['pending', 'rejected'] } },
+    { _id: action._id, status: { $in: ['assigned', 'rejected'] } },
     { $set: { status: 'submitted', progressNote: action.progressNote, evidence: action.evidence, submittedAt }, $push: { history: { status: 'submitted', by: req.user._id, note: action.progressNote, at: submittedAt } } },
     { new: true, runValidators: true }
   );

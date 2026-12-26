@@ -74,6 +74,13 @@ const taskSchema = new Schema(
       eShramRef: { type: String, trim: true, default: '' },
       misRef: { type: String, trim: true, default: '' },
     },
+    // Set by review approval or by a verified correction; required before closure.
+    verificationPassed: { type: Boolean, default: false },
+    closure: {
+      remark: { type: String, trim: true, maxlength: 1000, default: '' },
+      closedAt: { type: Date, default: null },
+      closedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    },
     assignmentHistory: {
       type: [
         new Schema(

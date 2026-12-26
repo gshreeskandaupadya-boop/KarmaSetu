@@ -517,8 +517,8 @@ async function seed() {
     assignedBy: officerRam._id,
     description: 'Revisit the synthetic Chikkaballi worksite and submit corrective inspection evidence.',
     deadline: new Date(now + 2 * DAY),
-    status: 'pending',
-    history: [{ status: 'pending', at: new Date(now), by: officerRam._id, note: 'Synthetic demonstration assignment' }],
+    status: 'assigned',
+    history: [{ status: 'assigned', at: new Date(now), by: officerRam._id, note: 'Synthetic demonstration assignment' }],
   }]);
 
   /* ------------------------------------------------------------------ */

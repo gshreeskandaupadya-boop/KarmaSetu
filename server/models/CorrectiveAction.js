@@ -2,7 +2,9 @@ const mongoose = require('mongoose');
 
 const { Schema } = mongoose;
 
-const ACTION_STATUS = ['pending', 'submitted', 'verified', 'rejected'];
+// `assigned` = work outstanding (contract §4 vocabulary); `rejected` = returned after
+// the old issue-level verification; `submitted` = evidence attached, awaiting verification.
+const ACTION_STATUS = ['assigned', 'submitted', 'verified', 'rejected'];
 
 /**
  * Corrective action (Module 8). One issue may have several actions over
@@ -16,7 +18,7 @@ const correctiveActionSchema = new Schema(
     assignedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     description: { type: String, required: true, trim: true },
     deadline: { type: Date, default: null },
-    status: { type: String, enum: ACTION_STATUS, default: 'pending', index: true },
+    status: { type: String, enum: ACTION_STATUS, default: 'assigned', index: true },
     progressNote: { type: String, trim: true, default: '' },
     evidence: { type: Schema.Types.ObjectId, ref: 'Evidence', default: null },
     submittedAt: { type: Date, default: null },
