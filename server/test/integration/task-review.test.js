@@ -638,10 +638,10 @@ test('GET /tasks/:ref returns the review bundle: issues, corrective actions, esc
 test('the legacy advance route cannot close a task, so closure always goes through the checklist', { skip: !canRun }, async () => {
   const task = await newTask({ status: 'validated', verificationPassed: true, currentStage: { key: 'validation', label: 'Validation' } });
   await seedOriginalEvidence(task, users.worker);
-  const officer = await request(app).patch(`/api/tasks/${task.code}/advance`).set('Authorization', `Bearer ${tokens.officer}`).send({ to: 'complete', note: 'skip checklist' });
+  const officer = await request(app).patch(`/api/tasks/${task._id}/advance`).set('Authorization', `Bearer ${tokens.officer}`).send({ to: 'complete', note: 'skip checklist' });
   assert.equal(officer.status, 409, officer.text);
   assert.match(officer.body.message, /close/i, 'the refusal points to POST /close');
-  const admin = await request(app).patch(`/api/tasks/${task.code}/advance`).set('Authorization', `Bearer ${tokens.admin}`).send({ to: 'complete' });
+  const admin = await request(app).patch(`/api/tasks/${task._id}/advance`).set('Authorization', `Bearer ${tokens.admin}`).send({ to: 'complete' });
   assert.equal(admin.status, 409, 'no role can close through advance');
   const persisted = await Task.findById(task._id).lean();
   assert.equal(persisted.status, 'validated', 'refused advance changes nothing');

@@ -905,14 +905,13 @@ test('final task transition follows the pinned workflow and persists closed stat
     .set('Authorization', `Bearer ${adminToken}`).send({ to: 'execution' });
   assert.equal(invalid.status, 422);
 
+  // Closing through a stage advance is refused: POST /close is the only way to close.
   const closed = await request(app).patch(`/api/tasks/${closingTask._id}/advance`)
     .set('Authorization', `Bearer ${adminToken}`).send({ to: 'complete' });
-  assert.equal(closed.status, 200, closed.text);
-  assert.equal(closed.body.data.status, 'closed');
-  assert.equal(closed.body.data.currentStage.key, 'complete');
+  assert.equal(closed.status, 409, closed.text);
   const persisted = await Task.findById(closingTask._id).lean();
-  assert.equal(persisted.status, 'closed');
-  assert.equal(persisted.statusHistory.at(-1).status, 'closed');
+  assert.equal(persisted.status, 'validated', 'a refused advance leaves the task open');
+  assert.equal(persisted.currentStage.key, 'closure');
 });
 
 test('shared login failure throttle blocks repeated failures across requests', { skip: !canRun }, async () => {
