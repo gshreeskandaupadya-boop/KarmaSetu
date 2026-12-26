@@ -16,8 +16,3 @@ test-results
 playwright-report
 *.log
 .DS_Store
-# Member API code is built only by server/Dockerfile.
-A/server
-B/server
-C/server
-D/server

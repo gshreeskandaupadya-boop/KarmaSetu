@@ -1,6 +1,6 @@
 /**
  * Node unit tests for the self-service account rules shared by the mock and
- * HTTP adapters (A/frontend/services/shared/accountRules.js).
+ * HTTP adapters (src/services/shared/accountRules.js).
  * Run: node --test scripts/account-rules.test.mjs
  */
 import test from 'node:test';
@@ -9,7 +9,7 @@ import {
   normalizePhone,
   validateAccountPatch,
   validatePasswordChange,
-} from '../A/frontend/services/shared/accountRules.js';
+} from '../src/services/shared/accountRules.js';
 
 test('normalizePhone canonicalises Indian mobiles', () => {
   assert.equal(normalizePhone('98765 43210'), '+919876543210');
