@@ -307,3 +307,93 @@ test('rejection is refused for the submitter and before review starts', { skip: 
   assert.equal(early.status, 409);
   assert.equal(await Issue.countDocuments({ task: task._id }), 0, 'no issue is created without a review');
 });
+
+const TEXT_AS_PHOTO = Buffer.from('this is not an image');
+
+test('the assigned worker submits initial evidence by code; evidence rules and the evidence list are readable', { skip: !canRun }, async () => {
+  const task = await newTask({ status: 'in_progress', currentStage: { key: 'evidence', label: 'Evidence capture' } });
+  const submitted = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.worker}`)
+    .field('phase', 'initial').field('lat', '12.9').field('lng', '77.6').field('remarks', 'Embankment completed')
+    .attach('photo', JPEG, { filename: 'site.jpg', contentType: 'image/jpeg' });
+  assert.equal(submitted.status, 201, submitted.text);
+  const persisted = await Task.findById(task._id).lean();
+  assert.equal(persisted.status, 'evidence_submitted');
+  const rules = await request(app).get(`/api/tasks/${task.code}/evidence-rules`).set('Authorization', `Bearer ${tokens.supervisor}`);
+  assert.equal(rules.status, 200, rules.text);
+  assert.deepEqual(rules.body.data, { minPhotos: 1, requireLocation: true, requireRemark: true, maxSizeMb: 5, allowedFormats: ['jpg', 'jpeg', 'png'] });
+  const list = await request(app).get(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.officer}`);
+  assert.equal(list.status, 200, list.text);
+  assert.equal(list.body.data.length, 1);
+  assert.equal(list.body.data[0].phase, 'initial');
+  const other = await request(app).get(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.outside}`);
+  assert.equal(other.status, 403, 'evidence is scoped');
+  const anonymous = await request(app).get(`/api/tasks/${task.code}/evidence`);
+  assert.equal(anonymous.status, 401);
+});
+
+test('a rejected review sends the worker a correction; the correction photo submits the corrective action and returns the task to review', { skip: !canRun }, async () => {
+  const task = await newTask({ status: 'in_progress', currentStage: { key: 'evidence', label: 'Evidence capture' } });
+  const initial = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.worker}`)
+    .field('phase', 'initial').field('lat', '12.9').field('lng', '77.6').field('remarks', 'First attempt')
+    .attach('photo', JPEG, { filename: 'site.jpg', contentType: 'image/jpeg' });
+  assert.equal(initial.status, 201, initial.text);
+  await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.officer}`).send({});
+  const rejected = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`)
+    .send({ reason: 'Photo is too far from the worksite' });
+  assert.equal(rejected.status, 200, rejected.text);
+  const actionId = rejected.body.data.correctiveAction._id;
+
+  const correction = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.worker}`)
+    .field('phase', 'correction').field('lat', '12.9001').field('lng', '77.6001').field('remarks', 'Closer photo from the embankment')
+    .attach('photo', JPEG, { filename: 'fix.jpg', contentType: 'image/jpeg' });
+  assert.equal(correction.status, 201, correction.text);
+  const action = await CorrectiveAction.findById(actionId).lean();
+  assert.equal(action.status, 'submitted');
+  assert.ok(action.evidence, 'the correction evidence is linked to the action');
+  const evidence = await Evidence.findById(action.evidence).lean();
+  assert.equal(evidence.purpose, 'corrective');
+  assert.equal(String(evidence.issue), String(action.issue));
+  const issue = await Issue.findById(action.issue).lean();
+  assert.equal(issue.status, 'verification');
+  const persisted = await Task.findById(task._id).lean();
+  assert.equal(persisted.status, 'evidence_submitted');
+  assert.equal(persisted.currentStage.key, 'validation');
+  assert.ok(await AuditLog.findOne({ action: 'task.correction.submit', entityId: task._id }).lean(), 'task.correction.submit is audited');
+  const list = await request(app).get(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.supervisor}`);
+  assert.deepEqual(list.body.data.map((row) => row.phase), ['initial', 'correction']);
+});
+
+test('correction evidence is refused for other users, without a photo or valid coordinates, and a second initial capture', { skip: !canRun }, async () => {
+  const task = await newTask({ status: 'evidence_submitted', currentStage: { key: 'validation', label: 'Validation' } });
+  await seedOriginalEvidence(task, users.worker);
+  await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.officer}`).send({});
+  const rejected = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`)
+    .send({ reason: 'Need a clearer photo', assigneeId: String(users.worker._id) });
+  assert.equal(rejected.status, 200, rejected.text);
+
+  const byOther = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.worker2}`)
+    .field('phase', 'correction').field('lat', '12.9').field('lng', '77.6').field('remarks', 'Not my task')
+    .attach('photo', JPEG, { filename: 'fix.jpg', contentType: 'image/jpeg' });
+  assert.equal(byOther.status, 403);
+  const noPhoto = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.worker}`)
+    .field('phase', 'correction').field('lat', '12.9').field('lng', '77.6').field('remarks', 'Forgot the photo');
+  assert.equal(noPhoto.status, 422);
+  const notImage = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.worker}`)
+    .field('phase', 'correction').field('lat', '12.9').field('lng', '77.6').field('remarks', 'Renamed text file')
+    .attach('photo', TEXT_AS_PHOTO, { filename: 'fake.jpg', contentType: 'image/jpeg' });
+  assert.equal(notImage.status, 422, 'the file signature must match a JPG or PNG');
+  const noCoords = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.worker}`)
+    .field('phase', 'correction').field('remarks', 'No location')
+    .attach('photo', JPEG, { filename: 'fix.jpg', contentType: 'image/jpeg' });
+  assert.equal(noCoords.status, 422, 'location is required by the pinned evidence rules');
+  const unknownPhase = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.worker}`)
+    .field('phase', 'final').attach('photo', JPEG, { filename: 'fix.jpg', contentType: 'image/jpeg' });
+  assert.equal(unknownPhase.status, 422);
+  const stillOpen = await CorrectiveAction.findOne({ issue: rejected.body.data.issue._id }).lean();
+  assert.equal(stillOpen.status, 'assigned', 'refused correction leaves the action open');
+
+  const secondInitial = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.worker}`)
+    .field('phase', 'initial').field('lat', '12.9').field('lng', '77.6').field('remarks', 'Second initial')
+    .attach('photo', JPEG, { filename: 'site.jpg', contentType: 'image/jpeg' });
+  assert.equal(secondInitial.status, 409, 'an initial capture cannot be repeated');
+});

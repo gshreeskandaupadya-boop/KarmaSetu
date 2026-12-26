@@ -24,11 +24,14 @@ const Counter = require('../models/Counter');
 const User = require('../models/User');
 const WorkflowDefinition = require('../models/WorkflowDefinition');
 const mongoose = require('mongoose');
-const { notifyUser } = require('./notificationService');
+const fs = require('fs');
+const { notifyUser, notifyRoleInScope } = require('./notificationService');
+const { normalizeHash, findClosestDuplicate } = require('../utils/perceptualHash');
 const { logAudit } = require('../utils/audit');
 const { getPinnedWorkflow } = require('./workflowEngine');
 const { TaskLifecycleError } = require('./taskLifecycle');
 const { canAccessTask, sameJurisdiction, schemeIds } = require('../middleware/scope');
+const { hasValidImageSignature } = require('../controllers/evidence.controller');
 
 const CORRECTION_HOURS_DEFAULT = 72;
 const CORRECTION_HOURS_MAX = 720;
@@ -215,4 +218,123 @@ async function rejectReview(task, actor, body = {}) {
   return { task, issue, correctiveAction };
 }
 
-module.exports = { STAGES, canReviewTask, stageFor, moveTask, assertNotSelf, latestEvidence, startReview, allChecksConfirmed, approveReview, rejectReview, resolveCorrectionAssignee };
+/** Latest corrective action on the task that is still waiting for evidence. */
+async function openCorrectiveAction(task) {
+  const issueIds = await Issue.find({ task: task._id, status: 'corrective_action' }).distinct('_id');
+  if (!issueIds.length) return null;
+  return CorrectiveAction.findOne({ issue: { $in: issueIds }, status: { $in: ['assigned', 'rejected'] } }).sort({ createdAt: -1 });
+}
+
+/** Parse a coordinate pair; both must be valid numbers inside the coordinate range. */
+function parseCoordinates(lat, lng) {
+  if (lat === undefined || lat === '' || lng === undefined || lng === '') return null;
+  const latNum = Number(lat);
+  const lngNum = Number(lng);
+  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum) || latNum < -90 || latNum > 90 || lngNum < -180 || lngNum > 180) return null;
+  return { lat: latNum, lng: lngNum };
+}
+
+/**
+ * POST /tasks/:ref/evidence with phase=correction. The assigned user attaches the
+ * photo to the open corrective action. The action is submitted, the issue moves to
+ * verification, and the task returns to review. The photo is removed if the request fails.
+ */
+async function submitCorrection(task, actor, file, body = {}) {
+  const removeFile = () => { if (file?.path) fs.promises.unlink(file.path).catch(() => {}); };
+  let stored = false;
+  try {
+    if (String(task.assignedTo) !== String(actor._id)) throw new TaskLifecycleError('Only the assigned user can submit correction evidence', 403);
+    if (task.status !== 'in_progress' || task.currentStage?.key !== STAGES.evidence) {
+      throw new TaskLifecycleError('No correction is waiting for evidence on this task', 409);
+    }
+    const action = await openCorrectiveAction(task);
+    if (!action) throw new TaskLifecycleError('No corrective action is waiting for evidence', 409);
+    if (!file) throw new TaskLifecycleError('A correction photo is required', 422);
+    if (!(await hasValidImageSignature(file))) throw new TaskLifecycleError('Photo content does not match a supported JPG or PNG image', 422);
+
+    const workflow = await getPinnedWorkflow(task);
+    const rules = workflow.evidenceRequirements || {};
+    const location = parseCoordinates(body.lat, body.lng);
+    if (rules.geoTag && !location) throw new TaskLifecycleError('Valid latitude and longitude are required for correction evidence', 422);
+    const remark = String(body.remarks ?? body.remark ?? '').trim().slice(0, 1000);
+    if (rules.remarks && !remark) throw new TaskLifecycleError('Remarks are required for correction evidence', 422);
+    const capturedAt = body.capturedAt ? new Date(body.capturedAt) : new Date();
+    if (Number.isNaN(capturedAt.getTime())) throw new TaskLifecycleError('Invalid capture timestamp', 422);
+
+    const normalizedHash = normalizeHash(body.perceptualHash);
+    let possibleDuplicateOf = null;
+    let duplicateDistance = null;
+    if (normalizedHash) {
+      const prior = await Evidence.find({ task: task._id, perceptualHash: { $ne: '' } }).select('perceptualHash').limit(50).lean();
+      const match = findClosestDuplicate(normalizedHash, prior.map((row) => ({ id: row._id, hash: row.perceptualHash })));
+      if (match) { possibleDuplicateOf = match.id; duplicateDistance = match.distance; }
+    }
+
+    const evidenceId = new mongoose.Types.ObjectId();
+    const evidence = await Evidence.create({
+      _id: evidenceId,
+      task: task._id,
+      submittedBy: actor._id,
+      photoPath: `/api/evidence/file/${evidenceId}`,
+      storageKey: file.filename,
+      originalName: file.originalname,
+      mimeType: file.mimetype,
+      sizeBytes: file.size,
+      lat: location ? location.lat : task.worksite.lat,
+      lng: location ? location.lng : task.worksite.lng,
+      capturedAt,
+      remarks: remark,
+      geoSource: location ? 'browser' : 'worksite',
+      purpose: 'corrective',
+      issue: action.issue,
+      perceptualHash: normalizedHash,
+      possibleDuplicateOf,
+      duplicateDistance,
+    });
+    stored = true;
+    const submittedAt = new Date();
+    const submitted = await CorrectiveAction.findOneAndUpdate(
+      { _id: action._id, status: { $in: ['assigned', 'rejected'] } },
+      { $set: { status: 'submitted', evidence: evidence._id, progressNote: remark, submittedAt }, $push: { history: { status: 'submitted', by: actor._id, note: remark || 'Correction evidence submitted', at: submittedAt } } },
+      { new: true }
+    );
+    if (!submitted) {
+      await Evidence.deleteOne({ _id: evidence._id });
+      throw new TaskLifecycleError('This corrective action has already been submitted', 409);
+    }
+    const issue = await Issue.findById(action.issue);
+    issue.status = 'verification';
+    issue.timeline.push({ status: 'verification', by: actor._id, note: 'Correction submitted for verification' });
+    await issue.save();
+
+    const { stage } = await stageFor(task, STAGES.validation);
+    moveTask(task, { status: 'evidence_submitted', stage, actor, note: 'Correction submitted' });
+    await task.save();
+    await logAudit('task.correction.submit', 'Task', task._id, { code: task.code, issue: issue.referenceNumber, correctiveAction: String(action._id), evidence: String(evidence._id) }, actor);
+    await notifyRoleInScope({ role: 'Supervisor', schemes: [task.scheme], jurisdiction: task.jurisdiction, notification: { type: 'verification', title: 'Correction ready for verification', message: issue.referenceNumber, entityType: 'Task', entityId: task._id, link: `/tasks/${task._id}`, dedupeKey: `verification:${action._id}:${submittedAt.getTime()}` } });
+    return { evidence, correctiveAction: submitted, issue };
+  } catch (err) {
+    if (!stored) removeFile();
+    throw err;
+  }
+}
+
+/** The evidence rules a worker sees, read from the task's pinned workflow version. */
+async function evidenceRulesFor(task) {
+  const workflow = await getPinnedWorkflow(task);
+  const rules = workflow.evidenceRequirements || {};
+  return {
+    minPhotos: rules.photo ? 1 : 0,
+    requireLocation: Boolean(rules.geoTag),
+    requireRemark: Boolean(rules.remarks),
+    maxSizeMb: Number(rules.maxPhotoMb) || 5,
+    allowedFormats: rules.allowedFormats?.length ? rules.allowedFormats : ['jpg', 'jpeg', 'png'],
+  };
+}
+
+/** Viewing scope: anyone who can review the task, or who is assigned to it. */
+function canViewTask(user, task) {
+  return canReviewTask(user, task) || canAccessTask(user, task);
+}
+
+module.exports = { submitCorrection, evidenceRulesFor, canViewTask, openCorrectiveAction, parseCoordinates, STAGES, canReviewTask, stageFor, moveTask, assertNotSelf, latestEvidence, startReview, allChecksConfirmed, approveReview, rejectReview, resolveCorrectionAssignee };

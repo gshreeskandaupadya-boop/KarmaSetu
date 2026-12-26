@@ -1,15 +1,20 @@
 'use strict';
 
+const fs = require('fs');
 const Task = require('../models/Task');
-const { ok, fail, asyncHandler } = require('../utils/response');
+const Evidence = require('../models/Evidence');
+const { ok, created, fail, asyncHandler } = require('../utils/response');
 const { findTaskByRef } = require('../services/taskLifecycle');
-const { startReview, approveReview, rejectReview, canReviewTask } = require('../services/taskReview');
+const { startReview, approveReview, rejectReview, submitCorrection, evidenceRulesFor, canReviewTask, canViewTask } = require('../services/taskReview');
+const { submitEvidence, listEvidenceForTask } = require('./evidence.controller');
+
+const removeUploaded = (file) => { if (file?.path) fs.promises.unlink(file.path).catch(() => {}); };
 
 /** Runs a service call and maps its status-carrying errors to HTTP answers. */
-async function runService(res, work, message) {
+async function runService(res, work, message, status = 200) {
   try {
     const result = await work();
-    return ok(res, result, message);
+    return status === 201 ? created(res, result, message) : ok(res, result, message);
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     throw err;
@@ -25,6 +30,14 @@ async function resolveReviewTask(req, res) {
   const task = await findTaskByRef(req.params.id);
   if (!task) { fail(res, 404, 'Task not found'); return null; }
   if (!canReviewTask(req.user, task)) { fail(res, 403, 'This task is outside your scope'); return null; }
+  return task;
+}
+
+/** Resolves :ref for reads (reviewers and the assigned user). */
+async function resolveViewTask(req, res) {
+  const task = await findTaskByRef(req.params.id);
+  if (!task) { fail(res, 404, 'Task not found'); return null; }
+  if (!canViewTask(req.user, task)) { fail(res, 403, 'This task is outside your scope'); return null; }
   return task;
 }
 
@@ -59,4 +72,48 @@ const reviewRejectByRef = asyncHandler(async (req, res) => {
   }, 'Evidence returned for correction');
 });
 
-module.exports = { reviewStartByRef, reviewApproveByRef, reviewRejectByRef, loadTaskView, resolveReviewTask, runService };
+/**
+ * POST /api/tasks/:id/evidence (Supervisor, Worker). `phase` is `initial`
+ * (first capture, existing evidence rules) or `correction` (rework photo for the
+ * open corrective action). Photo is `photo` (multipart).
+ */
+const submitTaskEvidence = asyncHandler(async (req, res) => {
+  const task = await findTaskByRef(req.params.id);
+  if (!task) { removeUploaded(req.file); return fail(res, 404, 'Task not found'); }
+  if (!canViewTask(req.user, task)) { removeUploaded(req.file); return fail(res, 403, 'This task is outside your scope'); }
+  const phase = req.body?.phase === undefined || req.body?.phase === '' ? 'initial' : req.body.phase;
+  if (!['initial', 'correction'].includes(phase)) { removeUploaded(req.file); return fail(res, 422, 'phase must be initial or correction'); }
+  if (phase === 'initial') {
+    req.body.taskId = String(task._id);
+    req.params.taskId = String(task._id);
+    return submitEvidence(req, res);
+  }
+  try {
+    const { evidence, correctiveAction, issue } = await submitCorrection(task, req.user, req.file, req.body || {});
+    const view = await loadTaskView(task._id);
+    return created(res, { ...view, evidence, correctiveAction, issue }, 'Correction evidence submitted for verification');
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    throw err;
+  }
+});
+
+/** GET /api/tasks/:id/evidence — evidence items with their phase. */
+const listTaskEvidence = asyncHandler(async (req, res) => {
+  const task = await resolveViewTask(req, res);
+  if (!task) return undefined;
+  const rows = await Evidence.find({ task: task._id }).sort({ createdAt: 1 }).lean();
+  return ok(res, rows.map((row) => ({ ...row, phase: row.purpose === 'corrective' ? 'correction' : 'initial' })), 'Evidence for task');
+});
+
+/** GET /api/tasks/:id/evidence-rules — rules from the task's pinned workflow version. */
+const getTaskEvidenceRules = asyncHandler(async (req, res) => {
+  const task = await resolveViewTask(req, res);
+  if (!task) return undefined;
+  return runService(res, () => evidenceRulesFor(task), 'Evidence rules');
+});
+
+module.exports = {
+  reviewStartByRef, reviewApproveByRef, reviewRejectByRef, submitTaskEvidence, listTaskEvidence, getTaskEvidenceRules,
+  loadTaskView, resolveReviewTask, resolveViewTask, runService,
+};
