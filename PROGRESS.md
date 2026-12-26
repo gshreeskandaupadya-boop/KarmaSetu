@@ -23,7 +23,7 @@ Module numbers follow the order in this file's history. Status: **Done** = serve
 |---|---|---|
 | 1 | Task lifecycle: assign, start, review, reject, correction, verification, close, evidence, GET views | **Done (server)**. Frontend adapters and screens not yet moved to these routes. |
 | 2 | Evidence and GridFS: `POST /evidence/validate`, `GET /photos/:photoId`, photos to GridFS | **Done (server).** Server tests 143/143 green on `e38e407` (run in `Server tests (branch)`). `KarmaSetu quality gates` still fails at the browser step, as on `main`. Frontend adapters for these routes are in module 10. |
-| 3 | Issues and corrective actions (`POST /issues/:ref/...`, `GET /corrective-actions/:ref`, `POST /grievances`) | Partial. Legacy `/issues/:id/*` routes exist, contract `:ref` routes do not. |
+| 3 | Issues and corrective actions (`POST /issues/:ref/...`, `GET /corrective-actions/:ref`, `POST /grievances`) | **Done (server).** Server tests 147/147 green on `ff37b6f` (PR #39, not merged). Frontend adapters and screens in module 10. |
 | 4 | SLA and escalations (`GET /escalations`, `POST /escalations/:id/resolve`) | Missing. |
 | 5 | Verification and closure | Done as part of module 1. |
 | 6 | Audit, reports, notifications (`GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/*`, notification `POST .../read`) | Partial. |
@@ -32,6 +32,18 @@ Module numbers follow the order in this file's history. Status: **Done** = serve
 | 9 | Demo routes (`/demo/state|offline|advance-time|fail-next-upload|reset`) | Missing. |
 | 10 | Frontend HTTP adapters matching the contract | Missing for module 1 routes. |
 | 11 | README (run, test, seed, CI replica set) | Missing. |
+
+## Module 3 (issues and corrective actions): what was built
+
+- References: new work issues get `ISS-<n>` (counter `issue-code`, base 1000, shared with the review flow), grievances `GR-<n>` (counter `grievance-code`, base 100), corrective actions `CA-<n>` (counter `corrective-action-code`, base 1000). Code: `server/services/referenceCodes.js`. The old `KS-YYYY-…` format is no longer produced. Existing records keep their old `referenceNumber`, and they still resolve.
+- `:ref` lookup: issue routes accept the reference or the record id (`findIssueByRef`). Corrective-action routes accept the `CA-` code or the record id. Records created before this change have no `code` and resolve by id only.
+- `POST /api/issues/:ref/reassign` `{ assigneeId, deadlineAt, note? }`: the deadline must be a future ISO time (422 otherwise). It sets the issue `slaDueAt`. It shares the assignment rules of `POST /:id/assign`.
+- `POST /api/issues/:ref/resolve`: work issues with unverified corrective actions return 422 with `code: 'CA_NOT_VERIFIED'`. Grievances skip that check.
+- `GET /api/issues/:ref` adds `correctiveAction`, `beforeEvidence`, `afterEvidence`, `comments` (from timeline entries written by `POST …/comments`) and `canManage`.
+- `GET /api/corrective-actions` and `GET /api/corrective-actions/:ref` are mounted at the contract path. The legacy `/api/issues/corrective-actions*` routes are kept.
+- `POST /api/grievances` `{ taskId, category?, reason }`: `category` is stored as a prefix of the description, because the grievance categories are not defined elsewhere. Reason must be at least 3 characters.
+- Permissions: `correctiveActions` read granted to Officer, Supervisor and Worker. `grievances` follows the `issues` grant. `corrective-actions` maps to `correctiveActions`.
+- Tests: `test/integration/issues-module3.test.js` (DB, CI). The protected-route inventory is now 92.
 
 ## Module 2 (evidence and GridFS): what was built
 
@@ -112,7 +124,7 @@ Bugs found and fixed during this module:
 ## Outstanding (in order)
 
 1. ~~Module 2, evidence and GridFS~~ (done, see the module 2 section). Previous notes kept for reference: `POST /evidence/validate` (pre-check of rules, no write). `GET /photos/:photoId` returns `{ dataUrl, ... }`. Move photo storage from `server/middleware/upload.js` (multer on disk, files in `server/uploads/`) to GridFS. Affected code: `evidence.controller.js` (`submitEvidence`, `getEvidenceFile`), `correctiveEvidence.controller.js`, `taskReview.controller.js` (`submitTaskEvidence`), the tests in `report-and-upload.test.js` and `auth-scope-issue.test.js`. Then accept `photos` (array) per contract, keeping the single `photo` field working. Add DB tests for each.
-2. Module 3: `POST /issues/:ref/comments|corrective-actions|reassign|resolve`, `GET /corrective-actions`, `GET /corrective-actions/:ref`, `POST /grievances`. Keep the legacy `/issues/:id/*` routes until the UI moves.
+2. ~~Module 3~~ (done, see the module 3 section). Previous notes kept: `POST /issues/:ref/comments|corrective-actions|reassign|resolve`, `GET /corrective-actions`, `GET /corrective-actions/:ref`, `POST /grievances`. Keep the legacy `/issues/:id/*` routes until the UI moves.
 3. Module 4: escalations (`GET /escalations`, `POST /escalations/:id/resolve`). The SLA monitor exists in `server/services/slaMonitor.js`.
 4. Module 6: `GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/summary|admin-overview|export.csv|export.pdf`, notifications `POST /notifications/:id/read` and `POST /notifications/read-all` (contract uses POST; server uses PATCH today).
 5. Module 7: workflow builder endpoints.
