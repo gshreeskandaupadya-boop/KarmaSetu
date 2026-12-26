@@ -205,6 +205,28 @@ Bugs found and fixed during this module:
 - **Browser step: repaired (PR #45, merged at `6af1b3f`).** Root cause: `permission-matrix.browser.mjs` read fixtures created by `auth-scope-issue.test.js`. Five later integration suites clean up every task on the shared `JJM` scheme, so `Own task` was gone and the Worker list was empty. The only 500 in the CI log was the test's own simulated dashboard failure. Fix: `client/tests/e2e/browser-fixtures.mjs` wipes the isolated `_test` database and seeds exactly what the journey asserts on. The browser test now uses Mongoose's default connection, because `Counter` (used by `Task`) is bound to it. CI: `KarmaSetu quality gates` and `Server tests (branch)` green on `31bea6d`.
 - Browser step is run only in GitHub Actions. This sandbox has no MongoDB, Chrome or apt, so the browser test cannot run locally. Fixture documents were validated offline against the real Mongoose schemas.
 
+## Screens session (branch arena/f269c901-y-is-this-project): NOT COMPLETE
+
+Done and merged:
+- PR #46 (merged): Admin users screen (spec screen 4). Locked chip, Unlock row action (`POST /users/:id/unlock`), confirmation before Deactivate, load error with Retry. `GET /users` now returns `locked` and `lockedUntil` (the list query did not select `lockedUntil`, so `locked` would always read false; fixed and tested). Tests: `account-lockout.test.js` (list lock flag, unlock, sign-in after unlock) and the browser suite (lock by five wrong passwords, Locked chip, Unlock, cancelled and accepted deactivate, reactivate).
+- The browser suite's Admin account flow now accepts the new deactivate confirmation (it had been dismissed silently).
+
+Not done (spec order):
+1. Admin screens, remaining:
+   - Screen 3 (Admin dashboard): four counters (users, schemes, open tasks, escalations), tasks by scheme, recent activity, audit chain check, and the Add user and New workflow actions. Current page is `client/src/modules/audit/pages/Dashboard.jsx` with nine metrics and no actions.
+   - Screen 5 (workflow builder): ordered stage list, settings panel (role, time limit, evidence, approve and reject paths, escalation target), Validate before Publish. Current page `client/src/modules/admin/pages/WorkflowAdmin.jsx` is a raw JSON editor on the legacy `/workflows/:id/versions` route. The builder API (module 7: `GET /workflows/builder`, `POST /workflows/drafts`, `PUT /workflows/draft`, `POST /workflows/validate`, `POST /workflows/publish`) is the target.
+2. Officer screens (spec screens 6 and 7: dashboard with clickable counters, create-task form with worker load and evidence-rule panel).
+3. Worker screens (8 and 9: tasks, detail, evidence, offline banner, sync queue with Retry, correction request).
+4. Supervisor screens (10 and 11: review with checklist, reject dialog).
+5. Account page and demo panel.
+6. End-to-end workflow in http and mock mode.
+7. Review of the whole app, each bug with a test.
+8. README and `.env.example`.
+
+Each screen: loading, empty and error states; checked at 390 px and 1280 px; browser tests run in GitHub Actions (sandbox has no Chrome or MongoDB).
+
+Next step: Admin dashboard (screen 3), then the workflow builder (screen 5), each in its own PR with a browser test.
+
 ## Next steps (NOT COMPLETE)
 
 The brief for this turn (repair, full review, module 10, module 11, end-to-end tests) is only partly done. Only the repair is finished. Still open, in order:
