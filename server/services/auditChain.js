@@ -9,14 +9,34 @@ const AuditLog = require('../models/AuditLog');
 // claiming an event was audited.
 let writeQueue = Promise.resolve();
 
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
+}
+
+/**
+ * Canonical form of a payload, applied on write AND on verify. It drops what the database cannot keep
+ * as written: `undefined` values, and empty objects (Mongoose's default `minimize` removes `{}` on save,
+ * so an audit row with `jurisdiction: {}` came back without that key and failed verification). Arrays
+ * keep their length; `undefined` items become null, as BSON stores them. Dates, ids and null are kept.
+ */
+function canonicalValue(value) {
+  if (value === undefined) return undefined;
+  if (Array.isArray(value)) return value.map((item) => (item === undefined ? null : canonicalValue(item)));
+  if (!isPlainObject(value)) return value;
+  const result = {};
+  for (const key of Object.keys(value).sort()) {
+    const item = canonicalValue(value[key]);
+    if (item === undefined) continue;
+    if (isPlainObject(item) && Object.keys(item).length === 0) continue;
+    result[key] = item;
+  }
+  return result;
+}
+
 function canonicalPayload(payload) {
   if (payload === undefined || payload === null) return {};
-  if (Array.isArray(payload)) return payload.map(canonicalPayload);
-  if (typeof payload !== 'object' || payload instanceof Date) return payload;
-  return Object.keys(payload).sort().reduce((result, key) => {
-    result[key] = canonicalPayload(payload[key]);
-    return result;
-  }, {});
+  const canonical = canonicalValue(payload);
+  return canonical === undefined ? {} : canonical;
 }
 
 function computeHash({ sequence, prevHash, action, entityType, entityId, payload, timestamp, actor }) {
