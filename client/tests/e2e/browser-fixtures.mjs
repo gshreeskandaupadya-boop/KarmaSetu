@@ -75,9 +75,10 @@ export async function seedBrowserFixtures({ connection, serverRequire, demoPassw
     isActive: true,
   });
 
-  const [ownTask, otherTask, foreignSchemeTask] = await Task.create([
+  const now = Date.now();
+  const [ownTask, otherTask, foreignSchemeTask, urgentTask, undatedTask] = await Task.create([
     {
-      title: 'Own task', description: 'Browser fixture', scheme: scheme._id,
+      title: 'Own task', description: 'Browser fixture', scheme: scheme._id, deadline: new Date(now + 3 * 86400000),
       worksite: { name: 'Site One', lat: 12.9, lng: 77.6 }, jurisdiction: north,
       assignedTo: worker._id, assignedBy: worker._id, status: 'assigned',
       currentStage: { key: 'assignment', label: 'Assigned' }, workflow: workflow._id, workflowVersion: 1,
@@ -93,6 +94,18 @@ export async function seedBrowserFixtures({ connection, serverRequire, demoPassw
       scheme: foreignScheme._id, worksite: { name: 'Foreign scheme site', lat: 12.8, lng: 77.5 }, jurisdiction: north,
       assignedTo: worker._id, assignedBy: officer._id, status: 'assigned',
       currentStage: { key: 'assignment', label: 'Assigned' }, workflow: foreignWorkflow._id, workflowVersion: 1,
+    },
+    {
+      title: 'Urgent task', description: 'Officer ordering fixture', scheme: scheme._id, deadline: new Date(now + 86400000),
+      worksite: { name: 'Site Three', lat: 12.91, lng: 77.61 }, jurisdiction: north,
+      assignedTo: worker._id, assignedBy: officer._id, status: 'in_progress',
+      currentStage: { key: 'execution', label: 'Execution' }, workflow: workflow._id, workflowVersion: 1,
+    },
+    {
+      title: 'Undated task', description: 'Officer ordering fixture', scheme: scheme._id,
+      worksite: { name: 'Site Four', lat: 12.92, lng: 77.62 }, jurisdiction: north,
+      assignedTo: worker._id, assignedBy: officer._id, status: 'assigned',
+      currentStage: { key: 'assignment', label: 'Assigned' }, workflow: workflow._id, workflowVersion: 1,
     },
   ]);
 
