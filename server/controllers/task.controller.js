@@ -358,6 +358,9 @@ const advanceTask = asyncHandler(async (req, res) => {
     const workflow = task.workflow ? await WorkflowDefinition.findById(task.workflow).lean() : null;
     if (!workflow || Number(workflow.version) !== Number(task.workflowVersion)) return fail(res, 409, 'The task workflow version is unavailable');
     const { stage } = await resolveTransition(task, { to: to.trim(), role: req.user.role, note });
+    // Closing has its own rules (open issues, verified corrections, a remark). It must
+    // go through POST /tasks/:id/close, which checks them, never through a stage advance.
+    if (stage.key === 'complete') return fail(res, 409, 'Close the task with POST /tasks/:id/close, which checks the closure conditions');
     const previousStage = task.currentStage?.key || '';
     task.currentStage = { key: stage.key, label: stage.label };
     if (stage.key === 'complete') task.status = 'closed';

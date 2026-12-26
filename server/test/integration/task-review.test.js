@@ -149,8 +149,17 @@ before(async (context) => {
       { key: 'validation', label: 'Validation', order: 3, permittedRoles: ['Officer', 'Supervisor'] },
       { key: 'complete', label: 'Complete', order: 4, permittedRoles: ['Officer', 'Admin'] },
     ],
-    transitions: [{ from: 'assignment', to: 'evidence', permittedRoles: ['Supervisor', 'Worker'] }],
-    issueTransitions: [{ from: 'new', to: 'open', permittedRoles: ['Admin', 'Officer', 'Supervisor', 'Worker'] }],
+    transitions: [
+      { from: 'assignment', to: 'evidence', permittedRoles: ['Supervisor', 'Worker'] },
+      { from: 'validation', to: 'complete', permittedRoles: ['Officer', 'Admin'] },
+    ],
+    issueTransitions: [
+      { from: 'new', to: 'open', permittedRoles: ['Admin', 'Officer', 'Supervisor', 'Worker'] },
+      { from: 'open', to: 'corrective_action', permittedRoles: ['Admin', 'Officer'] },
+      { from: 'corrective_action', to: 'verification', permittedRoles: ['Admin', 'Officer', 'Supervisor', 'Worker'] },
+      { from: 'verification', to: 'closed', permittedRoles: ['Admin', 'Officer'] },
+      { from: 'verification', to: 'corrective_action', permittedRoles: ['Admin', 'Officer'], requiresNote: true },
+    ],
     evidenceRequirements: { photo: true, geoTag: true, timestamp: true, remarks: true, maxPhotoMb: 5, allowedFormats: ['jpg', 'jpeg', 'png'] },
     escalationRules: [],
     isActive: true,
@@ -624,4 +633,35 @@ test('GET /tasks/:ref returns the review bundle: issues, corrective actions, esc
   assert.deepEqual(bundle.escalations, []);
   assert.equal(bundle.closing.canClose, false);
   assert.ok(bundle.evidence.length >= 2, 'the bundle keeps the evidence list');
+});
+
+test('the legacy advance route cannot close a task, so closure always goes through the checklist', { skip: !canRun }, async () => {
+  const task = await newTask({ status: 'validated', verificationPassed: true, currentStage: { key: 'validation', label: 'Validation' } });
+  await seedOriginalEvidence(task, users.worker);
+  const officer = await request(app).patch(`/api/tasks/${task._id}/advance`).set('Authorization', `Bearer ${tokens.officer}`).send({ to: 'complete', note: 'skip checklist' });
+  assert.equal(officer.status, 409, officer.text);
+  assert.match(officer.body.message, /close/i, 'the refusal points to POST /close');
+  const admin = await request(app).patch(`/api/tasks/${task._id}/advance`).set('Authorization', `Bearer ${tokens.admin}`).send({ to: 'complete' });
+  assert.equal(admin.status, 409, 'no role can close through advance');
+  const persisted = await Task.findById(task._id).lean();
+  assert.equal(persisted.status, 'validated', 'refused advance changes nothing');
+  assert.equal(persisted.currentStage.key, 'validation');
+});
+
+test('contract issue steps refuse when the pinned workflow does not configure the issue transition, and change nothing', { skip: !canRun }, async () => {
+  const task = await newTask();
+  await seedOriginalEvidence(task, users.worker);
+  await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.officer}`).send({});
+  await WorkflowDefinition.updateOne({ _id: workflow._id }, { $pull: { issueTransitions: { from: 'open', to: 'corrective_action' } } });
+  try {
+    const refused = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ reason: 'Photo does not match the worksite' });
+    assert.equal(refused.status, 409, refused.text);
+    assert.match(refused.body.message, /open → corrective_action is not configured/);
+  } finally {
+    await WorkflowDefinition.updateOne({ _id: workflow._id }, { $push: { issueTransitions: { from: 'open', to: 'corrective_action', permittedRoles: ['Admin', 'Officer'] } } });
+  }
+  assert.equal(await Issue.countDocuments({ task: task._id }), 0, 'no issue is created when the edge is missing');
+  const untouched = await Task.findById(task._id).lean();
+  assert.equal(untouched.status, 'evidence_submitted');
+  assert.equal(untouched.currentStage.key, 'validation');
 });

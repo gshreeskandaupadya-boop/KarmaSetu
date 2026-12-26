@@ -169,6 +169,8 @@ async function rejectReview(task, actor, body = {}) {
   if (!assignee) throw new TaskLifecycleError('The correction assignee was not found', 422);
 
   const { workflow, stage } = await stageFor(task, STAGES.evidence);
+  assertIssueTransition(workflow, 'new', 'open');
+  assertIssueTransition(workflow, 'open', 'corrective_action');
   const reviewAt = new Date();
   const rejected = await Evidence.findOneAndUpdate(
     { _id: evidence._id, status: 'submitted' },
@@ -218,6 +220,18 @@ async function rejectReview(task, actor, body = {}) {
   return { task, issue, correctiveAction };
 }
 
+/**
+ * Contract routes move issues through the same states as the legacy routes, but
+ * they check that the edge is configured in the task's pinned workflow version.
+ * Role rules come from the route gate, not from issueTransitions, because the
+ * contract gives these steps to supervisors.
+ */
+function assertIssueTransition(workflow, from, to) {
+  const edge = (workflow.issueTransitions || []).find((item) => item.from === from && item.to === to);
+  if (!edge) throw new TaskLifecycleError(`Issue transition ${from} → ${to} is not configured in workflow version ${workflow.version}`, 409);
+  return edge;
+}
+
 /** Latest corrective action on the task that is still waiting for evidence. */
 async function openCorrectiveAction(task) {
   const issueIds = await Issue.find({ task: task._id, status: 'corrective_action' }).distinct('_id');
@@ -253,6 +267,7 @@ async function submitCorrection(task, actor, file, body = {}) {
     if (!(await hasValidImageSignature(file))) throw new TaskLifecycleError('Photo content does not match a supported JPG or PNG image', 422);
 
     const workflow = await getPinnedWorkflow(task);
+    assertIssueTransition(workflow, 'corrective_action', 'verification');
     const rules = workflow.evidenceRequirements || {};
     const location = parseCoordinates(body.lat, body.lng);
     if (rules.geoTag && !location) throw new TaskLifecycleError('Valid latitude and longitude are required for correction evidence', 422);
@@ -410,6 +425,7 @@ async function verifyCorrection(task, actor, { checks, note = '' } = {}) {
   if (!required.every((key) => checks[key] === true)) throw new TaskLifecycleError('Every verification check must be confirmed', 422);
   const otherOpen = await countOtherOpenIssues(task, issue._id);
   if (otherOpen > 0) throw new TaskLifecycleError('Another open issue exists on this task, so the correction cannot be verified', 422);
+  assertIssueTransition(await getPinnedWorkflow(task), 'verification', 'closed');
   const trimmedNote = String(note || '').trim().slice(0, 1000);
   const verifiedAt = new Date();
 
@@ -446,6 +462,7 @@ async function rejectVerification(task, actor, body = {}) {
   const { action, issue, evidence } = await verificationGuards(task, actor);
   const reason = String(body.reason || '').trim().slice(0, 2000);
   if (reason.replace(/\s/g, '').length < 3) throw new TaskLifecycleError('A rejection reason of at least 3 characters is required', 422);
+  assertIssueTransition(await getPinnedWorkflow(task), 'verification', 'corrective_action');
   const rejectedAt = new Date();
 
   const reopened = await CorrectiveAction.findOneAndUpdate(
