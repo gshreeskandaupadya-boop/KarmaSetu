@@ -4,7 +4,7 @@ const { requireRole } = require('../middleware/role');
 const {
   listIssues, getIssue, getIssueSummary, createIssue, decideEvidence, flagEvidenceDiscrepancy,
   escalateIssue, createCorrectiveAction, submitCorrectiveAction, verifyCorrectiveAction,
-  getIssueAssignees, assignIssue, addIssueComment, resolveIssue,
+  getIssueAssignees, assignIssue, reassignIssue, addIssueComment, resolveIssue,
   listCorrectiveActions, getCorrectiveAction,
 } = require('../controllers/issue.controller');
 const { singlePhoto } = require('../middleware/upload');
@@ -27,6 +27,7 @@ router.get('/corrective-actions', listCorrectiveActions);
 router.get('/corrective-actions/:actionId', getCorrectiveAction);
 router.get('/:id/assignees', requireRole('Officer', 'Admin'), getIssueAssignees);
 router.post('/:id/assign', requireRole('Officer', 'Admin'), assignIssue);
+router.post('/:id/reassign', requireRole('Officer', 'Admin'), reassignIssue);
 router.post('/:id/comments', addIssueComment);
 router.post('/:id/resolve', requireRole('Officer', 'Admin'), resolveIssue);
 router.get('/:id', getIssue);

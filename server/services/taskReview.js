@@ -21,6 +21,7 @@ const Evidence = require('../models/Evidence');
 const Issue = require('../models/Issue');
 const CorrectiveAction = require('../models/CorrectiveAction');
 const Counter = require('../models/Counter');
+const { correctiveActionCode } = require('./referenceCodes');
 const User = require('../models/User');
 const WorkflowDefinition = require('../models/WorkflowDefinition');
 const mongoose = require('mongoose');
@@ -196,6 +197,7 @@ async function rejectReview(task, actor, body = {}) {
     ],
   });
   const correctiveAction = await CorrectiveAction.create({
+    code: await correctiveActionCode(),
     issue: issue._id,
     assignedTo: assignee._id,
     assignedBy: actor._id,

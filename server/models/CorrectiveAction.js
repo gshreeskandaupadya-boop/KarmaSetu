@@ -14,6 +14,8 @@ const ACTION_STATUS = ['assigned', 'submitted', 'verified', 'rejected'];
 const correctiveActionSchema = new Schema(
   {
     issue: { type: Schema.Types.ObjectId, ref: 'Issue', required: true, index: true },
+    // Contract reference CA-#### (services/referenceCodes.js). Unset on records created before this field.
+    code: { type: String, trim: true },
     assignedTo: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     assignedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     description: { type: String, required: true, trim: true },
@@ -45,6 +47,7 @@ const correctiveActionSchema = new Schema(
 
 correctiveActionSchema.index({ issue: 1, createdAt: -1 });
 correctiveActionSchema.index({ assignedTo: 1, status: 1 });
+correctiveActionSchema.index({ code: 1 }, { unique: true, sparse: true });
 
 correctiveActionSchema.statics.ACTION_STATUS = ACTION_STATUS;
 

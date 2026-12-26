@@ -13,17 +13,17 @@ const DEFAULT_GRANTS = {
   Officer: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read'],
     issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
-    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
+    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'], correctiveActions: ['read'],
   },
   Supervisor: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
     issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
-    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
+    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'], correctiveActions: ['read'],
   },
   Worker: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
     issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
-    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read']
+    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'], correctiveActions: ['read'],
   },
 };
 
@@ -44,7 +44,8 @@ function defaultMatrix() {
 // /villages is the allowed-village list used by task and user forms, so it
 // follows the schemes grant (read for every role) and needs no new matrix entry.
 // /photos serves evidence photos, so it follows the evidence grant (scope is checked per photo).
-const RESOURCE_ALIASES = { villages: 'schemes', photos: 'evidence' };
+// /grievances are issues of type grievance, so they follow the issues grant.
+const RESOURCE_ALIASES = { villages: 'schemes', photos: 'evidence', grievances: 'issues', 'corrective-actions': 'correctiveActions' };
 
 function permissionTarget(pathname, method) {
   const segments = String(pathname || '').split('/').filter(Boolean);

@@ -225,10 +225,10 @@ test('API requires authentication and rejects invalid bearer tokens', { skip: !c
 test('every mounted protected endpoint enforces authentication, route roles, and its persisted resource permission', { skip: !canRun }, async () => {
   const PermissionMatrix = require('../../models/PermissionMatrix');
   const routes = inventoryRoutes().filter((route) => !(route.method === 'POST' && route.routePath === '/api/auth/login'));
-  // 88 protected method-route pairs (89 mounted, minus the public login route).
+  // 92 protected method-route pairs (93 mounted, minus the public login route). Module 3 added GET /corrective-actions, GET /corrective-actions/:ref, POST /grievances and POST /issues/:ref/reassign.
   // Includes POST /api/tasks/:id/assign, /start, /review/*, /verification/*, /evidence, /evidence/validate, /evidence-rules, /close, /closure-record*, and GET /api/photos/:photoId.
   // Update this count and the authorization report when mounted endpoints change.
-  assert.equal(routes.length, 88, 'update the authorization report and this executable inventory when mounted endpoints change');
+  assert.equal(routes.length, 92, 'update the authorization report and this executable inventory when mounted endpoints change');
   const previous = await PermissionMatrix.findById(PermissionMatrix.GLOBAL_ID).lean();
   const tokens = { Admin: adminToken, Officer: officerToken, Supervisor: supervisorToken, Worker: token };
   const allowAll = defaultMatrix();
@@ -727,7 +727,7 @@ test('Worker can report an issue for own assignment but cannot use another task 
     taskId: String(task._id), type: 'quality', severity: 'medium', description: 'Observed quality discrepancy in test fixture',
   });
   assert.equal(ownIssue.status, 201, ownIssue.text);
-  assert.match(ownIssue.body.data.referenceNumber, /^KS-\d{4}-[A-F0-9]{8}$/);
+  assert.match(ownIssue.body.data.referenceNumber, /^ISS-\d+$/, 'new work issues get an ISS- contract reference');
 
   const foreign = await Task.findOne({ assignedTo: otherWorker._id }).lean();
   const denied = await request(app).post('/api/issues').set('Authorization', `Bearer ${token}`).send({
