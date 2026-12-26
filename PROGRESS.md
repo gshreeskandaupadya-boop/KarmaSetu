@@ -26,7 +26,7 @@ Module numbers follow the order in this file's history. Status: **Done** = serve
 | 3 | Issues and corrective actions (`POST /issues/:ref/...`, `GET /corrective-actions/:ref`, `POST /grievances`) | **Done (server).** Server tests 147/147 green on `ff37b6f` (PR #39, not merged). Frontend adapters and screens in module 10. |
 | 4 | SLA and escalations (`GET /escalations`, `POST /escalations/:id/resolve`) | **Done (server).** Server tests 150/150 green on `abb043a` (PR #40, not merged). Frontend in module 10. |
 | 5 | Verification and closure | Done as part of module 1. |
-| 6 | Audit, reports, notifications (`GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/*`, notification `POST .../read`) | **Done (server).** Server tests 155 total, 152 pass before the last fix, `Server tests (branch)` green on `c144a2d` (PR #41, not merged). Frontend adapters and screens in module 10. |
+| 6 | Audit, reports, notifications (`GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/*`, notification `POST .../read`) | **Done (server).** `Server tests (branch)` green on `c144a2d` (PR #41, not merged), unit tests 59/59 locally. Frontend adapters and screens in module 10. |
 | 7 | Workflow builder (`GET /workflows/builder`, drafts, validate, publish) | Partial (legacy workflow routes exist). |
 | 8 | Offline sync and drafts (`/sync/queue*`, `/drafts/:key*`) | Missing. |
 | 9 | Demo routes (`/demo/state|offline|advance-time|fail-next-upload|reset`) | Missing. |
