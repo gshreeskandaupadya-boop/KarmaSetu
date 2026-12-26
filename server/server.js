@@ -1,9 +1,9 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
 const app = require('./app');
-const connectDB = require('./config/db');
-const { startSlaMonitor, stopSlaMonitor } = require('./services/slaMonitor');
-const { validateSecurityConfig } = require('./config/security');
+const connectDB = require('./member-a/config/db');
+const { startSlaMonitor, stopSlaMonitor } = require('./member-c/services/slaMonitor');
+const { validateSecurityConfig } = require('./member-a/config/security');
 
 const PORT = process.env.PORT || 5000;
 

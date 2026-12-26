@@ -4,10 +4,10 @@ const path = require('path');
 const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
-const { isAllowedCorsOrigin } = require('./config/corsPolicy');
+const { isAllowedCorsOrigin } = require('./member-a/config/corsPolicy');
 
 const app = express();
-const { parseTrustProxySetting } = require('./config/trustProxy');
+const { parseTrustProxySetting } = require('./member-a/config/trustProxy');
 const trustedProxySetting = parseTrustProxySetting(process.env.TRUST_PROXY);
 if (trustedProxySetting !== false) app.set('trust proxy', trustedProxySetting);
 
@@ -38,7 +38,7 @@ app.use((req, res, next) => {
   });
   next();
 });
-app.use(require('./middleware/csrf').protectCookieRequests);
+app.use(require('./member-a/middleware/csrf').protectCookieRequests);
 
 /* -------------------------------------------------------------------------- */
 /* Static uploads (Multer writes here)                                        */
@@ -48,32 +48,42 @@ if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 // Uploaded evidence is served only through the authenticated, scope-checked API.
 
 /* -------------------------------------------------------------------------- */
-/* Auto-mounted routers: every routes/*.routes.js exports { router, basePath }*/
+/* Auto-mounted routers: every route file under the member folders            */
+/* (server/member-a..d/routes/*.routes.js) exports { router, basePath }.     */
 /* -------------------------------------------------------------------------- */
-const routesDir = path.join(__dirname, 'routes');
+const membersDir = __dirname;
 const mounted = [];
 
 // Public QR status router: mounted WITHOUT authentication or the
-// permission matrix (see routes/public.routes.js). It is skipped by the
-// auto-mount loop below and documented as the single public exemption in
-// test/unit/route-permission-matrix.test.js.
-app.use('/api/public', require('./routes/public.routes').router);
+// permission matrix (see member-d/routes/public.routes.js). It is skipped by
+// the auto-mount loop below and documented as the single public exemption in
+// member-d/test/unit/route-permission-matrix.test.js.
+app.use('/api/public', require('./member-d/routes/public.routes').router);
 mounted.push('/api/public');
 
-fs.readdirSync(routesDir)
-  .filter((file) => file.endsWith('.routes.js') && file !== 'public.routes.js')
+fs.readdirSync(membersDir)
+  .filter((entry) => entry.startsWith('member-'))
   .sort()
-  .forEach((file) => {
+  .flatMap((member) => {
+    const routesDir = path.join(membersDir, member, 'routes');
+    if (!fs.existsSync(routesDir)) return [];
+    return fs
+      .readdirSync(routesDir)
+      .filter((file) => file.endsWith('.routes.js') && file !== 'public.routes.js')
+      .map((file) => ({ member, file }));
+  })
+  .sort((a, b) => `${a.member}/${a.file}`.localeCompare(`${b.member}/${b.file}`))
+  .forEach(({ member, file }) => {
     // eslint-disable-next-line global-require, import/no-dynamic-require
-    const mod = require(path.join(routesDir, file));
+    const mod = require(path.join(membersDir, member, 'routes', file));
     const router = mod.router || mod.default || mod;
     const basePath = mod.basePath || `/${file.replace('.routes.js', '')}`;
     if (typeof router !== 'function') {
       // eslint-disable-next-line no-console
-      console.warn(`[karmasetu] skipped ${file}: no Express router exported`);
+      console.warn(`[karmasetu] skipped ${member}/${file}: no Express router exported`);
       return;
     }
-    const { enforcePermissionMatrix } = require('./middleware/permissionMatrix');
+    const { enforcePermissionMatrix } = require('./member-a/middleware/permissionMatrix');
     app.use(`/api${basePath}`, enforcePermissionMatrix, router);
     mounted.push(`/api${basePath}`);
   });

@@ -27,9 +27,9 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.e
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 
-const connectDB = require('../config/db');
-const User = require('../models/User');
-const { logAudit } = require('../utils/audit');
+const connectDB = require('../member-a/config/db');
+const User = require('../member-a/models/User');
+const { logAudit } = require('../member-d/utils/audit');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

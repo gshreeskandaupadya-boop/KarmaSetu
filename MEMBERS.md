@@ -1,0 +1,246 @@
+# MEMBERS.md — file ownership
+
+Ownership follows `reference-materials/Prompt for the project.txt` §8.
+Shared and entry files belong to **A**. Each member works only on files marked with their letter.
+If an entry looks wrong, raise it before editing.
+
+## Member areas
+
+- **A — Core**: core, auth, RBAC, schemas, workflow, admin, shared UI, API contract.
+- **B — Tasks and field work**: tasks, worker portal, evidence upload, offline queue, supervisor queue.
+- **C — Issues and closure**: issues, grievances, SLA, corrective action, verification, closure.
+- **D — Audit, reports and release**: audit, reports, notifications, seed, tests, docs, deployment.
+
+## Folder layout
+
+- `src/member-a..d/` — frontend (root Vite app, mock-first).
+- `client/src/member-a..d/` — client app (module-based, auto-wired by `client/src/App.jsx`).
+- `server/member-a..d/` — Express API (routes auto-mounted by `server/app.js`).
+- Entry, config and deploy files stay where tools expect them (`index.html`, `vite.config.js`, `package.json`, `server/app.js`, `server/server.js`, `server/package.json`, `Dockerfile`, `docker-compose.yml`, `nginx.conf`).
+
+## Ownership table (220 files)
+
+| File | Owner |
+|---|---|
+| `.github/workflows/ci.yml` | D |
+| `API_CONTRACT.md` | A |
+| `Dockerfile` | D |
+| `README.md` | D |
+| `client/index.html` | A |
+| `client/package.json` | A |
+| `client/postcss.config.js` | A |
+| `client/src/App.jsx` | A |
+| `client/src/index.css` | A |
+| `client/src/main.jsx` | A |
+| `client/src/member-a/api/axios.js` | A |
+| `client/src/member-a/components/Loader.jsx` | A |
+| `client/src/member-a/components/Navbar.jsx` | A |
+| `client/src/member-a/components/ProtectedRoute.jsx` | A |
+| `client/src/member-a/components/StatusBadge.jsx` | A |
+| `client/src/member-a/components/Toast.jsx` | A |
+| `client/src/member-a/context/AuthContext.jsx` | A |
+| `client/src/member-a/modules/admin/pages/PermissionMatrixAdmin.jsx` | A |
+| `client/src/member-a/modules/admin/pages/SchemeAdmin.jsx` | A |
+| `client/src/member-a/modules/admin/pages/UserAdmin.jsx` | A |
+| `client/src/member-a/modules/admin/pages/WorkflowAdmin.jsx` | A |
+| `client/src/member-a/modules/admin/routes.jsx` | A |
+| `client/src/member-a/modules/auth/pages/Login.jsx` | A |
+| `client/src/member-a/modules/auth/pages/PasswordSettings.jsx` | A |
+| `client/src/member-a/modules/auth/pages/ProfileSettings.jsx` | A |
+| `client/src/member-a/modules/auth/routes.jsx` | A |
+| `client/src/member-b/modules/tasks/components/EvidenceViewer.jsx` | B |
+| `client/src/member-b/modules/tasks/components/LifecycleStepper.jsx` | B |
+| `client/src/member-b/modules/tasks/components/OfflineSyncManager.jsx` | B |
+| `client/src/member-b/modules/tasks/components/TaskFilters.jsx` | B |
+| `client/src/member-b/modules/tasks/components/TaskPagination.jsx` | B |
+| `client/src/member-b/modules/tasks/components/TaskTable.jsx` | B |
+| `client/src/member-b/modules/tasks/components/useSchemes.js` | B |
+| `client/src/member-b/modules/tasks/components/useTasks.js` | B |
+| `client/src/member-b/modules/tasks/offlineEvidenceStore.js` | B |
+| `client/src/member-b/modules/tasks/offlineEvidenceSync.js` | B |
+| `client/src/member-b/modules/tasks/pages/AdminAllTasks.jsx` | B |
+| `client/src/member-b/modules/tasks/pages/CreateTask.jsx` | B |
+| `client/src/member-b/modules/tasks/pages/EvidenceUpload.jsx` | B |
+| `client/src/member-b/modules/tasks/pages/OfficerDashboard.jsx` | B |
+| `client/src/member-b/modules/tasks/pages/SupervisorDashboard.jsx` | B |
+| `client/src/member-b/modules/tasks/pages/TaskDetail.jsx` | B |
+| `client/src/member-b/modules/tasks/pages/WorkerPortal.jsx` | B |
+| `client/src/member-b/modules/tasks/routes.jsx` | B |
+| `client/src/member-b/modules/tasks/utils/format.js` | B |
+| `client/src/member-c/modules/issues/pages/IssueCenter.jsx` | C |
+| `client/src/member-c/modules/issues/routes.jsx` | C |
+| `client/src/member-d/modules/audit/pages/AuditChain.jsx` | D |
+| `client/src/member-d/modules/audit/pages/Dashboard.jsx` | D |
+| `client/src/member-d/modules/audit/routes.jsx` | D |
+| `client/src/member-d/modules/notifications/pages/NotificationCenter.jsx` | D |
+| `client/src/member-d/modules/notifications/routes.jsx` | D |
+| `client/src/member-d/modules/reports/pages/Reports.jsx` | D |
+| `client/src/member-d/modules/reports/routes.jsx` | D |
+| `client/tailwind.config.js` | A |
+| `client/tests/e2e/permission-matrix.browser.mjs` | D |
+| `client/vite.config.js` | A |
+| `docker-compose.yml` | D |
+| `index.html` | A |
+| `nginx.conf` | D |
+| `package.json` | A |
+| `postcss.config.js` | A |
+| `public/sw.js` | B |
+| `scripts/account-rules.test.mjs` | D |
+| `scripts/smoke-services.mjs` | D |
+| `scripts/test-account.mjs` | D |
+| `scripts/test-e2e.mjs` | D |
+| `scripts/test-offline-prod.mjs` | D |
+| `scripts/test-responsive.mjs` | D |
+| `scripts/testHelpers.mjs` | D |
+| `server/Dockerfile` | D |
+| `server/app.js` | A |
+| `server/member-a/config/corsPolicy.js` | A |
+| `server/member-a/config/db.js` | A |
+| `server/member-a/config/permissionMatrix.js` | A |
+| `server/member-a/config/security.js` | A |
+| `server/member-a/config/trustProxy.js` | A |
+| `server/member-a/controllers/account.controller.js` | A |
+| `server/member-a/controllers/auth.controller.js` | A |
+| `server/member-a/controllers/permissionMatrix.controller.js` | A |
+| `server/member-a/controllers/scheme.controller.js` | A |
+| `server/member-a/controllers/user.controller.js` | A |
+| `server/member-a/controllers/workflow.controller.js` | A |
+| `server/member-a/middleware/auth.js` | A |
+| `server/member-a/middleware/csrf.js` | A |
+| `server/member-a/middleware/loginRateLimit.js` | A |
+| `server/member-a/middleware/permissionMatrix.js` | A |
+| `server/member-a/middleware/role.js` | A |
+| `server/member-a/middleware/scope.js` | A |
+| `server/member-a/models/LoginAttemptBucket.js` | A |
+| `server/member-a/models/PermissionMatrix.js` | A |
+| `server/member-a/models/Scheme.js` | A |
+| `server/member-a/models/Session.js` | A |
+| `server/member-a/models/User.js` | A |
+| `server/member-a/models/WorkflowDefinition.js` | A |
+| `server/member-a/routes/auth.routes.js` | A |
+| `server/member-a/routes/me.routes.js` | A |
+| `server/member-a/routes/permissionMatrix.routes.js` | A |
+| `server/member-a/routes/scheme.routes.js` | A |
+| `server/member-a/routes/user.routes.js` | A |
+| `server/member-a/routes/workflow.routes.js` | A |
+| `server/member-a/services/workflowEngine.js` | A |
+| `server/member-a/utils/account.js` | A |
+| `server/member-a/utils/response.js` | A |
+| `server/member-b/controllers/evidence.controller.js` | B |
+| `server/member-b/controllers/task.controller.js` | B |
+| `server/member-b/middleware/upload.js` | B |
+| `server/member-b/models/Evidence.js` | B |
+| `server/member-b/models/Task.js` | B |
+| `server/member-b/models/TaskComment.js` | B |
+| `server/member-b/routes/evidence.routes.js` | B |
+| `server/member-b/routes/task.routes.js` | B |
+| `server/member-c/controllers/correctiveEvidence.controller.js` | C |
+| `server/member-c/controllers/issue.controller.js` | C |
+| `server/member-c/models/CorrectiveAction.js` | C |
+| `server/member-c/models/Issue.js` | C |
+| `server/member-c/models/SlaMonitorLease.js` | C |
+| `server/member-c/routes/issue.routes.js` | C |
+| `server/member-c/services/slaMonitor.js` | C |
+| `server/member-c/utils/perceptualHash.js` | C |
+| `server/member-d/controllers/audit.controller.js` | D |
+| `server/member-d/controllers/dashboard.controller.js` | D |
+| `server/member-d/controllers/notification.controller.js` | D |
+| `server/member-d/controllers/public.controller.js` | D |
+| `server/member-d/controllers/report.controller.js` | D |
+| `server/member-d/models/AuditAnchor.js` | D |
+| `server/member-d/models/AuditLog.js` | D |
+| `server/member-d/models/Notification.js` | D |
+| `server/member-d/routes/audit.routes.js` | D |
+| `server/member-d/routes/dashboard.routes.js` | D |
+| `server/member-d/routes/notification.routes.js` | D |
+| `server/member-d/routes/public.routes.js` | D |
+| `server/member-d/routes/report.routes.js` | D |
+| `server/member-d/services/auditChain.js` | D |
+| `server/member-d/services/notificationService.js` | D |
+| `server/member-d/services/reportService.js` | D |
+| `server/member-d/test/integration/auth-scope-issue.test.js` | D |
+| `server/member-d/test/integration/demo-seed.test.js` | D |
+| `server/member-d/test/unit/account.test.js` | D |
+| `server/member-d/test/unit/foundation.test.js` | D |
+| `server/member-d/test/unit/public-and-duplicates.test.js` | D |
+| `server/member-d/test/unit/report-and-upload.test.js` | D |
+| `server/member-d/test/unit/route-permission-matrix.test.js` | D |
+| `server/member-d/test/unit/session-cookie-csrf.test.js` | D |
+| `server/member-d/utils/audit.js` | D |
+| `server/package.json` | A |
+| `server/scripts/backfill-public-tokens.js` | D |
+| `server/scripts/create-admin.js` | A |
+| `server/seed/seed.js` | D |
+| `server/seed/seedPolicy.js` | D |
+| `server/seed/workflows.data.js` | D |
+| `server/server.js` | A |
+| `src/index.css` | A |
+| `src/main.jsx` | A |
+| `src/member-a/App.jsx` | A |
+| `src/member-a/components/PublicQrCard.jsx` | A |
+| `src/member-a/components/ui.jsx` | A |
+| `src/member-a/config.js` | A |
+| `src/member-a/contexts/AuthContext.jsx` | A |
+| `src/member-a/contexts/DataContext.jsx` | A |
+| `src/member-a/contexts/LangContext.jsx` | A |
+| `src/member-a/contexts/ToastContext.jsx` | A |
+| `src/member-a/i18n.js` | A |
+| `src/member-a/layouts/AppShell.jsx` | A |
+| `src/member-a/pages/AccountPage.jsx` | A |
+| `src/member-a/pages/AdminPages.jsx` | A |
+| `src/member-a/pages/AuthPages.jsx` | A |
+| `src/member-a/pages/NotFoundPage.jsx` | A |
+| `src/member-a/pages/PublicPages.jsx` | A |
+| `src/member-a/services/accountService.js` | A |
+| `src/member-a/services/authService.js` | A |
+| `src/member-a/services/errors.js` | A |
+| `src/member-a/services/http/adapters.js` | A |
+| `src/member-a/services/httpClient.js` | A |
+| `src/member-a/services/mock/authUsersMock.js` | A |
+| `src/member-a/services/mock/boot.js` | A |
+| `src/member-a/services/mock/db.js` | A |
+| `src/member-a/services/mock/engine.js` | A |
+| `src/member-a/services/mock/photoCrypto.js` | A |
+| `src/member-a/services/mock/placeholders.js` | A |
+| `src/member-a/services/mock/session.js` | A |
+| `src/member-a/services/mock/sha256.js` | A |
+| `src/member-a/services/mock/workflowMock.js` | A |
+| `src/member-a/services/publicService.js` | A |
+| `src/member-a/services/shared/accountRules.js` | A |
+| `src/member-a/services/shared/constants.js` | A |
+| `src/member-a/services/shared/format.js` | A |
+| `src/member-a/services/userService.js` | A |
+| `src/member-a/services/workflowService.js` | A |
+| `src/member-b/components/WorkerModals.jsx` | B |
+| `src/member-b/layouts/WorkerShell.jsx` | B |
+| `src/member-b/pages/OfficerPages.jsx` | B |
+| `src/member-b/pages/SupervisorQueuePage.jsx` | B |
+| `src/member-b/pages/WorkerPages.jsx` | B |
+| `src/member-b/services/evidenceService.js` | B |
+| `src/member-b/services/mock/evidenceMock.js` | B |
+| `src/member-b/services/mock/submissionEngine.js` | B |
+| `src/member-b/services/mock/taskMock.js` | B |
+| `src/member-b/services/taskService.js` | B |
+| `src/member-c/pages/ClosureRecordPage.jsx` | C |
+| `src/member-c/pages/IssuePages.jsx` | C |
+| `src/member-c/pages/ReviewPage.jsx` | C |
+| `src/member-c/services/issueService.js` | C |
+| `src/member-c/services/mock/issueMock.js` | C |
+| `src/member-c/services/shared/evidenceRules.js` | C |
+| `src/member-c/services/shared/perceptualHash.js` | C |
+| `src/member-d/components/DemoPanel.jsx` | D |
+| `src/member-d/pages/AuditPage.jsx` | D |
+| `src/member-d/pages/NotificationsPage.jsx` | D |
+| `src/member-d/pages/ReportsPage.jsx` | D |
+| `src/member-d/services/auditService.js` | D |
+| `src/member-d/services/mock/analyticsMock.js` | D |
+| `src/member-d/services/mock/demoMock.js` | D |
+| `src/member-d/services/mock/seed.js` | D |
+| `src/member-d/services/notificationService.js` | D |
+| `src/member-d/services/reportService.js` | D |
+| `src/member-d/services/shared/exportBuilders.js` | D |
+| `src/member-d/services/shared/notificationLink.js` | D |
+| `tailwind.config.js` | A |
+| `vite.config.js` | A |
+
+Counts: A 103 · B 38 · C 17 · D 62

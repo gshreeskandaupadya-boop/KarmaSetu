@@ -19,18 +19,18 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.e
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 
-const connectDB = require('../config/db');
+const connectDB = require('../member-a/config/db');
 const { workflows } = require('./workflows.data');
 
-const User = require('../models/User');
-const Scheme = require('../models/Scheme');
-const WorkflowDefinition = require('../models/WorkflowDefinition');
-const Task = require('../models/Task');
-const Evidence = require('../models/Evidence');
-const Issue = require('../models/Issue');
-const AuditLog = require('../models/AuditLog');
-const CorrectiveAction = require('../models/CorrectiveAction');
-const { appendAudit } = require('../services/auditChain');
+const User = require('../member-a/models/User');
+const Scheme = require('../member-a/models/Scheme');
+const WorkflowDefinition = require('../member-a/models/WorkflowDefinition');
+const Task = require('../member-b/models/Task');
+const Evidence = require('../member-b/models/Evidence');
+const Issue = require('../member-c/models/Issue');
+const AuditLog = require('../member-d/models/AuditLog');
+const CorrectiveAction = require('../member-c/models/CorrectiveAction');
+const { appendAudit } = require('../member-d/services/auditChain');
 const { validateSeedConfig } = require('./seedPolicy');
 
 const PASSWORD = String(process.env.DEMO_PASSWORD || '');

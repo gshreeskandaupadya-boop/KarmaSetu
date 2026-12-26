@@ -29,10 +29,10 @@ await withTestServer({ kind: 'dev', port: 5193 }, async (baseUrl) => {
   // Service-level checks run in the page against the real mock adapter.
   const svc = await page.evaluate(async () => {
     const load = (p) => import(p);
-    const accountService = (await load('/src/services/accountService.js')).default;
-    const authService = (await load('/src/services/authService.js')).default;
-    const evidenceService = (await load('/src/services/evidenceService.js')).default;
-    const taskService = (await load('/src/services/taskService.js')).default;
+    const accountService = (await load('/src/member-a/services/accountService.js')).default;
+    const authService = (await load('/src/member-a/services/authService.js')).default;
+    const evidenceService = (await load('/src/member-b/services/evidenceService.js')).default;
+    const taskService = (await load('/src/member-b/services/taskService.js')).default;
     const out = { log: [] };
     const check = (name, cond, extra = '') => {
       out.log.push(`${cond ? 'PASS' : 'FAIL'} ${name}${extra ? ' — ' + extra : ''}`);
@@ -138,7 +138,7 @@ await withTestServer({ kind: 'dev', port: 5193 }, async (baseUrl) => {
   ok('Confirmed logout lands on /login', true);
   await switchUser(page, baseUrl, 'worker.demo');
   const queueAfter = await page.evaluate(async (queuedId) => {
-    const evidenceService = (await import('/src/services/evidenceService.js')).default;
+    const evidenceService = (await import('../src/member-b/services/evidenceService.js')).default;
     const items = await evidenceService.getQueue();
     return items.find((i) => i.id === queuedId) || null;
   }, svc.queuedId).catch(() => null);
