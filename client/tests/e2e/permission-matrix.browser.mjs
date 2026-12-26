@@ -365,7 +365,7 @@ try {
   const startRequest = workerDetail.waitForResponse((r) => r.url().endsWith(`/api/tasks/${undatedRef}/start`) && r.request().method() === 'POST');
   await workerDetail.getByRole('button', { name: 'Start work' }).click();
   assert.equal((await startRequest).status(), 200, 'Start work uses POST /tasks/:ref/start');
-  await workerDetail.getByRole('link', { name: 'Submit evidence' }).waitFor();
+  await workerDetail.getByRole('link', { name: 'Submit evidence' }).first().waitFor();
   assert.equal(await workerDetail.getByRole('button', { name: 'Start work' }).count(), 0, 'Start work is removed once the task is in progress');
   assert.equal((await authorizedJson(workerDetail, `/api/tasks/${undatedRef}`)).body.data.task.status, 'in_progress');
   await workerDetail.close();
