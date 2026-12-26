@@ -1278,6 +1278,8 @@ test('valid task edits and reassignment enforce the task jurisdiction and preser
     jurisdiction: worker.jurisdiction,
     assignedTo: worker._id,
     assignedBy: officer._id,
+    // Mirrors createTask, which records the initial assignment.
+    assignmentHistory: [{ assignedTo: worker._id, assignedBy: officer._id, note: 'Initial assignment' }],
     status: 'assigned',
     currentStage: { key: 'assignment', label: 'Assigned' },
     workflow: activeWorkflow._id,
