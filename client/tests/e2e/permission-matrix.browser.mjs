@@ -114,7 +114,10 @@ try {
   // records this journey asserts on. Nothing is inherited from the server suite,
   // whose cleanup removes shared JJM tasks and would otherwise decide the outcome.
   const mongoose = serverRequire('mongoose');
-  fixtureConnection = await mongoose.createConnection(testMongoUri, { serverSelectionTimeoutMS: 10000 }).asPromise();
+  // Use Mongoose's default connection: server models such as Task call Counter.next(),
+  // and Counter is bound to the default connection.
+  await mongoose.connect(testMongoUri, { serverSelectionTimeoutMS: 10000 });
+  fixtureConnection = mongoose.connection;
   await seedBrowserFixtures({
     connection: fixtureConnection, serverRequire, demoPassword, workerPassword: accounts.Worker.password,
   });
