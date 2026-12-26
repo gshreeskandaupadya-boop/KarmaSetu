@@ -16,7 +16,7 @@ function bucket() {
 async function savePhoto(buffer, { filename, contentType }) {
   const id = new mongoose.Types.ObjectId();
   await new Promise((resolve, reject) => {
-    const upload = bucket().openUploadStreamWithId(id, filename, { contentType });
+    const upload = bucket().openUploadStreamWithId(id, filename, { metadata: { contentType } });
     upload.once('error', reject);
     upload.once('finish', resolve);
     upload.end(buffer);
@@ -43,7 +43,7 @@ async function loadPhoto(id) {
     stream.once('error', reject);
     stream.once('end', resolve);
   });
-  return { buffer: Buffer.concat(chunks), contentType: found.contentType || 'application/octet-stream', sizeBytes: found.length };
+  return { buffer: Buffer.concat(chunks), contentType: found.metadata?.contentType || 'application/octet-stream', sizeBytes: found.length };
 }
 
 module.exports = { savePhoto, deletePhoto, loadPhoto, BUCKET_NAME };
