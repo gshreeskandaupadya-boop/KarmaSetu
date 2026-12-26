@@ -1,68 +1,89 @@
 # KarmaSetu build progress
 
-Branch: `arena/2d6a3f4c-y-is-this-project` (from `main` at `3bbb342`, after PR #34 merged).
+Branch: `arena/5b63c0ea-y-is-this-project` (from `main` at `55a5e58`, after PR #35 merged).
 Source of truth for routes: `API_CONTRACT.md`. Requirements: `reference-materials/Prompt for the project.txt`.
 
 ## How tests run
 
-- **Server tests run in CI on a MongoDB 7 replica set** on every push to this branch: `.github/workflows/server-tests-branch.yml`. The workflow sets `KARMASETU_TEST_MONGO_URI` to `karmasetu_ci_test` (name must end in `_test`) and generates `JWT_SECRET` per run.
-- Results are read from the check-run annotations (`Server test totals`, and `Server test failure N` on failure). The raw log is not downloadable from the sandbox.
-- Locally there is no MongoDB, so database tests are skipped. Only the CI run counts as proof for them.
+- **Server tests run in CI on a MongoDB 7 replica set** on every push to a branch: `.github/workflows/server-tests-branch.yml` (trigger `arena/**`). The workflow sets `KARMASETU_TEST_MONGO_URI` to `karmasetu_ci_test` (name must end in `_test`).
+- Results are read from the check-run annotations (`Server test totals`, and `Server test failure N` on failure). Query the run for the exact HEAD sha; the latest run in the list is not always the one just pushed.
+- Locally there is no MongoDB, so database tests are skipped (`npm --prefix server test` shows them as skipped). Only the CI run counts as proof for them.
 - `npm --prefix server test` runs files one at a time (`--test-concurrency=1`), because integration tests share one database.
+- After `git clone`/sandbox reset, run `npm --prefix server ci` first. Missing `node_modules` makes every test file fail with `Cannot find module`.
 
 ## Verified in CI (run on the branch head)
 
-Latest green run: **117 tests, 117 pass, 0 fail, 0 skipped** (`Server tests (branch)`, run `51914072436` failed on the fixture, the fixed run is the latest green one).
+Latest green run for HEAD `563739b`: **136 tests, 136 pass, 0 fail, 0 skipped** (`Server tests (branch)`, run `51916357279`).
 
-## Completed
+## Module status
 
-| Module | Change | Evidence |
+Module numbers follow the order in this file's history. Status: **Done** = server routes, validation, role checks, DB tests and CI green. Nothing here is "Done" for the UI, the adapters or the browser tests.
+
+| # | Module | Status |
 |---|---|---|
-| Villages | `GET /api/villages` from `server/config/villages.js` (Rampur, Sitapur, Devpur). Maps to the `schemes` read grant. | `test/unit/villages.test.js`, CI green |
-| Permissions | Matrix stays fail-closed for missing entries (an earlier fallback was reverted after a CI test caught it). | `test/integration/auth-scope-issue.test.js` "missing permission override" |
-| SLA lease | Waits for the lease's unique index before claiming it, so a fresh database cannot grant two leases. | CI green (was failing) |
-| Lockout | 5 failed sign-ins lock the account for 15 minutes (`server/config/lockout.js`). Locked accounts get 423 and no session. Expired locks reset the count. Success resets the count. Each lock is audited as `auth.lockout`. `publicShape` status shows `locked`. | `test/unit/lockout.test.js`, `test/integration/account-lockout.test.js`, CI green |
-| Unlock | `POST /api/users/:id/unlock`, Admin only, clears lock and count, audited as `user.unlock`. | `test/integration/account-lockout.test.js`, CI green |
-| Test hygiene | Protected-endpoint inventory count is now 72 (73 mounted method-routes minus login), after adding task assign and start routes. The public QR route is excluded from it, as in the matrix test. Fixture for task reassignment records the initial assignment, as `createTask` does. | CI green |
-| CI | Replica-set workflow, annotations for failures and totals. Trigger already covers `arena/**`. | `.github/workflows/server-tests-branch.yml` |
-| Task codes | `Task.code` is `KS-####`, unique and sparse, assigned on create from `Counter` (`server/models/Counter.js`, atomic named sequence, base 1000). `findTaskByRef` accepts an ObjectId or a `KS-` code (case-insensitive). | `test/integration/task-lifecycle.test.js`, CI green |
-| Assign | `POST /api/tasks/:ref/assign` (Officer, Admin). Target must be an active Supervisor or Worker, scheme enabled, same jurisdiction. Only allowed while status is `assigned`. Appends `assignmentHistory`, audits `task.assign`, notifies new and previous assignee. | `test/integration/task-lifecycle.test.js`, CI green |
-| Start | `POST /api/tasks/:ref/start` (Supervisor, Worker, Officer, Admin). Only the assigned user can start a Supervisor or Worker task. Uses the pinned workflow, sets `in_progress`, audits `task.status.update`. Old `PATCH` status route now delegates here and accepts only `in_progress`. | `test/integration/task-lifecycle.test.js`, CI green |
+| 1 | Task lifecycle: assign, start, review, reject, correction, verification, close, evidence, GET views | **Done (server)**. Frontend adapters and screens not yet moved to these routes. |
+| 2 | Evidence and GridFS: `POST /evidence/validate`, `GET /photos/:photoId`, photos to GridFS | **Not started.** Next. |
+| 3 | Issues and corrective actions (`POST /issues/:ref/...`, `GET /corrective-actions/:ref`, `POST /grievances`) | Partial. Legacy `/issues/:id/*` routes exist, contract `:ref` routes do not. |
+| 4 | SLA and escalations (`GET /escalations`, `POST /escalations/:id/resolve`) | Missing. |
+| 5 | Verification and closure | Done as part of module 1. |
+| 6 | Audit, reports, notifications (`GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/*`, notification `POST .../read`) | Partial. |
+| 7 | Workflow builder (`GET /workflows/builder`, drafts, validate, publish) | Partial (legacy workflow routes exist). |
+| 8 | Offline sync and drafts (`/sync/queue*`, `/drafts/:key*`) | Missing. |
+| 9 | Demo routes (`/demo/state|offline|advance-time|fail-next-upload|reset`) | Missing. |
+| 10 | Frontend HTTP adapters matching the contract | Missing for module 1 routes. |
+| 11 | README (run, test, seed, CI replica set) | Missing. |
+
+## Module 1 (task lifecycle): what was built, by commit
+
+Each route has a DB test in `server/test/integration/task-review.test.js` or `task-lifecycle.test.js`.
+
+- **Vocabulary:** corrective action statuses are `assigned | submitted | verified | rejected` (contract name `assigned`, previously `pending`). `Task.verificationPassed` and `Task.closure` added.
+- `POST /tasks/:ref/assign`, `POST /tasks/:ref/start` (earlier PR #35).
+- `POST /tasks/:ref/review/start` (Officer, Supervisor).
+- `POST /tasks/:ref/review/approve` (Supervisor, not the submitter). Sets evidence `validated`, task `validated` with `verificationPassed`.
+- `POST /tasks/:ref/review/reject` (Supervisor, not the submitter). Creates an issue `ISS-####` (status `corrective_action`) and a corrective action (`assigned`, deadline now + `hours`, default 72). Original evidence `rejected`. Task returns to `in_progress` at the evidence stage. Correction assignee becomes the task assignee.
+- `POST /tasks/:ref/evidence` (Supervisor, Worker, assigned user only):
+  - `phase=initial` delegates to the existing evidence submission (same rules and checks).
+  - `phase=correction` attaches the photo to the open corrective action, which becomes `submitted`. The issue moves to `verification`, and the task returns to `validation` with `evidence_submitted`.
+- `GET /tasks/:ref/evidence` (each item has `phase`), `GET /tasks/:ref/evidence-rules` (from the pinned workflow).
+- `GET /tasks/:ref/verification`: before and after evidence, blocking reason, `canVerify`, `isSelf`, `otherOpenIssues`.
+- `POST /tasks/:ref/verification/verify` (Supervisor, not the submitter): all three checks true and no other open issue. Action `verified`, issue `closed`, task `validated` with `verificationPassed`.
+- `POST /tasks/:ref/verification/reject` (Supervisor, not the submitter): action back to `assigned`, issue back to `corrective_action`, task back to correction. The assignee can submit again.
+- `GET /tasks/:ref/close-checklist` (Officer, Admin): five conditions with reasons.
+- `POST /tasks/:ref/close` (Officer): needs a remark (≥3 non-space characters). Refused with 422 and `errors[0].code = 'CLOSE_BLOCKED'` plus the unmet conditions until every condition is met.
+- `GET /tasks/:ref/closure-record` (JSON), `.csv` and `.pdf` (Supervisor, Officer, Admin). Includes `readOnly`, `verifiedCorrection`, `recordHash` (SHA-256 of the record without the hash).
+- `GET /tasks/:ref` now also returns `issues`, `grievances`, `correctiveActions`, `escalations`, `closing` (contract §4 bundle, added to the existing response).
+- Protected endpoint inventory guard (`auth-scope-issue.test.js`): 86.
+
+Bugs found and fixed during this module:
+- A regex written as `/\\s/g` (matched a literal backslash) was accepted by CI. Fixed in commit `Count only non-space characters…` and covered by a test (`a b` is refused).
+- Earlier: the lifecycle test used scheme code `TLC`, which is not in the enum. Now `VBGRAMG`.
+
+## Decisions (so the next session does not reverse them)
+
+1. **Contract stages map onto the seeded workflow stage keys.** Review and verification use `validation`, correction uses `evidence`, closed uses `complete`. All three seeded schemes (`VBGRAMG`, `JJM`, `SBMG`) have these keys. The new routes do not use the workflow's allowed-transition table; they check the stage exists in the pinned version and enforce the contract's state machine in `server/services/taskReview.js` and `server/services/taskClosure.js`.
+2. **Reviewer scope.** Supervisor review, verification and close actions need the same scheme and jurisdiction, not assignment to the task. Reason: only the assigned user can submit evidence, so an assignment-only rule would make approval by anyone else impossible. Read scope for `GET /tasks/:ref` and the other existing routes is unchanged (the auth-scope test still asserts it).
+3. **Non-self rule:** the reviewer can't be the submitter of the evidence or correction under review (403).
+4. **Issue ids for review rejections:** `ISS-####` from the `issue-code` counter (base 1000). Issues created by the older `POST /issues` keep `KS-YYYY-XXXXXXXX`.
+5. **Issue status edges:** contract routes set issue status directly and write the timeline. They do not go through the configured `issueTransitions`, because those are role-restricted to Officer/Admin and the Supervisor must act. The legacy `/issues/:id/*` routes still enforce the configured edges. Revisit if the workflow builder adds per-role issue edges.
+6. **Evidence upload shape:** the contract says `photos` (array) and `location: {lat,lng,accuracyM}`. The branch accepts one file `photo` plus top-level `lat`, `lng`, `remarks`, `capturedAt`, `perceptualHash`. This is a **deviation** until module 2 (GridFS, multi-photo). Record in the adapter when module 10 is done.
+7. **Status and advance routes are kept.** Callers still on them: root `src/services/http/adapters.js` (~line 711, ~921), `client/src/modules/tasks/pages/SupervisorDashboard.jsx:119`, `client/src/modules/tasks/pages/TaskDetail.jsx:58,68`, `server/test/integration/auth-scope-issue.test.js`. Also `POST /issues/evidence/:id/decision` (legacy evidence decision) still exists beside the contract review routes, so there are two review paths. Remove the legacy ones when the UI moves.
+8. **Corrective-action status `pending` renamed to `assigned`** in the server, seed, and `IssueCenter.jsx`.
 
 ## Outstanding (in order)
 
-1. **Task lifecycle on contract semantics.** One shared engine in `server/services/taskLifecycle.js`. Done: `assign`, `start` (above). Still to do: `POST /tasks/:ref/review/start|review/approve|review/reject|verification/verify|verification/reject|close|evidence` and `GET /tasks/:ref/verification|close-checklist|closure-record|closure-record.csv|closure-record.pdf|evidence|evidence-rules|audit`. Old `advanceTask` and `/status` and `/advance` routes are kept because these still call them: root `src/services/http/adapters.js` (lines ~711, ~921), `client/src/modules/tasks/pages/SupervisorDashboard.jsx:119`, `client/src/modules/tasks/pages/TaskDetail.jsx:58,68`, `server/test/integration/auth-scope-issue.test.js`. Remove them only after those callers move.
-2. **Evidence and GridFS.** `POST /evidence/validate`, `GET /photos/:photoId`. Photos currently use multer on disk (`server/middleware/upload.js`). Move to GridFS.
-3. **Review, issues, corrective actions.** `POST /issues/:ref/{comments,corrective-actions,reassign,resolve}`, `GET /corrective-actions`, `GET /corrective-actions/:ref`, `POST /grievances`. Current paths: `/issues/corrective-actions/...`.
-4. **SLA and escalations.** `GET /escalations`, `POST /escalations/:id/resolve`.
-5. **Verification and closure** (contract `close-checklist`, `closure-record*`; part of item 1 above).
-6. **Audit, reports, notifications.** `GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/summary|admin-overview|export.csv|export.pdf`. Notifications: contract uses `POST /notifications/:id/read` and `POST /notifications/read-all`; server uses `PATCH`.
-7. **Workflow builder.** `GET /workflows/builder`, `POST /workflows/drafts`, `PUT /workflows/draft`, `POST /workflows/validate`, `POST /workflows/publish`.
-8. **Offline sync and drafts.** `GET /sync/queue`, `POST /sync/queue/:id/retry`, `POST /sync/queue/sync`, `GET|PUT /drafts/:key`, `POST /drafts/:key/discard`.
-9. **Demo routes.** `GET /demo/state`, `POST /demo/offline`, `POST /demo/advance-time`, `POST /demo/fail-next-upload`, `POST /demo/reset`.
-10. **Adapters.** `src/services/http/adapters.js` must call the contract paths once the server routes exist.
-11. **README** for run, test and seed, including the CI replica-set setup.
-
-## Latest changes (branch `arena/2d6a3f4c-y-is-this-project`)
-
-- **Task codes and assign/start routes** are in CI (see Completed).
-- **CI failure fixed:** the lifecycle test used scheme code `TLC`, which is not in the enum (`VBGRAMG`, `JJM`, `SBMG`). It now uses `VBGRAMG`.
-- **Inventory guard** `auth-scope-issue.test.js` count moved 70 to 72 for the two new routes.
-- **Not yet done in this module:** review, verification, closure, evidence routes and the contract `GET` views. Module 1 is Partial.
-
-## Earlier changes (branch `arena/16c0fb89-y-is-this-project`, PR #34 merged)
-
-- **Browser failure (PR #33) root cause:** not a login 500. The CI log's "500" is the browser test's own simulated dashboard failure (`client/tests/e2e/permission-matrix.browser.mjs`). The real failure was the Admin permission matrix page, which hard-coded a resource list without `me`, so the test waiting for the "Me" heading timed out. The page now takes its resource rows from the server response.
-- **Reproduction test:** `server/test/unit/permission-matrix-shape.test.js` asserts every role exposes every server resource, including `me`.
-- **Checks:** PR #34 `KarmaSetu quality gates` (including browser tests): success. Server suite on this branch: 111 pass, 0 fail, 0 skipped.
-- **PR #33** was already merged (merge commit `3f31718`) before this turn, so it could not be kept open.
-- **CI trigger:** the server-tests workflow now runs on every `arena/**` branch.
-
-## Not started in this turn
-
-- Review, verification, closure, evidence routes (item 1, remaining part). Modules 2 to 11 are not started.
+1. **Module 2, evidence and GridFS (next).** `POST /evidence/validate` (pre-check of rules, no write). `GET /photos/:photoId` returns `{ dataUrl, ... }`. Move photo storage from `server/middleware/upload.js` (multer on disk, files in `server/uploads/`) to GridFS. Affected code: `evidence.controller.js` (`submitEvidence`, `getEvidenceFile`), `correctiveEvidence.controller.js`, `taskReview.controller.js` (`submitTaskEvidence`), the tests in `report-and-upload.test.js` and `auth-scope-issue.test.js`. Then accept `photos` (array) per contract, keeping the single `photo` field working. Add DB tests for each.
+2. Module 3: `POST /issues/:ref/comments|corrective-actions|reassign|resolve`, `GET /corrective-actions`, `GET /corrective-actions/:ref`, `POST /grievances`. Keep the legacy `/issues/:id/*` routes until the UI moves.
+3. Module 4: escalations (`GET /escalations`, `POST /escalations/:id/resolve`). The SLA monitor exists in `server/services/slaMonitor.js`.
+4. Module 6: `GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/summary|admin-overview|export.csv|export.pdf`, notifications `POST /notifications/:id/read` and `POST /notifications/read-all` (contract uses POST; server uses PATCH today).
+5. Module 7: workflow builder endpoints.
+6. Module 8: offline sync and drafts.
+7. Module 9: demo routes.
+8. Module 10: adapters in `src/services/http/adapters.js` for every contract path, and the client screens for module 1 (they still call the legacy `/status`, `/advance` routes and the old evidence decision route).
+9. Module 11: README (run, test, seed, CI replica set).
 
 ## Not verified / not in scope now
 
-- Deployment (Vercel, Render) and Atlas integration: pending, for you.
-- `docs/reports/*` still record the older route counts (56/57). They are historical reports and were not rewritten.
+- Browser testing, Vercel and Render deployment, real Atlas: code and config only, pending the user. Not marked Done.
+- `docs/reports/*` still record the older route counts. They are historical reports and were not rewritten.
+- Not run in this session: `npm run build` for the client, the browser tests. Run them before the final PR for the whole build.
