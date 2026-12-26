@@ -197,13 +197,21 @@ Bugs found and fixed during this module:
 - CI: PR #52 merged to `main` after `verify` and `server-tests` went green. Two earlier failures were real: a 500 from casting an `$in` scope filter (fixed), and a browser race in reading rows before the refetch (fixed by waiting on the response).
 - Not done on this screen: 1280 px check is in the browser block only at 1440 px (the 390 px check is covered). Retry for a failed list load is not browser-tested.
 
+## Officer create-task (spec screen 7): what was built (PR #54)
+
+- Page: `client/src/modules/tasks/pages/CreateTask.jsx` at `/officer/tasks/new`. Options from `GET /api/tasks/meta/options`. Options failure shows an error with Retry (was a toast and an empty form). Empty scheme list shows a message. Server field errors map to inputs (`worksite.name` to `worksiteName`, `worksite.lat` to `lat`, and so on). Non-field errors (403, 409) show inline as well as in a toast.
+- Server `POST /api/tasks`: malformed `scheme` or `assignedTo` ID returns 422 with a field error (was a 500 from `findById`). Invalid `deadline` returns 422.
+- Contract shape in use: body `{ title, description?, scheme, worksite: { name, lat, lng }, assignedTo, priority?, deadline?, externalRefs? }`. The §4 table row for `POST /tasks` still lists `village`/`workerId` and is stale. The code follows the row in use by the rest of the app. Error envelope: top-level `errors: [{ field, message }]` next to `message` (not `details.errors`).
+- Tests: `server/test/integration/task-create.test.js` (DB-gated: valid create at first stage, malformed IDs 422, invalid deadline 422, per-field missing-input errors, Worker 403). Browser block in `permission-matrix.browser.mjs`: client validation, create lands on the task, server field error mapped, 403 inline, options failure with Retry, no overflow at 390 px and 1280 px.
+- Test lesson recorded: cookie-authenticated POSTs need an allowed `Origin` (CSRF guard). API tests send POSTs with Bearer. A global `PermissionMatrix` record left by `auth-scope-issue.test.js` can deny Officer access, so DB tests that depend on it save, clear and restore it.
+- CI: PR #54 merged after `verify` and `server-tests` went green.
+
 ## Session status (branch arena/4da60e2d-y-is-this-project): NOT COMPLETE
 
-Done: Admin screens (earlier PRs), Officer dashboard (PR #52).
+Done: Admin screens (earlier PRs), Officer dashboard (PR #52), Officer create-task (PR #54).
 Not done, in the order of the user's plan:
-1. Officer create-task form (spec screen 7, `/officer/tasks/new`, `CreateTask.jsx`). Next exact step: wire it to `POST /api/tasks`, show 422 `details.errors` per field, add loading and error states, add a browser block at 390 px and 1280 px.
-2. Remaining Officer screens (issue and evidence views reached from the dashboard) to check against the contract.
-3. Worker screens (online and offline, retry), Supervisor screens, Account page and demo panel.
+1. Remaining Officer screens (issue and evidence views reached from the dashboard) to check against the contract. Next exact step: open `/officer/tasks/:id` and the issue centre as Officer at 390 px and 1280 px, list each control and its contract route, and add a browser block for any dead button.
+2. Worker screens (online and offline, retry), Supervisor screens, Account page and demo panel.
 4. Full end-to-end workflow test in HTTP and mock mode, then the whole-app review (every bug with a test), then README and `.env.example`.
 Not verified in this session: DB-gated tests run only in CI (no MongoDB in the sandbox). Atlas and Vercel/Render deployment are the user's; nothing here is marked deployed. Creating a `develop` branch was not possible in an earlier pinned session, so none is claimed.
 
