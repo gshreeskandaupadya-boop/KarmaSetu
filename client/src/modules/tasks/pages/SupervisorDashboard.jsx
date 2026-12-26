@@ -116,7 +116,7 @@ export default function SupervisorDashboard() {
   const startWork = async (task) => {
     setBusyId(task._id);
     try {
-      await api.patch(`/tasks/${task._id}/status`, { status: 'in_progress' });
+      await api.post(`/tasks/${task._id}/start`, {});
       success('Task moved to in progress');
       await reload();
     } catch (err) {

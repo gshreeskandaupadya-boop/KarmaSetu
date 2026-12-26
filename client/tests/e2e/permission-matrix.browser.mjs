@@ -355,6 +355,41 @@ try {
   }
   await createPage.close();
 
+  // Task detail actions. Worker starts an assigned task (contract POST /tasks/:ref/start);
+  // Officer edits the priority (PATCH /tasks/:ref) and adds a comment; both widths checked.
+  const workerDetail = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await login(workerDetail, 'Worker');
+  const undatedRef = (await authorizedJson(workerDetail, '/api/tasks?q=Undated%20task')).body.data.items[0]._id;
+  await workerDetail.goto(`${webBase}/worker/tasks/${undatedRef}`);
+  await workerDetail.getByRole('heading', { name: 'Undated task' }).waitFor();
+  const startRequest = workerDetail.waitForResponse((r) => r.url().endsWith(`/api/tasks/${undatedRef}/start`) && r.request().method() === 'POST');
+  await workerDetail.getByRole('button', { name: 'Start work' }).click();
+  assert.equal((await startRequest).status(), 200, 'Start work uses POST /tasks/:ref/start');
+  await workerDetail.getByRole('link', { name: 'Submit evidence' }).first().waitFor();
+  assert.equal(await workerDetail.getByRole('button', { name: 'Start work' }).count(), 0, 'Start work is removed once the task is in progress');
+  assert.equal((await authorizedJson(workerDetail, `/api/tasks/${undatedRef}`)).body.data.task.status, 'in_progress');
+  await workerDetail.close();
+
+  const officerDetail = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await login(officerDetail, 'Officer');
+  const urgentRef = (await authorizedJson(officerDetail, '/api/tasks?q=Urgent%20task')).body.data.items[0]._id;
+  await officerDetail.goto(`${webBase}/officer/tasks/${urgentRef}`);
+  await officerDetail.getByRole('heading', { name: 'Urgent task' }).waitFor();
+  await officerDetail.getByRole('button', { name: 'Edit task' }).click();
+  await officerDetail.getByLabel('Priority').selectOption('high');
+  await officerDetail.getByRole('button', { name: 'Save changes' }).click();
+  await officerDetail.getByText('Task updated').waitFor();
+  assert.equal((await authorizedJson(officerDetail, `/api/tasks/${urgentRef}`)).body.data.task.priority, 'high', 'Edit saves the priority');
+  await officerDetail.getByLabel('Task comment').fill('Browser comment from the Officer');
+  await officerDetail.getByRole('button', { name: 'Add' }).click();
+  await officerDetail.getByText('Browser comment from the Officer').waitFor();
+  for (const width of [390, 1280]) {
+    await officerDetail.setViewportSize({ width, height: 844 });
+    await officerDetail.getByRole('heading', { name: 'Urgent task' }).waitFor();
+    assert.equal(await officerDetail.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `task detail has no horizontal overflow at ${width} px`);
+  }
+  await officerDetail.close();
+
   // Workflow builder (spec screen 5). Publish stays disabled until Validate passes,
   // an empty checklist is refused, an edit after validation needs validating again,
   // and publishing makes the next version live. Phone width has no horizontal overflow.

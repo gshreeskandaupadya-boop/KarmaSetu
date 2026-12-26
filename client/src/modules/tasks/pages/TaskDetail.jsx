@@ -73,7 +73,7 @@ export default function TaskDetail({ basePath = '/officer/tasks', backTo = '/off
   const startWork = async () => {
     setBusy(true);
     try {
-      await api.patch(`/tasks/${id}/status`, { status: 'in_progress' });
+      await api.post(`/tasks/${id}/start`, {});
       success('Task moved to in progress');
       await load();
     } catch (err) {
