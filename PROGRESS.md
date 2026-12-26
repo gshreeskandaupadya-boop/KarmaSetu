@@ -254,6 +254,12 @@ Not verified here: browser tests and DB-gated tests run only in GitHub Actions (
 
 Still NOT DONE (client has no code for these): Supervisor review and reject dialog, account page, demo panel, browser checks at 390 px and 1280 px for Worker and Supervisor screens, end-to-end workflow test, whole-app review, README and `.env.example`.
 
+## Supervisor review and demo panel (PRs #67, #68): what was built
+
+- PR #67: `/supervisor/:id/review` (spec screen 11). Start review → checklist (workflow items, default 3) → Approve enabled only when every item is ticked, or Return for correction (dialog: reason ≥3 chars, category, severity, 1–168 h, default 72 h, assignee is the current task assignee). Own evidence is blocked. Unit tests: `client/tests/unit/review-rules.test.mjs`.
+- PR #68: Admin demo panel on the Admin dashboard. Uses `/demo/state`, `/demo/offline`, `/demo/advance-time` (24 h), `/demo/fail-next-upload`, `/demo/reset`. Renders nothing when the server returns 404 (demo tools off). The account page already exists (`ProfileSettings`, `PasswordSettings`) and is not re-checked in a browser.
+- Not verified: browser layout at 390 px and 1280 px for these screens (no Chrome in sandbox); end-to-end test; whole-app review; README and `.env.example`.
+
 ## Earlier session status (branch arena/4da60e2d-y-is-this-project): NOT COMPLETE
 
 Done: Admin screens (earlier PRs), Officer dashboard (PR #52), Officer create-task (PR #54).
