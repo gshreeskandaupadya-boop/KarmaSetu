@@ -3,14 +3,41 @@ const AuditLog = require('../models/AuditLog');
 const AuditAnchor = require('../models/AuditAnchor');
 const { verifyAuditChain, createAnchor, verifyAnchor } = require('../services/auditChain');
 const { ok, created, fail, asyncHandler } = require('../utils/response');
+const Task = require('../models/Task');
+const Issue = require('../models/Issue');
+const Evidence = require('../models/Evidence');
+const CorrectiveAction = require('../models/CorrectiveAction');
+const { taskScopeFilter } = require('../middleware/scope');
+const { resolveViewTask } = require('./taskReview.controller');
 
 function boundedInt(value, fallback, maximum) {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, maximum) : fallback;
 }
 
+/**
+ * Officers see only the audit entries about their own task scope (tasks, issues,
+ * evidence, corrective actions, and anything that names a visible task). Admins see all.
+ */
+async function officerScopeFilter(user) {
+  const taskIds = (await Task.find(taskScopeFilter(user)).distinct('_id')).map(String);
+  const issueIds = (await Issue.find({ task: { $in: taskIds } }).distinct('_id')).map(String);
+  const evidenceIds = (await Evidence.find({ task: { $in: taskIds } }).distinct('_id')).map(String);
+  const actionIds = (await CorrectiveAction.find({ issue: { $in: issueIds } }).distinct('_id')).map(String);
+  return {
+    $or: [
+      { entityType: 'Task', entityId: { $in: taskIds } },
+      { entityType: 'Issue', entityId: { $in: issueIds } },
+      { entityType: 'Evidence', entityId: { $in: evidenceIds } },
+      { entityType: 'CorrectiveAction', entityId: { $in: actionIds } },
+      { 'payload.task': { $in: taskIds } },
+    ],
+  };
+}
+
 const listAudit = asyncHandler(async (req, res) => {
   const filter = {};
+  if (req.user.role !== 'Admin') Object.assign(filter, await officerScopeFilter(req.user));
   if (req.query.entityType) filter.entityType = String(req.query.entityType).slice(0, 80);
   if (req.query.entityId) filter.entityId = String(req.query.entityId).slice(0, 120);
   if (req.query.action) filter.action = String(req.query.action).slice(0, 100);
@@ -27,6 +54,38 @@ const listAudit = asyncHandler(async (req, res) => {
     AuditLog.countDocuments(filter),
   ]);
   return ok(res, { entries: entries.map((entry) => ({ ...entry, actorName: entry.actor?.name || entry.actorName || 'System' })), pagination: { page, limit, total, pages: Math.ceil(total / limit) } }, 'Audit entries');
+});
+
+/** GET /api/audit/verify — whole-chain check. Wording is "tamper-evident", never "tamper-proof". */
+const verifyChainHandler = asyncHandler(async (req, res) => {
+  const result = await verifyAuditChain();
+  const message = result.valid
+    ? `Tamper-evident: ${result.checked} audit entries checked, hash chain intact`
+    : `Chain check failed at sequence ${result.firstInvalidSequence} (${result.reason})`;
+  return ok(res, { valid: result.valid, checked: result.checked, message, ...(result.valid ? {} : { firstInvalidSequence: result.firstInvalidSequence, reason: result.reason }) }, message);
+});
+
+/** GET /api/tasks/:id/audit — audit entries for one task and its issues, evidence and corrective actions. */
+const getTaskAudit = asyncHandler(async (req, res) => {
+  const task = await resolveViewTask(req, res);
+  if (!task) return undefined;
+  const taskId = String(task._id);
+  const issueIds = (await Issue.find({ task: task._id }).distinct('_id')).map(String);
+  const evidenceIds = (await Evidence.find({ task: task._id }).distinct('_id')).map(String);
+  const actionIds = (await CorrectiveAction.find({ issue: { $in: issueIds } }).distinct('_id')).map(String);
+  const entries = await AuditLog.find({
+    $or: [
+      { entityType: 'Task', entityId: taskId },
+      { entityType: 'Issue', entityId: { $in: issueIds } },
+      { entityType: 'Evidence', entityId: { $in: evidenceIds } },
+      { entityType: 'CorrectiveAction', entityId: { $in: actionIds } },
+      { 'payload.task': taskId },
+    ],
+  }).sort({ sequence: -1 }).limit(300).populate('actor', 'name role').lean();
+  return ok(res, {
+    task: { _id: task._id, code: task.code, title: task.title },
+    entries: entries.map((entry) => ({ ...entry, actorName: entry.actor?.name || entry.actorName || 'System' })),
+  }, 'Task audit');
 });
 
 const getChain = asyncHandler(async (req, res) => {
@@ -61,4 +120,4 @@ const verifyAnchorHandler = asyncHandler(async (req, res) => {
   return ok(res, result, result.valid ? 'Anchor verified against the audit chain' : 'Anchor verification failed');
 });
 
-module.exports = { listAudit, getChain, getAuditDetail, listAnchors, createAnchorHandler, verifyAnchorHandler };
+module.exports = { listAudit, verifyChainHandler, getTaskAudit, getChain, getAuditDetail, listAnchors, createAnchorHandler, verifyAnchorHandler };
