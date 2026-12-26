@@ -406,7 +406,8 @@ try {
   await issuePage.getByRole('button', { name: 'Add comment' }).click();
   await issuePage.getByText('Comment: Browser issue comment').waitFor();
   await issuePage.getByRole('button', { name: 'Resolve issue' }).click();
-  await issuePage.getByText('Issue resolved').waitFor();
+  // 'Issue resolved' also appears as a timeline entry, so match the toast only.
+  await issuePage.getByRole('status').getByText('Issue resolved', { exact: true }).waitFor();
   // The toast appears before the issue reloads, so wait for the button to leave the DOM.
   await issuePage.getByRole('button', { name: 'Resolve issue' }).waitFor({ state: 'detached' });
   for (const width of [390, 1280]) {
