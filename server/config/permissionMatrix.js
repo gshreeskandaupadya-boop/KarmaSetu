@@ -45,8 +45,9 @@ function defaultMatrix() {
 // follows the schemes grant (read for every role) and needs no new matrix entry.
 // /photos serves evidence photos, so it follows the evidence grant (scope is checked per photo).
 // /grievances are issues of type grievance, so they follow the issues grant.
-// drafts are private to each user (same grant as the profile page); sync queue follows evidence submission.
-const RESOURCE_ALIASES = { villages: 'schemes', photos: 'evidence', grievances: 'issues', escalations: 'issues', 'corrective-actions': 'correctiveActions', drafts: 'me', sync: 'evidence' };
+// drafts are private to each user (same grant as the profile page); sync queue follows evidence submission;
+// demo tools are Admin tooling, governed by the Admin-only permissions resource (present in every stored matrix).
+const RESOURCE_ALIASES = { villages: 'schemes', photos: 'evidence', grievances: 'issues', escalations: 'issues', 'corrective-actions': 'correctiveActions', drafts: 'me', sync: 'evidence', demo: 'permissions' };
 
 function permissionTarget(pathname, method) {
   const segments = String(pathname || '').split('/').filter(Boolean);

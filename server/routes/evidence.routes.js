@@ -1,4 +1,5 @@
 const express = require('express');
+const { offlineGate, failNextUploadGate } = require('../middleware/demoGates');
 const { authenticate } = require('../middleware/auth');
 const { requireRole } = require('../middleware/role');
 const { singlePhoto } = require('../middleware/upload');
@@ -14,7 +15,8 @@ const router = express.Router();
 
 router.use(authenticate);
 
-router.post('/', requireRole('Supervisor', 'Worker'), singlePhoto('photo'), submitEvidence);
+// Demo gates: simulated offline and the one-shot upload failure apply to online submissions only.
+router.post('/', requireRole('Supervisor', 'Worker'), offlineGate, failNextUploadGate, singlePhoto('photo'), submitEvidence);
 // Pre-check only: same rules as submit, nothing is written.
 router.post('/validate', requireRole('Supervisor', 'Worker'), singlePhoto('photo'), validateEvidence);
 router.get('/file/:id', requireRole('Supervisor', 'Officer', 'Admin', 'Worker'), getEvidenceFile);

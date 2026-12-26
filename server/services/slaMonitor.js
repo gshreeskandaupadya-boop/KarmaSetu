@@ -1,3 +1,4 @@
+const { clockNow } = require('./demoState');
 const Task = require('../models/Task');
 const Issue = require('../models/Issue');
 const { appendAudit, createAnchorIfStale } = require('./auditChain');
@@ -104,7 +105,10 @@ function startSlaMonitor({ intervalMs = 60000 } = {}) {
   // Only an explicitly enabled monitor mutates the database. It is enabled
   // when the API process is started; independent replicas should designate
   // one monitor instance to avoid duplicate work (notification keys dedupe).
-  timer = setInterval(() => processOverdue().catch((err) => console.error('[karmasetu] SLA monitor failed:', err.message)), intervalMs);
+  // The timer runs on the simulated clock so advance-time and the scheduled scan agree.
+  timer = setInterval(() => clockNow()
+    .then((now) => processOverdue(now))
+    .catch((err) => console.error('[karmasetu] SLA monitor failed:', err.message)), intervalMs);
   timer.unref?.();
   return timer;
 }
