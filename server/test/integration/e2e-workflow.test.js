@@ -40,6 +40,7 @@ let CorrectiveAction;
 let WorkflowDefinition;
 let Notification;
 let LoginAttemptBucket;
+let AuditLog;
 let scheme;
 const tokens = {};
 const userIds = {};
@@ -119,6 +120,7 @@ before(async (context) => {
   WorkflowDefinition = require('../../models/WorkflowDefinition');
   Notification = require('../../models/Notification');
   LoginAttemptBucket = require('../../models/LoginAttemptBucket');
+  AuditLog = require('../../models/AuditLog');
   await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
   await Promise.all([User.init(), Task.init(), Evidence.init(), Issue.init(), CorrectiveAction.init(), WorkflowDefinition.init()]);
   await cleanup();
@@ -270,7 +272,18 @@ test('the full workflow runs end to end over HTTP and every step is audited', { 
   // 13. Audit: the chain verifies, and this task's history shows the steps.
   const chain = await request(app).get('/api/audit/verify').set('Authorization', `Bearer ${admin}`);
   assert.equal(chain.status, 200, chain.text);
-  assert.equal(chain.body.data.valid, true, chain.body.data.message);
+  if (!chain.body.data.valid) {
+    // Show the row that does not verify, so the cause is visible in the CI annotation.
+    const { computeHash } = require('../../services/auditChain');
+    const bad = await AuditLog.findOne({ sequence: chain.body.data.firstInvalidSequence }).lean();
+    const recomputed = bad && computeHash(bad);
+    assert.fail(`audit chain broke: ${JSON.stringify({
+      reason: chain.body.data.reason, sequence: chain.body.data.firstInvalidSequence,
+      action: bad?.action, entityType: bad?.entityType, entityId: bad?.entityId, actor: bad?.actor,
+      timestamp: bad?.timestamp, payload: bad?.payload, prevHash: bad?.prevHash,
+      storedHash: bad?.hash, recomputedHash: recomputed,
+    })}`);
+  }
   const trail = await request(app).get(`/api/tasks/${code}/audit`).set('Authorization', `Bearer ${tokens.officer}`);
   assert.equal(trail.status, 200, trail.text);
   const actions = trail.body.data.entries.map((row) => row.action);
