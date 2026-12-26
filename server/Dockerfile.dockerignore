@@ -1,0 +1,15 @@
+# Build-context exclusions for server/Dockerfile (BuildKit reads this file
+# because it sits next to the Dockerfile with the same name + .dockerignore).
+**/node_modules
+.git
+**/.env
+**/.env.*
+*.log
+.DS_Store
+client
+src
+docs
+reference-materials
+*/frontend
+server/uploads/*
+!server/uploads/.gitkeep

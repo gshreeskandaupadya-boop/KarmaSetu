@@ -1,10 +1,10 @@
-# Member B — Tasks and field work (assignment, worker portal, evidence upload, offline queue, supervisor queue)
+# Member B — Tasks, worker screens, evidence, offline, supervisor dashboard
 
-This folder is Member B's part of the KarmaSetu code. The full per-file owner table is in `MEMBERS.md` at the repo root.
+This folder holds Member B's code. The full per-file owner table is in `MEMBERS.md` at the repo root.
 
 - `frontend/` — pages, layouts, services and mock engine for the root React app (`src/main.jsx` mounts it).
 - `client/` — modules auto-loaded by the client app (`client/src/App.jsx`).
-- `server/member-b/` — Express routes, controllers, models and services for this member (kept inside `server/` so the server's dependencies, Dockerfile and CI build keep working).
+- `server/` — Express routes, controllers, models and services for this member. The API entry is `server/server.js`; routes here are mounted automatically by `server/app.js`.
 
 ## Files in this folder
 
@@ -41,12 +41,13 @@ This folder is Member B's part of the KarmaSetu code. The full per-file owner ta
 - `B/client/modules/tasks/routes.jsx`
 - `B/client/modules/tasks/utils/format.js`
 
-### server/member-b/
-- `server/member-b/controllers/evidence.controller.js`
-- `server/member-b/controllers/task.controller.js`
-- `server/member-b/middleware/upload.js`
-- `server/member-b/models/Evidence.js`
-- `server/member-b/models/Task.js`
-- `server/member-b/models/TaskComment.js`
-- `server/member-b/routes/evidence.routes.js`
-- `server/member-b/routes/task.routes.js`
+### server/
+- `B/server/controllers/evidence.controller.js`
+- `B/server/controllers/task.controller.js`
+- `B/server/middleware/upload.js`
+- `B/server/models/Evidence.js`
+- `B/server/models/Task.js`
+- `B/server/models/TaskComment.js`
+- `B/server/package.json`
+- `B/server/routes/evidence.routes.js`
+- `B/server/routes/task.routes.js`

@@ -1,10 +1,10 @@
-# Member A — Core (auth, roles, schemas, workflow, admin, shared UI, API contract)
+# Member A — Core (login, roles, database, workflow, admin, shared UI)
 
-This folder is Member A's part of the KarmaSetu code. The full per-file owner table is in `MEMBERS.md` at the repo root.
+This folder holds Member A's code. The full per-file owner table is in `MEMBERS.md` at the repo root.
 
 - `frontend/` — pages, layouts, services and mock engine for the root React app (`src/main.jsx` mounts it).
 - `client/` — modules auto-loaded by the client app (`client/src/App.jsx`).
-- `server/member-a/` — Express routes, controllers, models and services for this member (kept inside `server/` so the server's dependencies, Dockerfile and CI build keep working).
+- `server/` — Express routes, controllers, models and services for this member. The API entry is `server/server.js`; routes here are mounted automatically by `server/app.js`.
 
 ## Files in this folder
 
@@ -63,36 +63,38 @@ This folder is Member A's part of the KarmaSetu code. The full per-file owner ta
 - `A/client/modules/auth/pages/ProfileSettings.jsx`
 - `A/client/modules/auth/routes.jsx`
 
-### server/member-a/
-- `server/member-a/config/corsPolicy.js`
-- `server/member-a/config/db.js`
-- `server/member-a/config/permissionMatrix.js`
-- `server/member-a/config/security.js`
-- `server/member-a/config/trustProxy.js`
-- `server/member-a/controllers/account.controller.js`
-- `server/member-a/controllers/auth.controller.js`
-- `server/member-a/controllers/permissionMatrix.controller.js`
-- `server/member-a/controllers/scheme.controller.js`
-- `server/member-a/controllers/user.controller.js`
-- `server/member-a/controllers/workflow.controller.js`
-- `server/member-a/middleware/auth.js`
-- `server/member-a/middleware/csrf.js`
-- `server/member-a/middleware/loginRateLimit.js`
-- `server/member-a/middleware/permissionMatrix.js`
-- `server/member-a/middleware/role.js`
-- `server/member-a/middleware/scope.js`
-- `server/member-a/models/LoginAttemptBucket.js`
-- `server/member-a/models/PermissionMatrix.js`
-- `server/member-a/models/Scheme.js`
-- `server/member-a/models/Session.js`
-- `server/member-a/models/User.js`
-- `server/member-a/models/WorkflowDefinition.js`
-- `server/member-a/routes/auth.routes.js`
-- `server/member-a/routes/me.routes.js`
-- `server/member-a/routes/permissionMatrix.routes.js`
-- `server/member-a/routes/scheme.routes.js`
-- `server/member-a/routes/user.routes.js`
-- `server/member-a/routes/workflow.routes.js`
-- `server/member-a/services/workflowEngine.js`
-- `server/member-a/utils/account.js`
-- `server/member-a/utils/response.js`
+### server/
+- `A/server/config/corsPolicy.js`
+- `A/server/config/db.js`
+- `A/server/config/permissionMatrix.js`
+- `A/server/config/security.js`
+- `A/server/config/trustProxy.js`
+- `A/server/controllers/account.controller.js`
+- `A/server/controllers/auth.controller.js`
+- `A/server/controllers/permissionMatrix.controller.js`
+- `A/server/controllers/scheme.controller.js`
+- `A/server/controllers/user.controller.js`
+- `A/server/controllers/workflow.controller.js`
+- `A/server/middleware/auth.js`
+- `A/server/middleware/csrf.js`
+- `A/server/middleware/loginRateLimit.js`
+- `A/server/middleware/permissionMatrix.js`
+- `A/server/middleware/role.js`
+- `A/server/middleware/scope.js`
+- `A/server/models/LoginAttemptBucket.js`
+- `A/server/models/PermissionMatrix.js`
+- `A/server/models/Scheme.js`
+- `A/server/models/Session.js`
+- `A/server/models/User.js`
+- `A/server/models/WorkflowDefinition.js`
+- `A/server/package.json`
+- `A/server/routes/auth.routes.js`
+- `A/server/routes/me.routes.js`
+- `A/server/routes/permissionMatrix.routes.js`
+- `A/server/routes/scheme.routes.js`
+- `A/server/routes/user.routes.js`
+- `A/server/routes/workflow.routes.js`
+- `A/server/scripts/create-admin.js`
+- `A/server/services/workflowEngine.js`
+- `A/server/utils/account.js`
+- `A/server/utils/response.js`
