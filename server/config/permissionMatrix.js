@@ -13,7 +13,7 @@ const DEFAULT_GRANTS = {
   Officer: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read'],
     issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update', 'create'], reports: ['read'],
-    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'], correctiveActions: ['read'],
+    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'], correctiveActions: ['read'], audit: ['read'],
   },
   Supervisor: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],

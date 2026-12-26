@@ -100,4 +100,7 @@ const getAdminOverview = asyncHandler(async (req, res) => {
 const exportCsvByQuery = (req, res, next) => { req.params.type = String(req.query.type || 'tasks'); return exportCsv(req, res, next); };
 const exportPdfByQuery = (req, res, next) => { req.params.type = String(req.query.type || 'tasks'); return exportPdf(req, res, next); };
 
-module.exports = { exportCsv: exportReport('csv'), exportPdf: exportReport('pdf'), getReportSummary, getAdminOverview, exportCsvByQuery, exportPdfByQuery };
+const exportCsv = exportReport('csv');
+const exportPdf = exportReport('pdf');
+
+module.exports = { exportCsv, exportPdf, getReportSummary, getAdminOverview, exportCsvByQuery, exportPdfByQuery };

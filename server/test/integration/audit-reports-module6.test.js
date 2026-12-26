@@ -289,7 +289,7 @@ test('contract exports return CSV and PDF with attachment headers; unknown types
 });
 
 test('notifications can be marked read with POST (contract) and unknown ids are 404', { skip: !canRun }, async () => {
-  const item = await Notification.create({ user: users.officer._id, type: 'issue', title: 'Test item', message: 'Read me', dedupeKey: `ar-test-${Date.now()}` });
+  const item = await Notification.create({ user: users.officer._id, type: 'escalation', title: 'Test item', message: 'Read me', dedupeKey: `ar-test-${Date.now()}` });
   const one = await request(app).post(`/api/notifications/${item._id}/read`).set('Authorization', `Bearer ${tokens.officer}`).send({});
   assert.equal(one.status, 200, one.text);
   const missing = await request(app).post(`/api/notifications/${new mongoose.Types.ObjectId()}/read`).set('Authorization', `Bearer ${tokens.officer}`).send({});
