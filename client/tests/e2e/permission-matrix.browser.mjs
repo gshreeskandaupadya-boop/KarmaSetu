@@ -243,6 +243,43 @@ try {
   assert.equal(chainApi.status, 200);
   await adminPage.getByText(chainApi.body.data.valid ? 'Chain intact' : 'Integrity failure', { exact: true }).waitFor();
 
+  // Workflow builder (spec screen 5). Publish stays disabled until Validate passes,
+  // an empty checklist is refused, an edit after validation needs validating again,
+  // and publishing makes the next version live. Phone width has no horizontal overflow.
+  await adminPage.goto(`${webBase}/admin/workflows`);
+  await adminPage.getByRole('heading', { name: 'Workflow builder' }).waitFor();
+  const schemeCatalogueForBuilder = await authorizedJson(adminPage, '/api/schemes/admin');
+  const jjmId = String(schemeCatalogueForBuilder.body.data.find((item) => item.code === 'JJM')._id);
+  await adminPage.getByLabel('Scheme').selectOption(jjmId);
+  await adminPage.getByLabel('Time limit (hours)').waitFor();
+  const liveBefore = (await authorizedJson(adminPage, `/api/workflows/builder?schemeId=${jjmId}`)).body.data;
+  const publishButton = adminPage.getByRole('button', { name: 'Publish new version' });
+  assert.equal(await publishButton.isDisabled(), true, 'publish is disabled before validation');
+  await adminPage.getByLabel(/One item per line/).fill('');
+  await adminPage.getByRole('button', { name: 'Validate' }).click();
+  await adminPage.getByText('This workflow cannot be published yet.').waitFor();
+  assert.equal(await publishButton.isDisabled(), true, 'an incomplete workflow cannot be published');
+  await adminPage.getByLabel(/One item per line/).fill('Photos show the completed road\nWorker name is recorded');
+  await adminPage.getByRole('button', { name: 'Validate' }).click();
+  await adminPage.getByText('Valid. You can publish this version.').waitFor();
+  assert.equal(await publishButton.isEnabled(), true, 'a valid workflow can be published');
+  await adminPage.getByLabel('Time limit (hours)').fill('30');
+  assert.equal(await publishButton.isDisabled(), true, 'an edit after validation requires validating again');
+  await adminPage.getByRole('button', { name: 'Validate' }).click();
+  await adminPage.getByText('Valid. You can publish this version.').waitFor();
+  const publishResponsePromise = adminPage.waitForResponse((response) => response.url().endsWith('/api/workflows/publish') && response.request().method() === 'POST');
+  await publishButton.click();
+  const publishResponse = await publishResponsePromise;
+  assert.equal(publishResponse.status(), 201, await publishResponse.text());
+  await adminPage.getByRole('status').filter({ hasText: 'Running tasks keep their old version' }).waitFor();
+  const liveAfter = (await authorizedJson(adminPage, `/api/workflows/builder?schemeId=${jjmId}`)).body.data;
+  assert.equal(liveAfter.liveVersion, liveBefore.nextVersion, 'publishing makes the next version live');
+  assert.equal(liveAfter.stages.find((stage) => stage.key === 'assigned').slaHours, 30, 'the published time limit is stored');
+  await adminPage.setViewportSize({ width: 390, height: 844 });
+  await adminPage.getByRole('heading', { name: 'Workflow builder' }).waitFor();
+  assert.equal(await adminPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'workflow builder has no horizontal overflow at phone width');
+  await adminPage.setViewportSize({ width: 1440, height: 1000 });
+
   await adminPage.getByRole('link', { name: 'Permission Matrix' }).click();
   await adminPage.getByRole('heading', { name: 'Role permission matrix' }).waitFor();
 
