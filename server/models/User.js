@@ -42,6 +42,9 @@ const userSchema = new Schema(
     phone: { type: String, trim: true, maxlength: 20, default: '' },
     language: { type: String, enum: ['en', 'kn', 'hi'], default: 'en' },
     isActive: { type: Boolean, default: true },
+    // Per-account sign-in lockout (config/lockout.js). Reset on success and on unlock.
+    failedLoginCount: { type: Number, default: 0, min: 0 },
+    lockedUntil: { type: Date, default: null },
     // Password-reset workflow (Module 1). Only the hash is stored; the raw
     // token is never persisted. Email delivery is optional (see auth
     // controller) — without a provider the token is logged in dev only.

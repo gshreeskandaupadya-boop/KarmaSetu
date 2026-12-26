@@ -1,5 +1,7 @@
 'use strict';
 
+const { isLocked } = require('../config/lockout');
+
 /**
  * Self-service account (`/api/me`) rules for the Express backend.
  * Mirrors `src/services/shared/accountRules.js` in the Vite app so the mock
@@ -99,6 +101,7 @@ function scopeLabelFor(user = {}) {
 
 function accountStatus(user = {}) {
   if (user.isActive === false) return { status: 'inactive', statusLabel: 'Deactivated' };
+  if (isLocked(user)) return { status: 'locked', statusLabel: 'Locked' };
   return { status: 'active', statusLabel: 'Active' };
 }
 

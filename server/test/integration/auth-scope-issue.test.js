@@ -5,7 +5,9 @@ const path = require('node:path');
 const { ROLES, ACTIONS, RESOURCES, defaultMatrix, permissionTarget } = require('../../config/permissionMatrix');
 
 const routeModules = fs.readdirSync(path.resolve(__dirname, '../../routes'))
-  .filter((file) => file.endsWith('.routes.js'))
+  // public.routes.js is the single deliberate unauthenticated exemption (QR status
+  // lookups); route-permission-matrix.test.js covers it separately.
+  .filter((file) => file.endsWith('.routes.js') && file !== 'public.routes.js')
   .sort()
   .map((file) => ({ file, ...require(path.resolve(__dirname, '../../routes', file)) }));
 
@@ -223,7 +225,9 @@ test('API requires authentication and rejects invalid bearer tokens', { skip: !c
 test('every mounted protected endpoint enforces authentication, route roles, and its persisted resource permission', { skip: !canRun }, async () => {
   const PermissionMatrix = require('../../models/PermissionMatrix');
   const routes = inventoryRoutes().filter((route) => !(route.method === 'POST' && route.routePath === '/api/auth/login'));
-  assert.equal(routes.length, 56, 'update the authorization report and this executable inventory when mounted endpoints change');
+  // 70 protected method-route pairs (71 mounted, minus the public login route).
+  // Update this count and the authorization report when mounted endpoints change.
+  assert.equal(routes.length, 70, 'update the authorization report and this executable inventory when mounted endpoints change');
   const previous = await PermissionMatrix.findById(PermissionMatrix.GLOBAL_ID).lean();
   const tokens = { Admin: adminToken, Officer: officerToken, Supervisor: supervisorToken, Worker: token };
   const allowAll = defaultMatrix();
@@ -1278,6 +1282,8 @@ test('valid task edits and reassignment enforce the task jurisdiction and preser
     jurisdiction: worker.jurisdiction,
     assignedTo: worker._id,
     assignedBy: officer._id,
+    // Mirrors createTask, which records the initial assignment.
+    assignmentHistory: [{ assignedTo: worker._id, assignedBy: officer._id, note: 'Initial assignment' }],
     status: 'assigned',
     currentStage: { key: 'assignment', label: 'Assigned' },
     workflow: activeWorkflow._id,

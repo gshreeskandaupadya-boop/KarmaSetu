@@ -11,6 +11,9 @@ const LEASE_NAME = 'sla-monitor';
 const LEASE_MS = 10 * 60 * 1000;
 
 async function acquireLease(now = new Date(), owner = randomUUID()) {
+  // The unique index on `name` is what makes the lease exclusive. Wait for the
+  // index build to finish so a fresh database cannot race past it.
+  await SlaMonitorLease.init();
   const expiresAt = new Date(now.getTime() + LEASE_MS);
   const claimed = await SlaMonitorLease.updateOne(
     { name: LEASE_NAME, expiresAt: { $lte: now } },

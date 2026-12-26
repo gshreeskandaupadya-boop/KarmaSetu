@@ -11,6 +11,7 @@ const {
   setUserStatus,
   resetUserPassword,
   anonymizeUser,
+  unlockUser,
 } = require('../controllers/user.controller');
 
 const router = express.Router();
@@ -24,6 +25,7 @@ router.post('/', requireRole('Admin'), createUser);
 router.patch('/:id', requireRole('Admin'), updateAdminUser);
 router.patch('/:id/status', requireRole('Admin'), setUserStatus);
 router.patch('/:id/password', requireRole('Admin'), resetUserPassword);
+router.post('/:id/unlock', requireRole('Admin'), unlockUser);
 // Erasure: irreversibly anonymize a departed user's personal data.
 router.post('/:id/anonymize', requireRole('Admin'), anonymizeUser);
 router.get('/:id', requireRole('Admin', 'Officer'), getUserById);

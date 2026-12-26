@@ -1,0 +1,127 @@
+name: Server tests (branch)
+
+# Runs the full server suite, including the MongoDB-backed tests, on every push
+# to this working branch. Browser tests are intentionally not run here.
+on:
+  push:
+    branches: [arena/0a4c6a95-y-is-this-project]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  server-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # A disposable CI-only database. The name must end in _test; the test
+      # suite refuses to run destructive setup against any other name.
+      KARMASETU_TEST_MONGO_URI: mongodb://127.0.0.1:27017/karmasetu_ci_test?replicaSet=rs0&directConnection=true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Generate a per-run JWT secret (never stored in the repository)
+        run: echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Install server dependencies
+        run: npm --prefix server ci
+
+      - name: Start MongoDB 7 as a single-node replica set
+        run: |
+          docker run -d --name karmasetu-mongo -p 27017:27017 mongo:7.0 --replSet rs0 --bind_ip_all
+          for i in $(seq 1 30); do
+            if docker exec karmasetu-mongo mongod --version >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+
+      - name: Initiate replica set and wait for PRIMARY
+        working-directory: server
+        run: |
+          node <<'NODE'
+          const mongoose = require('mongoose');
+          (async () => {
+            const conn = await mongoose.createConnection(
+              'mongodb://127.0.0.1:27017/admin?directConnection=true',
+              { serverSelectionTimeoutMS: 20000 }
+            ).asPromise();
+            const admin = conn.db.admin();
+            try {
+              await admin.command({
+                replSetInitiate: { _id: 'rs0', members: [{ _id: 0, host: '127.0.0.1:27017' }] },
+              });
+            } catch (err) {
+              if (!/already initialized/i.test(err.message)) throw err;
+            }
+            for (let i = 0; i < 60; i += 1) {
+              const status = await admin.command({ replSetGetStatus: 1 });
+              if (status.members?.some((m) => m.stateStr === 'PRIMARY')) {
+                console.log('replica set PRIMARY ready');
+                await conn.close();
+                return;
+              }
+              await new Promise((resolve) => setTimeout(resolve, 1000));
+            }
+            throw new Error('replica set did not reach PRIMARY');
+          })().catch((err) => { console.error(err); process.exit(1); });
+          NODE
+
+      - name: Syntax check
+        run: npm --prefix server run check
+
+      - name: Run server tests
+        id: tests
+        run: |
+          set +e
+          npm --prefix server test > server-test.log 2>&1
+          status=$?
+          cat server-test.log
+          {
+            echo '## Server test results'
+            echo '```'
+            grep -E '^# (tests|pass|fail|skipped|todo|cancelled)|^not ok' server-test.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+      - name: Publish failure details as annotations
+        if: failure()
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const log = fs.readFileSync('server-test.log', 'utf8');
+          const lines = log.split(/\r?\n/);
+          const escape = (v) => v.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+          const failures = [];
+          for (let i = 0; i < lines.length; i += 1) {
+            if (!/^\s*not ok \d+ - /.test(lines[i])) continue;
+            const detail = lines.slice(i, Math.min(i + 25, lines.length)).join('\n');
+            failures.push(detail);
+          }
+          if (!failures.length) failures.push(log.slice(-4000));
+          for (const [index, text] of failures.entries()) {
+            console.log('::error title=Server test failure ' + (index + 1) + '::' + escape(text.slice(0, 3500)));
+          }
+          NODE
+      - name: Publish test totals as a notice
+        if: always()
+        run: |
+          if [ -f server-test.log ]; then
+            totals=$(grep -E '^# (tests|pass|fail|skipped|todo|cancelled) ' server-test.log | tr '\n' ' ')
+            echo "::notice title=Server test totals::$totals"
+          else
+            echo '::notice title=Server test totals::no log produced'
+          fi
+      - name: Upload server test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-test-log
+          path: server-test.log
+          if-no-files-found: ignore

@@ -4,7 +4,7 @@ const request = require('supertest');
 const app = require('../../app');
 const { ALLOWED_VILLAGES } = require('../../config/villages');
 const { listVillages } = require('../../controllers/village.controller');
-const { isPermissionAllowed, ROLES } = require('../../config/permissionMatrix');
+const { isPermissionAllowed, permissionTarget, ROLES } = require('../../config/permissionMatrix');
 
 function fakeRes() {
   return {
@@ -41,14 +41,18 @@ test('GET /api/villages without a token is rejected with 401 (no database needed
   assert.equal(res.body.success, false);
 });
 
-test('a stored matrix saved before villages existed still grants read to every role', () => {
-  const oldStored = { Admin: {}, Officer: {}, Supervisor: {}, Worker: {} };
+test('GET /api/villages is governed by the schemes read grant for every role', () => {
+  assert.deepEqual(permissionTarget('/api/villages', 'GET'), { resource: 'schemes', action: 'read' });
+  const grant = { Admin: { schemes: { read: true } } };
+  assert.equal(isPermissionAllowed(grant, 'Admin', 'schemes', 'read'), true);
+  const defaults = Object.fromEntries(ROLES.map((role) => [role, {}]));
+  // A matrix with no schemes entry must fail closed, not fall back to defaults.
   for (const role of ROLES) {
-    assert.equal(isPermissionAllowed(oldStored, role, 'villages', 'read'), true, role);
+    assert.equal(isPermissionAllowed(defaults, role, permissionTarget('/api/villages', 'GET').resource, 'read'), false, role);
   }
 });
 
-test('an explicit stored denial is still honoured', () => {
-  const stored = { Worker: { villages: { read: false } } };
-  assert.equal(isPermissionAllowed(stored, 'Worker', 'villages', 'read'), false);
+test('an explicit stored denial for schemes read blocks the villages route', () => {
+  const stored = { Worker: { schemes: { read: false } } };
+  assert.equal(isPermissionAllowed(stored, 'Worker', permissionTarget('/api/villages', 'GET').resource, 'read'), false);
 });

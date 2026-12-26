@@ -7,6 +7,7 @@ const Session = require('../models/Session');
 const { ok, created, fail, asyncHandler } = require('../utils/response');
 const { scopeFilter, sameJurisdiction, taskScopeFilter, schemeIds } = require('../middleware/scope');
 const { logAudit } = require('../utils/audit');
+const { isLocked } = require('../config/lockout');
 
 const ROLE_QUERY = { supervisor: 'Supervisor', officer: 'Officer', admin: 'Admin', worker: 'Worker' };
 const publicShape = (user, includeEmail = false, visibleSchemeIds = null) => {
@@ -261,4 +262,18 @@ const getMySummary = asyncHandler(async (req, res) => {
   return ok(res, { byStatus, total: counted.reduce((sum, row) => sum + row.count, 0) });
 });
 
-module.exports = { listUsers, getUserById, getMySummary, createUser, updateOwnProfile, updateAdminUser, setUserStatus, resetUserPassword, anonymizeUser };
+/** POST /api/users/:id/unlock — Admin clears a sign-in lock and the failed-attempt count. */
+const unlockUser = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'User not found');
+  const user = await User.findById(req.params.id);
+  if (!user) return fail(res, 404, 'User not found');
+  const wasLocked = isLocked(user);
+  const previousFailures = user.failedLoginCount || 0;
+  user.failedLoginCount = 0;
+  user.lockedUntil = null;
+  await user.save();
+  await logAudit('user.unlock', 'User', user._id, { wasLocked, previousFailedLoginCount: previousFailures }, req.user);
+  return ok(res, publicShape(user, true), 'User unlocked');
+});
+
+module.exports = { listUsers, getUserById, getMySummary, createUser, updateOwnProfile, updateAdminUser, setUserStatus, resetUserPassword, anonymizeUser, unlockUser };
