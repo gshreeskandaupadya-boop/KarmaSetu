@@ -22,7 +22,7 @@ Module numbers follow the order in this file's history. Status: **Done** = serve
 | # | Module | Status |
 |---|---|---|
 | 1 | Task lifecycle: assign, start, review, reject, correction, verification, close, evidence, GET views | **Done (server)**. Frontend adapters and screens not yet moved to these routes. |
-| 2 | Evidence and GridFS: `POST /evidence/validate`, `GET /photos/:photoId`, photos to GridFS | **Done (server), CI pending on the branch head.** Frontend adapters for these routes are in module 10. |
+| 2 | Evidence and GridFS: `POST /evidence/validate`, `GET /photos/:photoId`, photos to GridFS | **Done (server).** Server tests 143/143 green on `e38e407` (run in `Server tests (branch)`). `KarmaSetu quality gates` still fails at the browser step, as on `main`. Frontend adapters for these routes are in module 10. |
 | 3 | Issues and corrective actions (`POST /issues/:ref/...`, `GET /corrective-actions/:ref`, `POST /grievances`) | Partial. Legacy `/issues/:id/*` routes exist, contract `:ref` routes do not. |
 | 4 | SLA and escalations (`GET /escalations`, `POST /escalations/:id/resolve`) | Missing. |
 | 5 | Verification and closure | Done as part of module 1. |
@@ -34,6 +34,8 @@ Module numbers follow the order in this file's history. Status: **Done** = serve
 | 11 | README (run, test, seed, CI replica set) | Missing. |
 
 ## Module 2 (evidence and GridFS): what was built
+
+CI: `Server tests (branch)` green on `e38e407`, 143/143. Browser step of `KarmaSetu quality gates` red, pre-existing on `main` (see Step 1 notes).
 
 - Photos are stored in GridFS (bucket `photos`) by `server/services/photoStore.js`. Nothing is written to `server/uploads/` any more. Multer uses memory storage (`server/middleware/upload.js`).
 - `POST /api/evidence` and `POST /api/tasks/:id/evidence` accept `photos` (up to 5) or the single `photo` field. The first photo is `storageKey`, the rest are `extraPhotoKeys`. The corrective-evidence upload and the correction service also write to GridFS.
