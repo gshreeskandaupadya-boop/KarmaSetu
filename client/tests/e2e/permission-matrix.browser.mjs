@@ -455,7 +455,10 @@ try {
   await scopedRow().getByText('Active', { exact: true }).waitFor();
   assert.equal((await authorizedJson(adminPage, `/api/users/${createdWorker.id}`)).body.data.isActive, true, 'cancelling the confirmation must not deactivate the account');
   adminPage.once('dialog', (dialog) => dialog.accept());
+  const deactivateResponsePromise = adminPage.waitForResponse((response) => response.url().endsWith(`/api/users/${createdWorker.id}/status`) && response.request().method() === 'PATCH');
   await scopedRow().getByRole('button', { name: 'Deactivate' }).click();
+  const deactivateResponse = await deactivateResponsePromise;
+  assert.equal(deactivateResponse.status(), 200, `deactivate must succeed: ${await deactivateResponse.text()}`);
   await adminPage.getByRole('status').filter({ hasText: 'Account deactivated' }).waitFor();
   await scopedRow().getByText('Inactive', { exact: true }).waitFor();
   await scopedRow().getByRole('button', { name: 'Activate' }).click();
