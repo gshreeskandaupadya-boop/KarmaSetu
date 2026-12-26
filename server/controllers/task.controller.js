@@ -7,6 +7,7 @@ const TaskComment = require('../models/TaskComment');
 const { ok, created, fail, asyncHandler } = require('../utils/response');
 const { logAudit } = require('../utils/audit');
 const { taskScopeFilter, canAccessTask, sameJurisdiction, schemeIds } = require('../middleware/scope');
+const { startTaskWork, assignTask, findTaskByRef } = require('../services/taskLifecycle');
 const { resolveTransition } = require('../services/workflowEngine');
 const { notifyUser } = require('../services/notificationService');
 
@@ -198,7 +199,9 @@ const listTasks = asyncHandler(async (req, res) => {
 
 /** GET /api/tasks/:id — detail + evidence, scoped by role/jurisdiction. */
 const getTask = asyncHandler(async (req, res) => {
-  const task = await populateTask(Task.findById(req.params.id)).lean();
+  const found = await findTaskByRef(req.params.id);
+  if (!found) return fail(res, 404, 'Task not found');
+  const task = await populateTask(Task.findById(found._id)).lean();
   if (!task) return fail(res, 404, 'Task not found');
   if (!canAccessTask(req.user, task)) return fail(res, 403, 'This task is outside your scope');
 
@@ -354,27 +357,41 @@ const updateStatus = asyncHandler(async (req, res) => {
   if (status !== 'in_progress') {
     return fail(res, 422, 'Task state changes must follow the active workflow; this endpoint only starts assigned work');
   }
-  const task = await Task.findById(req.params.id);
+  const task = await findTaskByRef(req.params.id);
   if (!task) return fail(res, 404, 'Task not found');
   if (!canAccessTask(req.user, task)) return fail(res, 403, 'This task is outside your scope');
-  if (['Supervisor', 'Worker'].includes(req.user.role) && String(task.assignedTo) !== String(req.user._id)) {
-    return fail(res, 403, 'Only the assigned supervisor can start this task');
-  }
-  if (task.status !== 'assigned') return fail(res, 422, 'Only an assigned task can be started');
-
   try {
-    const workflow = task.workflow ? await WorkflowDefinition.findById(task.workflow).lean() : null;
-    if (!workflow || workflow.version !== task.workflowVersion) return fail(res, 409, 'The task workflow version is unavailable');
-    const firstStage = workflow.stages.find((stage) => stage.key === task.currentStage?.key);
-    const nextStage = workflow.stages.slice().sort((a, b) => a.order - b.order).find((stage) => stage.order > (firstStage?.order ?? -1));
-    if (!nextStage) return fail(res, 422, 'No start-work transition is configured');
-    const { stage } = await resolveTransition(task, { to: nextStage.key, role: req.user.role, note });
-    const previous = task.status;
-    task.status = 'in_progress';
-    task.currentStage = { key: stage.key, label: stage.label };
-    task.statusHistory.push({ status: 'in_progress', stageKey: stage.key, by: req.user._id, note: String(note).slice(0, 300) || 'Work started' });
-    await task.save();
-    await logAudit('task.status.update', 'Task', task._id, { from: previous, to: task.status, stage: stage.key }, req.user);
+    await startTaskWork(task, req.user, note);
+    const full = await populateTask(Task.findById(task._id));
+    return ok(res, full, 'Task started');
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    throw err;
+  }
+});
+
+/** POST /api/tasks/:id/assign — contract §3 (`:ref` is the task code). Officer or Admin. */
+const assignTaskByRef = asyncHandler(async (req, res) => {
+  const task = await findTaskByRef(req.params.id);
+  if (!task) return fail(res, 404, 'Task not found');
+  if (!canAccessTask(req.user, task)) return fail(res, 403, 'This task is outside your scope');
+  try {
+    await assignTask(task, req.user, req.body?.workerId, req.body?.note);
+    const full = await populateTask(Task.findById(task._id));
+    return ok(res, full, 'Task assigned');
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    throw err;
+  }
+});
+
+/** POST /api/tasks/:id/start — contract §3 (`:ref` is the task code). Assigned user only. */
+const startTaskByRef = asyncHandler(async (req, res) => {
+  const task = await findTaskByRef(req.params.id);
+  if (!task) return fail(res, 404, 'Task not found');
+  if (!canAccessTask(req.user, task)) return fail(res, 403, 'This task is outside your scope');
+  try {
+    await startTaskWork(task, req.user, req.body?.note || '');
     const full = await populateTask(Task.findById(task._id));
     return ok(res, full, 'Task started');
   } catch (err) {
@@ -433,4 +450,4 @@ const addTaskComment = asyncHandler(async (req, res) => {
   return created(res, populated, 'Comment added');
 });
 
-module.exports = { createTask, listTasks, getTask, updateTask, advanceTask, updateStatus, getFormOptions, addTaskComment, buildTaskTextFilter };
+module.exports = { createTask, listTasks, getTask, updateTask, advanceTask, updateStatus, assignTaskByRef, startTaskByRef, getFormOptions, addTaskComment, buildTaskTextFilter };

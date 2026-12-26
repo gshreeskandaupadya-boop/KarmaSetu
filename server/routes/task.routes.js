@@ -8,6 +8,8 @@ const {
   updateTask,
   advanceTask,
   updateStatus,
+  assignTaskByRef,
+  startTaskByRef,
   getFormOptions,
   addTaskComment,
 } = require('../controllers/task.controller');
@@ -25,6 +27,9 @@ router.post('/:id/comments', addTaskComment);
 router.get('/:id', getTask);
 router.patch('/:id', requireRole('Officer', 'Admin'), updateTask);
 router.patch('/:id/status', requireRole('Supervisor', 'Worker', 'Officer', 'Admin'), updateStatus);
+// Contract §3 task lifecycle (`:id` accepts the task code, e.g. KS-1042).
+router.post('/:id/assign', requireRole('Officer', 'Admin'), assignTaskByRef);
+router.post('/:id/start', requireRole('Supervisor', 'Worker', 'Officer', 'Admin'), startTaskByRef);
 router.patch('/:id/advance', requireRole('Supervisor', 'Officer', 'Admin'), advanceTask);
 
 module.exports = { router, basePath: '/tasks' };

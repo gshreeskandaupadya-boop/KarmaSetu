@@ -2,6 +2,10 @@ const crypto = require('node:crypto');
 const mongoose = require('mongoose');
 
 const { Schema } = mongoose;
+const Counter = require('./Counter');
+
+/** Human task reference used by the contract (`:ref`), e.g. KS-1042. */
+const TASK_CODE_BASE = 1000;
 
 /**
  * Task lifecycle statuses. The first three preserve Phase I behaviour;
@@ -24,6 +28,7 @@ const worksiteSchema = new Schema(
 
 const taskSchema = new Schema(
   {
+    code: { type: String, trim: true, unique: true, sparse: true, index: true },
     title: { type: String, required: true, trim: true },
     description: { type: String, trim: true, default: '' },
     scheme: { type: Schema.Types.ObjectId, ref: 'Scheme', required: true, index: true },
@@ -109,7 +114,13 @@ taskSchema.index({ 'externalRefs.nmmsRef': 1 });
 taskSchema.index({ 'externalRefs.eShramRef': 1 });
 taskSchema.index({ 'externalRefs.misRef': 1 });
 
+// Assign the next KS-#### code atomically when a task is first saved.
+taskSchema.pre('validate', async function assignTaskCode() {
+  if (this.isNew && !this.code) this.code = `KS-${TASK_CODE_BASE + (await Counter.next('task-code'))}`;
+});
+
 taskSchema.statics.TASK_STATUS = TASK_STATUS;
 taskSchema.statics.PRIORITIES = PRIORITIES;
+taskSchema.statics.TASK_CODE_BASE = TASK_CODE_BASE;
 
 module.exports = mongoose.model('Task', taskSchema);
