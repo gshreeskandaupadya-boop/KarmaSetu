@@ -271,6 +271,8 @@ test('rejection can reassign correction to another in-scope worker, and refuses 
   await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.officer}`).send({});
   const shortReason = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ reason: '  a ' });
   assert.equal(shortReason.status, 422);
+  const spacedReason = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ reason: 'a b' });
+  assert.equal(spacedReason.status, 422, 'spaces do not count toward the 3-character minimum');
   const badSeverity = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ reason: 'Not enough detail', severity: 'urgent-ish' });
   assert.equal(badSeverity.status, 422);
   const badHours = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ reason: 'Not enough detail', hours: 0 });
