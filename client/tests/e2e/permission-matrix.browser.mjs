@@ -280,6 +280,75 @@ try {
   assert.equal(await officerDash.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'officer dashboard has no horizontal overflow at phone width');
   await officerDash.close();
 
+  // Officer create-task (spec screen 7): client validation, a real create that lands on the
+  // task, server field errors mapped to inputs, a non-field error shown inline, an options
+  // load failure with Retry, and no overflow at 390 px or 1280 px.
+  const createPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await login(createPage, 'Officer');
+  await createPage.goto(`${webBase}/officer/tasks/new`);
+  await createPage.getByRole('heading', { name: 'Assign a new task' }).waitFor();
+  await createPage.getByRole('button', { name: 'Create task' }).click();
+  await createPage.getByText('Title is required').waitFor();
+  await createPage.getByText('Select a scheme').waitFor();
+  await createPage.locator('#scheme').selectOption({ label: /JJM/ });
+  await createPage.locator('#title').fill('Browser created task');
+  await createPage.locator('#worksiteName').fill('Browser created site');
+  await createPage.locator('#lat').fill('12.95');
+  await createPage.locator('#lng').fill('77.65');
+  await createPage.locator('#assignedTo').selectOption({ label: /Worker One/ });
+  await createPage.locator('#deadline').fill('2099-01-15');
+  await createPage.getByRole('button', { name: 'Create task' }).click();
+  await createPage.waitForURL(/\/officer\/tasks\/[a-f0-9]{24}$|\/officer\/tasks\/KS-/);
+  await createPage.getByRole('heading', { name: 'Browser created task' }).first().waitFor();
+  const created = await authorizedJson(createPage, '/api/tasks?q=Browser%20created%20task');
+  assert.equal(created.status, 200);
+  assert.equal(created.body.data.items[0].currentStage.label, 'Assigned', 'the new task starts at the first workflow stage');
+
+  // Server field error lands beside the matching input.
+  await createPage.goto(`${webBase}/officer/tasks/new`);
+  await createPage.getByRole('heading', { name: 'Assign a new task' }).waitFor();
+  await createPage.route('**/api/tasks', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'Please correct the highlighted fields', errors: [{ field: 'worksite.lat', message: 'Latitude is outside the mapped area' }] }) });
+  });
+  await createPage.locator('#scheme').selectOption({ label: /JJM/ });
+  await createPage.locator('#title').fill('Server error task');
+  await createPage.locator('#worksiteName').fill('Server error site');
+  await createPage.locator('#lat').fill('12.95');
+  await createPage.locator('#lng').fill('77.65');
+  await createPage.locator('#assignedTo').selectOption({ label: /Worker One/ });
+  await createPage.getByRole('button', { name: 'Create task' }).click();
+  await createPage.locator('form').getByText('Latitude is outside the mapped area').waitFor();
+  await createPage.unroute('**/api/tasks');
+
+  // A non-field error (403) is shown inline, not only as a toast.
+  await createPage.route('**/api/tasks', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'That supervisor is outside your jurisdiction' }) });
+  });
+  await createPage.getByRole('button', { name: 'Create task' }).click();
+  await createPage.locator('form').getByText('That supervisor is outside your jurisdiction').waitFor();
+  await createPage.unroute('**/api/tasks');
+
+  // Options load failure shows an error with Retry, and Retry recovers the form.
+  await createPage.route('**/api/tasks/meta/options', async (route) => {
+    await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'Simulated options failure' }) });
+  });
+  await createPage.goto(`${webBase}/officer/tasks/new`);
+  await createPage.getByRole('alert').getByText(/Simulated options failure/).waitFor();
+  await createPage.unroute('**/api/tasks/meta/options');
+  await createPage.getByRole('button', { name: 'Retry' }).click();
+  await createPage.getByRole('heading', { name: 'Assign a new task' }).waitFor();
+  assert.equal(await createPage.locator('#scheme option', { hasText: 'JJM' }).count(), 1, 'Retry reloads the scheme list');
+
+  for (const width of [390, 1280]) {
+    await createPage.setViewportSize({ width, height: 844 });
+    await createPage.goto(`${webBase}/officer/tasks/new`);
+    await createPage.getByRole('heading', { name: 'Assign a new task' }).waitFor();
+    assert.equal(await createPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `create task has no horizontal overflow at ${width} px`);
+  }
+  await createPage.close();
+
   // Workflow builder (spec screen 5). Publish stays disabled until Validate passes,
   // an empty checklist is refused, an edit after validation needs validating again,
   // and publishing makes the next version live. Phone width has no horizontal overflow.

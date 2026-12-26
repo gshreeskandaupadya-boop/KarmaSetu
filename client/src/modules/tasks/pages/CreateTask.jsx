@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import api from '../../../api/axios';
@@ -19,6 +19,19 @@ const EMPTY_FORM = {
   eShramRef: '',
 };
 
+// Server field names (contract 422 errors) mapped to this form's input keys.
+const SERVER_FIELD_KEYS = {
+  title: 'title',
+  description: 'description',
+  scheme: 'scheme',
+  'worksite.name': 'worksiteName',
+  'worksite.lat': 'lat',
+  'worksite.lng': 'lng',
+  assignedTo: 'assignedTo',
+  priority: 'priority',
+  deadline: 'deadline',
+};
+
 export default function CreateTask() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -28,27 +41,28 @@ export default function CreateTask() {
 
   const [options, setOptions] = useState({ schemes: [], supervisors: [] });
   const [loadingOptions, setLoadingOptions] = useState(true);
+  const [optionsError, setOptionsError] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [locating, setLocating] = useState(false);
 
+  const loadOptions = useCallback(async () => {
+    setLoadingOptions(true);
+    setOptionsError('');
+    try {
+      const { data } = await api.get('/tasks/meta/options');
+      setOptions(data.data);
+    } catch (err) {
+      setOptionsError(err.message || 'Could not load schemes and supervisors');
+    } finally {
+      setLoadingOptions(false);
+    }
+  }, []);
+
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const { data } = await api.get('/tasks/meta/options');
-        if (!cancelled) setOptions(data.data);
-      } catch (err) {
-        if (!cancelled) toastError(err.message);
-      } finally {
-        if (!cancelled) setLoadingOptions(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [toastError]);
+    loadOptions();
+  }, [loadOptions]);
 
   const supervisors = options.supervisors.filter(
     (assignee) => !form.scheme || assignee.schemeIds.includes(form.scheme)
@@ -125,18 +139,37 @@ export default function CreateTask() {
       success(`Task created at stage “${data.data.currentStage?.label || 'Assignment'}”`);
       navigate(`${detailBase}/${data.data._id}`);
     } catch (err) {
-      toastError(err.message);
-      if (Array.isArray(err.errors)) {
-        setFieldErrors(
-          err.errors.reduce((acc, item) => ({ ...acc, [String(item.field).split('.').pop()]: item.message }), {})
-        );
-      }
+      const mapped = Array.isArray(err.errors)
+        ? err.errors.reduce((acc, item) => {
+            const key = SERVER_FIELD_KEYS[item.field];
+            if (key) acc[key] = item.message;
+            return acc;
+          }, {})
+        : {};
+      // Field errors show beside their inputs; anything else (403, 409, unknown field) shows inline and as a toast.
+      if (Object.keys(mapped).length === 0) mapped.form = err.message || 'Could not create the task';
+      setFieldErrors(mapped);
+      toastError(err.message || 'Could not create the task');
     } finally {
       setSubmitting(false);
     }
   };
 
   if (loadingOptions) return <Loader label="Loading schemes and supervisors…" />;
+
+  if (optionsError) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          <span>Schemes and supervisors could not be loaded: {optionsError}</span>
+          <button type="button" className="btn-secondary" onClick={loadOptions}>Retry</button>
+        </div>
+        <Link to={listPath} className="mt-4 inline-block text-sm font-semibold text-brand-700 hover:underline">
+          Back to {user?.role === 'Admin' ? 'all tasks' : 'the officer dashboard'}
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
@@ -206,6 +239,9 @@ export default function CreateTask() {
                 ))}
               </select>
               {fieldErrors.scheme && <p className="field-error">{fieldErrors.scheme}</p>}
+              {!options.schemes.length && (
+                <p className="mt-2 text-xs text-amber-700">No active schemes are open to your account. Ask an administrator to enable one.</p>
+              )}
             </div>
 
             <div>
