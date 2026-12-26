@@ -8,7 +8,7 @@ process.env.JWT_EXPIRES_IN ||= '1h';
 
 const PASSWORD = 'Lifecycle-Test-Password-1!';
 const EMAILS = ['tl.officer@example.test', 'tl.admin@example.test', 'tl.worker@example.test', 'tl.worker2@example.test', 'tl.outside@example.test'];
-const SCHEME_CODE = 'TLC';
+const SCHEME_CODE = 'VBGRAMG';
 let mongoose;
 let request;
 let app;
