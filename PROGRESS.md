@@ -220,11 +220,19 @@ Bugs found and fixed during this module:
 - Still legacy, no contract row: `POST /issues/:id/escalate` (Escalate button), `POST /issues/evidence/:id/decision|flag`, `POST /issues/corrective-actions/:id/evidence|submit|verify` (contract only lists the corrective-action create and reads). Keep until the contract has rows.
 - Tests: `server/test/integration/issue-contract-shape.test.js` (DB-gated: contract create, 422 without reason, comment 201, resolve 200 closed). Browser block: Officer registers, comments, resolves, 390 and 1280 px. Reassign is NOT browser-tested and NOT server-tested in this PR (no fixture for an eligible reviewer); gap to close.
 
+## Reassign tests and Worker audit (PR #60)
+
+- `server/test/integration/issue-reassign.test.js` (DB-gated): assignee list includes the eligible Officer and excludes the Worker; past `deadlineAt` 422; ineligible assignee 422; valid reassign sets `routedTo` and `slaDueAt`; repeat 409. This closes the reassign gap noted for PR #58.
+- Worker evidence upload audit (no code change yet):
+  - The client posts to legacy `POST /evidence` (`taskId`, flat `lat`/`lng`, `remarks`, `geoSource`, one `photo`). That route has `offlineGate` and `failNextUploadGate`, which the demo's offline and failed-upload retry steps depend on.
+  - Contract `POST /tasks/:ref/evidence` takes `{ photos, remark, location: { lat, lng, accuracyM }, phase, draftKey?, idempotencyKey? }`. The server route uses `singlePhoto('photo')` (one file, not `photos`) and has NO demo gates. Its handler `submitTaskEvidence` reads the body differently.
+  - Decision needed before moving the client: add `demoGate`-style failure and offline gates to the contract route, and accept `photos` (array) and `location`. Then move the client, and keep `/evidence` only if the demo still needs it.
+
 ## Session status (branch arena/4da60e2d-y-is-this-project): NOT COMPLETE
 
 Done: Admin screens (earlier PRs), Officer dashboard (PR #52), Officer create-task (PR #54).
 Not done, in the order of the user's plan:
-1. Remaining Officer screens (issue and evidence views reached from the dashboard) to check against the contract. Task detail controls are done (PR #56). Issue centre is done (PR #58), except reassign test gap. Next exact step: Worker screens, starting with the Worker task list and evidence upload, each control checked against its contract route at both widths. Old note: open the Officer issue centre (`/issues`, `IssueCenter.jsx`) at 390 px and 1280 px, list each control and its contract route (`POST /issues/:ref/...`, `POST /issues/:ref/resolve`, escalations), and add a browser block for any dead button or missing empty/error state.
+1. Remaining Officer screens (issue and evidence views reached from the dashboard) to check against the contract. Task detail controls are done (PR #56). Issue centre is done (PR #58), except reassign test gap. Next exact step: Worker evidence upload. Add the offline and failed-upload gates to `POST /tasks/:ref/evidence`, accept `photos` (array) and `location`, add DB tests for both, then move `EvidenceUpload.jsx` from `POST /evidence` to it and keep the browser offline and retry steps passing. Then check the Worker task list and offline sync at both widths. Old note: open the Officer issue centre (`/issues`, `IssueCenter.jsx`) at 390 px and 1280 px, list each control and its contract route (`POST /issues/:ref/...`, `POST /issues/:ref/resolve`, escalations), and add a browser block for any dead button or missing empty/error state.
 2. Worker screens (online and offline, retry), Supervisor screens, Account page and demo panel.
 4. Full end-to-end workflow test in HTTP and mock mode, then the whole-app review (every bug with a test), then README and `.env.example`.
 Not verified in this session: DB-gated tests run only in CI (no MongoDB in the sandbox). Atlas and Vercel/Render deployment are the user's; nothing here is marked deployed. Creating a `develop` branch was not possible in an earlier pinned session, so none is claimed.
