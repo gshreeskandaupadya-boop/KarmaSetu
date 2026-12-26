@@ -3,7 +3,7 @@ const ACTIONS = ['read', 'create', 'update', 'delete'];
 const RESOURCES = [
   'admin', 'audit', 'auth', 'correctiveActions', 'dashboard', 'evidence',
   'issues', 'me', 'notifications', 'permissions', 'reports', 'schemes', 'tasks',
-  'users', 'villages', 'workflows',
+  'users', 'workflows',
 ];
 
 // These are broad resource/method defaults; route-specific role gates and
@@ -13,17 +13,17 @@ const DEFAULT_GRANTS = {
   Officer: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read'],
     issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
-    schemes: ['read'], villages: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
+    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
   },
   Supervisor: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
     issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
-    schemes: ['read'], villages: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
+    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
   },
   Worker: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
     issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
-    schemes: ['read'], villages: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read']
+    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read']
   },
 };
 
@@ -40,19 +40,22 @@ function defaultMatrix() {
   ]));
 }
 
+// Reference data that is governed by an existing resource's grants.
+// /villages is the allowed-village list used by task and user forms, so it
+// follows the schemes grant (read for every role) and needs no new matrix entry.
+const RESOURCE_ALIASES = { villages: 'schemes' };
+
 function permissionTarget(pathname, method) {
   const segments = String(pathname || '').split('/').filter(Boolean);
-  const resource = segments[0] === 'api' ? segments[1] : segments[0];
+  const rawResource = segments[0] === 'api' ? segments[1] : segments[0];
+  const resource = RESOURCE_ALIASES[rawResource] || rawResource;
   const action = ({ GET: 'read', HEAD: 'read', OPTIONS: 'read', POST: 'create', PUT: 'update', PATCH: 'update', DELETE: 'delete' })[String(method || 'GET').toUpperCase()] || 'read';
   return { resource: RESOURCES.includes(resource) ? resource : 'admin', action };
 }
 
 function isPermissionAllowed(matrix, role, resource, action) {
-  // A stored matrix saved before a resource existed has no entry for it;
-  // fall back to the default grant instead of silently denying.
-  const stored = matrix?.[role]?.[resource]?.[action];
-  if (typeof stored === 'boolean') return stored;
-  return defaultMatrix()[role]?.[resource]?.[action] === true;
+  const policy = matrix || defaultMatrix();
+  return policy?.[role]?.[resource]?.[action] === true;
 }
 
 function normalizeMatrix(input) {
