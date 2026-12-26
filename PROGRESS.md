@@ -206,11 +206,17 @@ Bugs found and fixed during this module:
 - Test lesson recorded: cookie-authenticated POSTs need an allowed `Origin` (CSRF guard). API tests send POSTs with Bearer. A global `PermissionMatrix` record left by `auth-scope-issue.test.js` can deny Officer access, so DB tests that depend on it save, clear and restore it.
 - CI: PR #54 merged after `verify` and `server-tests` went green.
 
+## Task detail actions (PR #56)
+
+- Start work on task detail (`TaskDetail.jsx`) and the Supervisor list (`SupervisorDashboard.jsx`) now call contract `POST /tasks/:ref/start`. They used the legacy `PATCH /tasks/:id/status`. No client caller of `PATCH /status` is left. The server route stays, and `auth-scope-issue.test.js` still covers it.
+- Still on legacy routes with no contract row: `PATCH /tasks/:id/advance` (closure-stage advance), `POST /tasks/:id/comments`, and `PATCH /tasks/:id` (edit). Edit is used by the Officer and is covered by the browser test. Keep until a contract row exists.
+- Browser coverage: Worker starts "Undated task" through the UI and the status becomes in progress. Officer edits priority and adds a comment on "Urgent task". Both widths checked for overflow.
+
 ## Session status (branch arena/4da60e2d-y-is-this-project): NOT COMPLETE
 
 Done: Admin screens (earlier PRs), Officer dashboard (PR #52), Officer create-task (PR #54).
 Not done, in the order of the user's plan:
-1. Remaining Officer screens (issue and evidence views reached from the dashboard) to check against the contract. Next exact step: open `/officer/tasks/:id` and the issue centre as Officer at 390 px and 1280 px, list each control and its contract route, and add a browser block for any dead button.
+1. Remaining Officer screens (issue and evidence views reached from the dashboard) to check against the contract. Task detail controls are done (PR #56). Next exact step: open the Officer issue centre (`/issues`, `IssueCenter.jsx`) at 390 px and 1280 px, list each control and its contract route (`POST /issues/:ref/...`, `POST /issues/:ref/resolve`, escalations), and add a browser block for any dead button or missing empty/error state.
 2. Worker screens (online and offline, retry), Supervisor screens, Account page and demo panel.
 4. Full end-to-end workflow test in HTTP and mock mode, then the whole-app review (every bug with a test), then README and `.env.example`.
 Not verified in this session: DB-gated tests run only in CI (no MongoDB in the sandbox). Atlas and Vercel/Render deployment are the user's; nothing here is marked deployed. Creating a `develop` branch was not possible in an earlier pinned session, so none is claimed.
