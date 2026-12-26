@@ -22,7 +22,7 @@ const uploadCorrectiveEvidence = asyncHandler(async (req, res) => {
   // Evidence is mutable only while the action is awaiting work or has been
   // returned for rework. Once submitted or verified, preserve the submitted
   // evidence snapshot and require a rework decision before another upload.
-  if (!['pending', 'rejected'].includes(action.status)) {
+  if (!['assigned', 'rejected'].includes(action.status)) {
     cleanup();
     return fail(res, 409, 'Corrective-action evidence can only be changed before submission or after rework');
   }

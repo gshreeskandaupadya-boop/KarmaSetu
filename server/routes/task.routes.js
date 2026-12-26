@@ -14,6 +14,9 @@ const {
   addTaskComment,
 } = require('../controllers/task.controller');
 
+const { singlePhoto } = require('../middleware/upload');
+const { reviewStartByRef, reviewApproveByRef, reviewRejectByRef, submitTaskEvidence, listTaskEvidence, getTaskEvidenceRules, getVerification, verifyByRef, verificationRejectByRef, getCloseChecklist, closeByRef, getClosureRecord, getClosureRecordCsv, getClosureRecordPdf } = require('../controllers/taskReview.controller');
+
 const router = express.Router();
 
 router.use(authenticate);
@@ -31,5 +34,20 @@ router.patch('/:id/status', requireRole('Supervisor', 'Worker', 'Officer', 'Admi
 router.post('/:id/assign', requireRole('Officer', 'Admin'), assignTaskByRef);
 router.post('/:id/start', requireRole('Supervisor', 'Worker', 'Officer', 'Admin'), startTaskByRef);
 router.patch('/:id/advance', requireRole('Supervisor', 'Officer', 'Admin'), advanceTask);
+// Contract §4 review (`:id` is the task code). Reviewer scope is checked in the service.
+router.post('/:id/review/start', requireRole('Officer', 'Supervisor'), reviewStartByRef);
+router.post('/:id/review/approve', requireRole('Supervisor'), reviewApproveByRef);
+router.post('/:id/review/reject', requireRole('Supervisor'), reviewRejectByRef);
+router.get('/:id/verification', requireRole('Supervisor', 'Officer', 'Admin'), getVerification);
+router.post('/:id/verification/verify', requireRole('Supervisor'), verifyByRef);
+router.post('/:id/verification/reject', requireRole('Supervisor'), verificationRejectByRef);
+router.get('/:id/close-checklist', requireRole('Officer', 'Admin'), getCloseChecklist);
+router.post('/:id/close', requireRole('Officer'), closeByRef);
+router.get('/:id/closure-record', requireRole('Supervisor', 'Officer', 'Admin'), getClosureRecord);
+router.get('/:id/closure-record.csv', requireRole('Supervisor', 'Officer', 'Admin'), getClosureRecordCsv);
+router.get('/:id/closure-record.pdf', requireRole('Supervisor', 'Officer', 'Admin'), getClosureRecordPdf);
+router.get('/:id/evidence-rules', requireRole('Supervisor', 'Worker', 'Officer', 'Admin'), getTaskEvidenceRules);
+router.get('/:id/evidence', requireRole('Supervisor', 'Worker', 'Officer', 'Admin'), listTaskEvidence);
+router.post('/:id/evidence', requireRole('Supervisor', 'Worker'), singlePhoto('photo'), submitTaskEvidence);
 
 module.exports = { router, basePath: '/tasks' };
