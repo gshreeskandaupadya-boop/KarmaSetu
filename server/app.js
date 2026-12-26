@@ -41,11 +41,8 @@ app.use((req, res, next) => {
 app.use(require('./middleware/csrf').protectCookieRequests);
 
 /* -------------------------------------------------------------------------- */
-/* Static uploads (Multer writes here)                                        */
+/* Uploads: photos are kept in GridFS and served only through the authenticated, scope-checked API. */
 /* -------------------------------------------------------------------------- */
-const uploadsDir = path.join(__dirname, 'uploads');
-if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-// Uploaded evidence is served only through the authenticated, scope-checked API.
 
 /* -------------------------------------------------------------------------- */
 /* Auto-mounted routers: every routes/*.routes.js exports { router, basePath }*/

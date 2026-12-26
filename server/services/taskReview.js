@@ -24,7 +24,6 @@ const Counter = require('../models/Counter');
 const User = require('../models/User');
 const WorkflowDefinition = require('../models/WorkflowDefinition');
 const mongoose = require('mongoose');
-const fs = require('fs');
 const { notifyUser, notifyRoleInScope } = require('./notificationService');
 const { normalizeHash, findClosestDuplicate } = require('../utils/perceptualHash');
 const { logAudit } = require('../utils/audit');
@@ -32,6 +31,7 @@ const { getPinnedWorkflow } = require('./workflowEngine');
 const { TaskLifecycleError } = require('./taskLifecycle');
 const { canAccessTask, sameJurisdiction, schemeIds } = require('../middleware/scope');
 const { hasValidImageSignature } = require('../controllers/evidence.controller');
+const { savePhoto, deletePhoto } = require('./photoStore');
 
 const CORRECTION_HOURS_DEFAULT = 72;
 const CORRECTION_HOURS_MAX = 720;
@@ -254,8 +254,8 @@ function parseCoordinates(lat, lng) {
  * verification, and the task returns to review. The photo is removed if the request fails.
  */
 async function submitCorrection(task, actor, file, body = {}) {
-  const removeFile = () => { if (file?.path) fs.promises.unlink(file.path).catch(() => {}); };
   let stored = false;
+  let photoId = null;
   try {
     if (String(task.assignedTo) !== String(actor._id)) throw new TaskLifecycleError('Only the assigned user can submit correction evidence', 403);
     if (task.status !== 'in_progress' || task.currentStage?.key !== STAGES.evidence) {
@@ -286,12 +286,13 @@ async function submitCorrection(task, actor, file, body = {}) {
     }
 
     const evidenceId = new mongoose.Types.ObjectId();
+    photoId = await savePhoto(file.buffer, { filename: file.originalname, contentType: file.mimetype });
     const evidence = await Evidence.create({
       _id: evidenceId,
       task: task._id,
       submittedBy: actor._id,
       photoPath: `/api/evidence/file/${evidenceId}`,
-      storageKey: file.filename,
+      storageKey: String(photoId),
       originalName: file.originalname,
       mimeType: file.mimetype,
       sizeBytes: file.size,
@@ -315,6 +316,7 @@ async function submitCorrection(task, actor, file, body = {}) {
     );
     if (!submitted) {
       await Evidence.deleteOne({ _id: evidence._id });
+      await deletePhoto(photoId);
       throw new TaskLifecycleError('This corrective action has already been submitted', 409);
     }
     const issue = await Issue.findById(action.issue);
@@ -329,7 +331,7 @@ async function submitCorrection(task, actor, file, body = {}) {
     await notifyRoleInScope({ role: 'Supervisor', schemes: [task.scheme], jurisdiction: task.jurisdiction, notification: { type: 'verification', title: 'Correction ready for verification', message: issue.referenceNumber, entityType: 'Task', entityId: task._id, link: `/tasks/${task._id}`, dedupeKey: `verification:${action._id}:${submittedAt.getTime()}` } });
     return { evidence, correctiveAction: submitted, issue };
   } catch (err) {
-    if (!stored) removeFile();
+    if (!stored && photoId) await deletePhoto(photoId);
     throw err;
   }
 }

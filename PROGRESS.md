@@ -22,7 +22,7 @@ Module numbers follow the order in this file's history. Status: **Done** = serve
 | # | Module | Status |
 |---|---|---|
 | 1 | Task lifecycle: assign, start, review, reject, correction, verification, close, evidence, GET views | **Done (server)**. Frontend adapters and screens not yet moved to these routes. |
-| 2 | Evidence and GridFS: `POST /evidence/validate`, `GET /photos/:photoId`, photos to GridFS | **Not started.** Next. |
+| 2 | Evidence and GridFS: `POST /evidence/validate`, `GET /photos/:photoId`, photos to GridFS | **Done (server).** Server tests 143/143 green on `e38e407` (run in `Server tests (branch)`). `KarmaSetu quality gates` still fails at the browser step, as on `main`. Frontend adapters for these routes are in module 10. |
 | 3 | Issues and corrective actions (`POST /issues/:ref/...`, `GET /corrective-actions/:ref`, `POST /grievances`) | Partial. Legacy `/issues/:id/*` routes exist, contract `:ref` routes do not. |
 | 4 | SLA and escalations (`GET /escalations`, `POST /escalations/:id/resolve`) | Missing. |
 | 5 | Verification and closure | Done as part of module 1. |
@@ -32,6 +32,17 @@ Module numbers follow the order in this file's history. Status: **Done** = serve
 | 9 | Demo routes (`/demo/state|offline|advance-time|fail-next-upload|reset`) | Missing. |
 | 10 | Frontend HTTP adapters matching the contract | Missing for module 1 routes. |
 | 11 | README (run, test, seed, CI replica set) | Missing. |
+
+## Module 2 (evidence and GridFS): what was built
+
+CI: `Server tests (branch)` green on `e38e407`, 143/143. Browser step of `KarmaSetu quality gates` red, pre-existing on `main` (see Step 1 notes).
+
+- Photos are stored in GridFS (bucket `photos`) by `server/services/photoStore.js`. Nothing is written to `server/uploads/` any more. Multer uses memory storage (`server/middleware/upload.js`).
+- `POST /api/evidence` and `POST /api/tasks/:id/evidence` accept `photos` (up to 5) or the single `photo` field. The first photo is `storageKey`, the rest are `extraPhotoKeys`. The corrective-evidence upload and the correction service also write to GridFS.
+- `POST /api/evidence/validate` runs the same rule checks as submit (`checkEvidenceRules`) and writes nothing. It returns 200 with `{ valid, errors[], photoCount }` for a well-formed request. Unknown tasks give 404 and out-of-scope tasks give 403, the same as submit.
+- `GET /api/photos/:photoId` returns `{ photoId, evidenceId, taskId, mimeType, sizeBytes, dataUrl }`. It needs a session, checks the task scope, and returns 404 for malformed or unknown ids. `/photos` follows the `evidence` grant in the permission matrix.
+- `GET /api/evidence/file/:id` streams the GridFS bytes. Evidence rows written before this change (disk filenames in `storageKey`) are still served from `server/uploads/` as a legacy fallback. Those rows are not migrated.
+- Tests: `test/integration/evidence-photos.test.js` (DB, CI) covers validate refusals with no writes, the photos array with byte-for-byte round trip, a forged photo leaving no bytes behind, and photo auth, scope and id checks. `test/unit/report-and-upload.test.js` now tests the signature check on buffers.
 
 ## Step 1 review (branch arena/239d72f4-y-is-this-project, base d39774e)
 
@@ -100,7 +111,7 @@ Bugs found and fixed during this module:
 
 ## Outstanding (in order)
 
-1. **Module 2, evidence and GridFS (next).** `POST /evidence/validate` (pre-check of rules, no write). `GET /photos/:photoId` returns `{ dataUrl, ... }`. Move photo storage from `server/middleware/upload.js` (multer on disk, files in `server/uploads/`) to GridFS. Affected code: `evidence.controller.js` (`submitEvidence`, `getEvidenceFile`), `correctiveEvidence.controller.js`, `taskReview.controller.js` (`submitTaskEvidence`), the tests in `report-and-upload.test.js` and `auth-scope-issue.test.js`. Then accept `photos` (array) per contract, keeping the single `photo` field working. Add DB tests for each.
+1. ~~Module 2, evidence and GridFS~~ (done, see the module 2 section). Previous notes kept for reference: `POST /evidence/validate` (pre-check of rules, no write). `GET /photos/:photoId` returns `{ dataUrl, ... }`. Move photo storage from `server/middleware/upload.js` (multer on disk, files in `server/uploads/`) to GridFS. Affected code: `evidence.controller.js` (`submitEvidence`, `getEvidenceFile`), `correctiveEvidence.controller.js`, `taskReview.controller.js` (`submitTaskEvidence`), the tests in `report-and-upload.test.js` and `auth-scope-issue.test.js`. Then accept `photos` (array) per contract, keeping the single `photo` field working. Add DB tests for each.
 2. Module 3: `POST /issues/:ref/comments|corrective-actions|reassign|resolve`, `GET /corrective-actions`, `GET /corrective-actions/:ref`, `POST /grievances`. Keep the legacy `/issues/:id/*` routes until the UI moves.
 3. Module 4: escalations (`GET /escalations`, `POST /escalations/:id/resolve`). The SLA monitor exists in `server/services/slaMonitor.js`.
 4. Module 6: `GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/summary|admin-overview|export.csv|export.pdf`, notifications `POST /notifications/:id/read` and `POST /notifications/read-all` (contract uses POST; server uses PATCH today).

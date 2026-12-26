@@ -43,7 +43,8 @@ function defaultMatrix() {
 // Reference data that is governed by an existing resource's grants.
 // /villages is the allowed-village list used by task and user forms, so it
 // follows the schemes grant (read for every role) and needs no new matrix entry.
-const RESOURCE_ALIASES = { villages: 'schemes' };
+// /photos serves evidence photos, so it follows the evidence grant (scope is checked per photo).
+const RESOURCE_ALIASES = { villages: 'schemes', photos: 'evidence' };
 
 function permissionTarget(pathname, method) {
   const segments = String(pathname || '').split('/').filter(Boolean);

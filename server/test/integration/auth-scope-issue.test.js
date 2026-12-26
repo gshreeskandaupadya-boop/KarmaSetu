@@ -225,10 +225,10 @@ test('API requires authentication and rejects invalid bearer tokens', { skip: !c
 test('every mounted protected endpoint enforces authentication, route roles, and its persisted resource permission', { skip: !canRun }, async () => {
   const PermissionMatrix = require('../../models/PermissionMatrix');
   const routes = inventoryRoutes().filter((route) => !(route.method === 'POST' && route.routePath === '/api/auth/login'));
-  // 86 protected method-route pairs (87 mounted, minus the public login route).
-  // Includes POST /api/tasks/:id/assign, /start, /review/*, /verification/*, /evidence, /evidence-rules, /close and /closure-record*.
+  // 88 protected method-route pairs (89 mounted, minus the public login route).
+  // Includes POST /api/tasks/:id/assign, /start, /review/*, /verification/*, /evidence, /evidence/validate, /evidence-rules, /close, /closure-record*, and GET /api/photos/:photoId.
   // Update this count and the authorization report when mounted endpoints change.
-  assert.equal(routes.length, 86, 'update the authorization report and this executable inventory when mounted endpoints change');
+  assert.equal(routes.length, 88, 'update the authorization report and this executable inventory when mounted endpoints change');
   const previous = await PermissionMatrix.findById(PermissionMatrix.GLOBAL_ID).lean();
   const tokens = { Admin: adminToken, Officer: officerToken, Supervisor: supervisorToken, Worker: token };
   const allowAll = defaultMatrix();
@@ -1485,11 +1485,11 @@ test('corrective-action multipart evidence, file streaming, rework and verificat
     assert.equal(persistedAction.history.at(-1).status, 'verified');
   } finally {
     const EvidenceModel = require('../../models/Evidence');
-    const stored = await EvidenceModel.find({ task: lifecycleTask._id }).select('+storageKey').lean();
-    const uploadDir = require('../../middleware/upload').UPLOAD_DIR;
-    await Promise.all(stored.filter((item) => item.storageKey).map((item) =>
-      fs.promises.unlink(path.join(uploadDir, path.basename(item.storageKey))).catch(() => {})
-    ));
+    const stored = await EvidenceModel.find({ task: lifecycleTask._id }).select('+storageKey +extraPhotoKeys').lean();
+    const { deletePhoto } = require('../../services/photoStore');
+    await Promise.all(stored.flatMap((item) => [item.storageKey, ...(item.extraPhotoKeys || [])])
+      .filter((key) => mongoose.isValidObjectId(key))
+      .map((key) => deletePhoto(key)));
   }
 });
 
