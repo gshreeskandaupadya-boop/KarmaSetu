@@ -783,7 +783,7 @@ test('SLA and escalation exports include only records in the worker task scope',
   }
 });
 
-test('task PDF exports retain the caller task scope and audit reads/exports are Admin-only', { skip: !canRun }, async () => {
+test('task PDF exports retain the caller task scope; audit chain and exports are Admin-only, the audit list is Admin and scoped Officer', { skip: !canRun }, async () => {
   const taskPdf = await request(app).get('/api/reports/tasks.pdf').set('Authorization', `Bearer ${token}`);
   assert.equal(taskPdf.status, 200, taskPdf.text);
   assert.match(taskPdf.headers['content-type'], /application\/pdf/);
@@ -791,12 +791,19 @@ test('task PDF exports retain the caller task scope and audit reads/exports are 
   assert.match(taskPdfText, /Own task/);
   assert.doesNotMatch(taskPdfText, /Other task|Cross-scheme assigned fixture/);
 
+  // Contract §7: officers may read the audit list (scoped in the controller), but never the chain check or audit exports.
   for (const roleToken of [officerToken, supervisorToken, token]) {
-    for (const path of ['/api/audit', '/api/audit/chain', '/api/reports/audit.csv', '/api/reports/audit.pdf']) {
+    for (const path of ['/api/audit/chain', '/api/audit/verify', '/api/reports/audit.csv', '/api/reports/audit.pdf']) {
       const denied = await request(app).get(path).set('Authorization', `Bearer ${roleToken}`);
       assert.equal(denied.status, 403, `${path}: ${denied.text}`);
     }
   }
+  for (const roleToken of [supervisorToken, token]) {
+    const denied = await request(app).get('/api/audit').set('Authorization', `Bearer ${roleToken}`);
+    assert.equal(denied.status, 403, `/api/audit: ${denied.text}`);
+  }
+  const officerAudit = await request(app).get('/api/audit').set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(officerAudit.status, 200, officerAudit.text);
   const auditList = await request(app).get('/api/audit').set('Authorization', `Bearer ${adminToken}`);
   assert.equal(auditList.status, 200, auditList.text);
   assert.ok(Array.isArray(auditList.body.data.entries));
@@ -1056,7 +1063,8 @@ test('route and resource permissions allow only declared role actions across all
 
     const expectedAdminControl = role === 'Admin' ? 200 : 403;
     assert.equal((await get('/api/permissions', roleToken)).status, expectedAdminControl, `${role} permission admin`);
-    assert.equal((await get('/api/audit', roleToken)).status, expectedAdminControl, `${role} audit admin`);
+    const expectedAudit = role === 'Admin' || role === 'Officer' ? 200 : 403;
+    assert.equal((await get('/api/audit', roleToken)).status, expectedAudit, `${role} audit list (officer is scoped)`);
     assert.equal((await get('/api/schemes/admin', roleToken)).status, expectedAdminControl, `${role} full scheme catalogue`);
     assert.equal((await get('/api/users', roleToken)).status, role === 'Worker' ? 403 : 200, `${role} user listing`);
 
