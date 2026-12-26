@@ -30,15 +30,15 @@ const results = await page.evaluate(async () => {
     if (!cond) throw new Error('Assertion failed: ' + name + ' ' + extra);
   };
   const load = async (p) => import(p);
-  const authService = (await load('/A/frontend/services/authService.js')).default;
-  const userService = (await load('/A/frontend/services/userService.js')).default;
-  const workflowService = (await load('/A/frontend/services/workflowService.js')).default;
-  const taskService = (await load('/B/frontend/services/taskService.js')).default;
-  const evidenceService = (await load('/B/frontend/services/evidenceService.js')).default;
-  const issueService = (await load('/C/frontend/services/issueService.js')).default;
-  const reportService = (await load('/D/frontend/services/reportService.js')).default;
-  const notificationService = (await load('/D/frontend/services/notificationService.js')).default;
-  const auditService = (await load('/D/frontend/services/auditService.js')).default;
+  const authService = (await load('/src/services/authService.js')).default;
+  const userService = (await load('/src/services/userService.js')).default;
+  const workflowService = (await load('/src/services/workflowService.js')).default;
+  const taskService = (await load('/src/services/taskService.js')).default;
+  const evidenceService = (await load('/src/services/evidenceService.js')).default;
+  const issueService = (await load('/src/services/issueService.js')).default;
+  const reportService = (await load('/src/services/reportService.js')).default;
+  const notificationService = (await load('/src/services/notificationService.js')).default;
+  const auditService = (await load('/src/services/auditService.js')).default;
 
   try {
     // Wrong login once on throwaway username

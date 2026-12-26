@@ -30,11 +30,7 @@ services:
     networks: [karmasetu]
 
   api:
-    build:
-      # API code lives in server/ and in A/server, B/server, C/server, D/server,
-      # so the build context is the repository root.
-      context: .
-      dockerfile: server/Dockerfile
+    build: ./server
     restart: unless-stopped
     environment:
       NODE_ENV: development
@@ -57,7 +53,7 @@ services:
       start_period: 15s
     volumes:
       # Persist uploaded evidence across container recreation.
-      - ./server/uploads:/app/server/uploads
+      - ./server/uploads:/app/uploads
     expose:
       - "5000"
     networks: [karmasetu]
@@ -75,11 +71,7 @@ services:
   # Demo-only: seeds synthetic accounts/tasks into the *_demo database.
   # Re-running after the first seed is a no-op (the seeder refuses a non-empty DB).
   seed:
-    build:
-      # API code lives in server/ and in A/server, B/server, C/server, D/server,
-      # so the build context is the repository root.
-      context: .
-      dockerfile: server/Dockerfile
+    build: ./server
     profiles: ["demo"]
     environment:
       NODE_ENV: development

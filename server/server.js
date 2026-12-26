@@ -1,10 +1,9 @@
-require('./register-paths');
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
 const app = require('./app');
-const connectDB = require('../A/server/config/db');
-const { startSlaMonitor, stopSlaMonitor } = require('../C/server/services/slaMonitor');
-const { validateSecurityConfig } = require('../A/server/config/security');
+const connectDB = require('./config/db');
+const { startSlaMonitor, stopSlaMonitor } = require('./services/slaMonitor');
+const { validateSecurityConfig } = require('./config/security');
 
 const PORT = process.env.PORT || 5000;
 
