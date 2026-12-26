@@ -90,6 +90,25 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
 
+      - name: Publish failure details as annotations
+        if: failure()
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const log = fs.readFileSync('server-test.log', 'utf8');
+          const lines = log.split(/\r?\n/);
+          const escape = (v) => v.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+          const failures = [];
+          for (let i = 0; i < lines.length; i += 1) {
+            if (!/^\s*not ok \d+ - /.test(lines[i])) continue;
+            const detail = lines.slice(i, Math.min(i + 25, lines.length)).join('\n');
+            failures.push(detail);
+          }
+          if (!failures.length) failures.push(log.slice(-4000));
+          for (const [index, text] of failures.entries()) {
+            console.log('::error title=Server test failure ' + (index + 1) + '::' + escape(text.slice(0, 3500)));
+          }
+          NODE
       - name: Upload server test log
         if: always()
         uses: actions/upload-artifact@v4
