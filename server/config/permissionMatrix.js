@@ -3,7 +3,7 @@ const ACTIONS = ['read', 'create', 'update', 'delete'];
 const RESOURCES = [
   'admin', 'audit', 'auth', 'correctiveActions', 'dashboard', 'evidence',
   'issues', 'me', 'notifications', 'permissions', 'reports', 'schemes', 'tasks',
-  'users', 'workflows',
+  'users', 'villages', 'workflows',
 ];
 
 // These are broad resource/method defaults; route-specific role gates and
@@ -13,17 +13,17 @@ const DEFAULT_GRANTS = {
   Officer: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read'],
     issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
-    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
+    schemes: ['read'], villages: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
   },
   Supervisor: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
     issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
-    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
+    schemes: ['read'], villages: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
   },
   Worker: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
     issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
-    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read']
+    schemes: ['read'], villages: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read']
   },
 };
 
@@ -48,8 +48,11 @@ function permissionTarget(pathname, method) {
 }
 
 function isPermissionAllowed(matrix, role, resource, action) {
-  const policy = matrix || defaultMatrix();
-  return policy?.[role]?.[resource]?.[action] === true;
+  // A stored matrix saved before a resource existed has no entry for it;
+  // fall back to the default grant instead of silently denying.
+  const stored = matrix?.[role]?.[resource]?.[action];
+  if (typeof stored === 'boolean') return stored;
+  return defaultMatrix()[role]?.[resource]?.[action] === true;
 }
 
 function normalizeMatrix(input) {
