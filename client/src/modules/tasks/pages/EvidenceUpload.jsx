@@ -202,16 +202,16 @@ export default function EvidenceUpload() {
       }
     }
     try {
+      // Contract POST /tasks/:ref/evidence: photos, remark, location (JSON), phase.
       const formData = new FormData();
       if (file) formData.append('photo', file);
-      formData.append('taskId', id);
-      formData.append('lat', coords.lat);
-      formData.append('lng', coords.lng);
+      formData.append('remark', remarks.trim());
+      formData.append('location', JSON.stringify({ lat: Number(coords.lat), lng: Number(coords.lng) }));
+      formData.append('phase', 'initial');
       formData.append('capturedAt', capturedAt);
-      formData.append('remarks', remarks.trim());
       formData.append('geoSource', geoSource);
 
-      await api.post('/evidence', formData, {
+      await api.post(`/tasks/${id}/evidence`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 30000,
       });

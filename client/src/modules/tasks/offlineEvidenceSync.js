@@ -21,13 +21,12 @@ export function syncQueuedEvidence(onProgress = () => {}) {
         }
         const form = new FormData();
         if (entry.photo) form.append('photo', entry.photo, entry.photo.name);
-        form.append('taskId', entry.taskId);
-        form.append('lat', entry.lat);
-        form.append('lng', entry.lng);
+        form.append('remark', entry.remarks || '');
+        form.append('location', JSON.stringify({ lat: Number(entry.lat), lng: Number(entry.lng) }));
+        form.append('phase', 'initial');
         form.append('capturedAt', entry.capturedAt);
-        form.append('remarks', entry.remarks || '');
         form.append('geoSource', entry.geoSource || 'manual');
-        await api.post('/evidence', form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 30000 });
+        await api.post(`/tasks/${entry.taskId}/evidence`, form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 30000 });
         await removeQueueEntry(entry.id);
         synced += 1;
         onProgress(entry.taskId);
