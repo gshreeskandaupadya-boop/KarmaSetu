@@ -175,11 +175,15 @@ const reassignIssue = asyncHandler(async (req, res) => {
 });
 
 const createIssue = asyncHandler(async (req, res) => {
-  const { taskId, evidenceId, type = 'other', severity = 'medium', description, grievance = false } = req.body || {};
+  // Contract shape: { taskId, reason, category?, severity? }. The older { description, type } shape is still accepted.
+  const { taskId, evidenceId, grievance = false } = req.body || {};
+  const type = req.body?.category || req.body?.type || 'other';
+  const severity = req.body?.severity || 'medium';
+  const description = req.body?.reason ?? req.body?.description;
   if (!mongoose.isValidObjectId(taskId)) return fail(res, 422, 'A valid taskId is required');
   if (!Issue.ISSUE_TYPES.includes(grievance ? 'grievance' : type)) return fail(res, 422, 'Unknown issue category');
   if (!Issue.ISSUE_SEVERITIES.includes(severity)) return fail(res, 422, 'Unknown severity');
-  if (!String(description || '').trim()) return fail(res, 422, 'Description is required');
+  if (!String(description || '').trim()) return fail(res, 422, 'Reason is required');
   const task = await Task.findById(taskId);
   if (!task) return fail(res, 404, 'Task not found');
   if (!canAccessTask(req.user, task)) return fail(res, 403, 'This task is outside your scope');
