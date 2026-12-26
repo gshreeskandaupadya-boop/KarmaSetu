@@ -250,7 +250,8 @@ test('submit accepts a photos array, stores each photo in GridFS and serves it b
   assert.equal(first.body.data.mimeType, 'image/jpeg');
   assert.equal(first.body.data.dataUrl, `data:image/jpeg;base64,${JPEG.toString('base64')}`);
 
-  const second = await request(app).get(`/api/photos/${evidence.extraPhotoKeys[0]}`).set('Authorization', `Bearer ${tokens.supervisor}`);
+  // An officer in the jurisdiction can read the photo; an unassigned supervisor cannot (scope is per assignment).
+  const second = await request(app).get(`/api/photos/${evidence.extraPhotoKeys[0]}`).set('Authorization', `Bearer ${tokens.officer}`);
   assert.equal(second.status, 200, second.text);
   assert.equal(second.body.data.mimeType, 'image/png');
   assert.equal(second.body.data.dataUrl, `data:image/png;base64,${PNG.toString('base64')}`);
