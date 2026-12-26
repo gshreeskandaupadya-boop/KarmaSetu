@@ -1,10 +1,10 @@
-# Member C — Issues and closure (evidence validation, issues, grievances, SLA, corrective action, closure)
+# Member C — Issues, grievances, escalation, correction, closure
 
-This folder is Member C's part of the KarmaSetu code. The full per-file owner table is in `MEMBERS.md` at the repo root.
+This folder holds Member C's code. The full per-file owner table is in `MEMBERS.md` at the repo root.
 
 - `frontend/` — pages, layouts, services and mock engine for the root React app (`src/main.jsx` mounts it).
 - `client/` — modules auto-loaded by the client app (`client/src/App.jsx`).
-- `server/member-c/` — Express routes, controllers, models and services for this member (kept inside `server/` so the server's dependencies, Dockerfile and CI build keep working).
+- `server/` — Express routes, controllers, models and services for this member. The API entry is `server/server.js`; routes here are mounted automatically by `server/app.js`.
 
 ## Files in this folder
 
@@ -21,12 +21,13 @@ This folder is Member C's part of the KarmaSetu code. The full per-file owner ta
 - `C/client/modules/issues/pages/IssueCenter.jsx`
 - `C/client/modules/issues/routes.jsx`
 
-### server/member-c/
-- `server/member-c/controllers/correctiveEvidence.controller.js`
-- `server/member-c/controllers/issue.controller.js`
-- `server/member-c/models/CorrectiveAction.js`
-- `server/member-c/models/Issue.js`
-- `server/member-c/models/SlaMonitorLease.js`
-- `server/member-c/routes/issue.routes.js`
-- `server/member-c/services/slaMonitor.js`
-- `server/member-c/utils/perceptualHash.js`
+### server/
+- `C/server/controllers/correctiveEvidence.controller.js`
+- `C/server/controllers/issue.controller.js`
+- `C/server/models/CorrectiveAction.js`
+- `C/server/models/Issue.js`
+- `C/server/models/SlaMonitorLease.js`
+- `C/server/package.json`
+- `C/server/routes/issue.routes.js`
+- `C/server/services/slaMonitor.js`
+- `C/server/utils/perceptualHash.js`

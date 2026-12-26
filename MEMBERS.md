@@ -6,18 +6,20 @@ If an entry looks wrong, raise it before editing.
 
 ## Where each member's code lives
 
-- **A/** — `A/frontend` (root React app: pages, layouts, services, mock engine) and `A/client` (client app core modules: admin, auth).
-- **B/** — `B/frontend` and `B/client` (tasks, worker portal, evidence upload, supervisor queue).
-- **C/** — `C/frontend` and `C/client` (issues, closure, review, corrective action).
-- **D/** — `D/frontend` and `D/client` (audit, reports, notifications, demo panel).
-- **server/member-a..d/** — Express API code per member. Kept inside `server/` because the server's `package.json`, Dockerfile and CI build context all live there.
-- Entry, config and deploy files stay where tools expect them: `index.html`, `src/main.jsx`, `src/index.css`, `vite.config.js`, `tailwind.config.js`, `package.json`, `client/src/App.jsx`, `client/src/main.jsx`, `client/vite.config.js`, `server/app.js`, `server/server.js`, `server/package.json`, `Dockerfile`, `docker-compose.yml`, `nginx.conf`.
+- **A/** — `A/frontend` (root React app: login, roles, shared UI, admin, services, mock engine), `A/client` (client app: auth and admin modules), `A/server` (auth, RBAC, schemas, workflow engine, admin APIs).
+- **B/** — `B/frontend`, `B/client`, `B/server` (tasks, worker screens, evidence upload, offline queue, supervisor dashboard).
+- **C/** — `C/frontend`, `C/client`, `C/server` (issues, grievances, escalation, correction, closure).
+- **D/** — `D/frontend`, `D/client`, `D/server` (audit, reports, notifications, tests, seed data, documentation, deployment).
+- **server/** — the API's entry files and build setup: `server/app.js`, `server/server.js`, `server/package.json`, `server/Dockerfile`, `server/register-paths.js`, `server/uploads/`. Owned by **A** (entry) and **D** (Dockerfile).
+- Entry, config and deploy files stay where tools expect them: `index.html`, `src/main.jsx`, `src/index.css`, `vite.config.js`, `tailwind.config.js`, `package.json`, `client/src/App.jsx`, `client/src/main.jsx`, `client/vite.config.js`, `server/*`, `Dockerfile`, `docker-compose.yml`, `nginx.conf`.
 
-## Ownership table (220 files)
+## Ownership table (232 files)
 
 | File | Owner |
 |---|---|
+| `.dockerignore` | D |
 | `.github/workflows/ci.yml` | D |
+| `A/README.md` | A |
 | `A/client/api/axios.js` | A |
 | `A/client/components/Loader.jsx` | A |
 | `A/client/components/Navbar.jsx` | A |
@@ -69,7 +71,42 @@ If an entry looks wrong, raise it before editing.
 | `A/frontend/services/shared/format.js` | A |
 | `A/frontend/services/userService.js` | A |
 | `A/frontend/services/workflowService.js` | A |
+| `A/server/config/corsPolicy.js` | A |
+| `A/server/config/db.js` | A |
+| `A/server/config/permissionMatrix.js` | A |
+| `A/server/config/security.js` | A |
+| `A/server/config/trustProxy.js` | A |
+| `A/server/controllers/account.controller.js` | A |
+| `A/server/controllers/auth.controller.js` | A |
+| `A/server/controllers/permissionMatrix.controller.js` | A |
+| `A/server/controllers/scheme.controller.js` | A |
+| `A/server/controllers/user.controller.js` | A |
+| `A/server/controllers/workflow.controller.js` | A |
+| `A/server/middleware/auth.js` | A |
+| `A/server/middleware/csrf.js` | A |
+| `A/server/middleware/loginRateLimit.js` | A |
+| `A/server/middleware/permissionMatrix.js` | A |
+| `A/server/middleware/role.js` | A |
+| `A/server/middleware/scope.js` | A |
+| `A/server/models/LoginAttemptBucket.js` | A |
+| `A/server/models/PermissionMatrix.js` | A |
+| `A/server/models/Scheme.js` | A |
+| `A/server/models/Session.js` | A |
+| `A/server/models/User.js` | A |
+| `A/server/models/WorkflowDefinition.js` | A |
+| `A/server/package.json` | A |
+| `A/server/routes/auth.routes.js` | A |
+| `A/server/routes/me.routes.js` | A |
+| `A/server/routes/permissionMatrix.routes.js` | A |
+| `A/server/routes/scheme.routes.js` | A |
+| `A/server/routes/user.routes.js` | A |
+| `A/server/routes/workflow.routes.js` | A |
+| `A/server/scripts/create-admin.js` | A |
+| `A/server/services/workflowEngine.js` | A |
+| `A/server/utils/account.js` | A |
+| `A/server/utils/response.js` | A |
 | `API_CONTRACT.md` | A |
+| `B/README.md` | B |
 | `B/client/modules/tasks/components/EvidenceViewer.jsx` | B |
 | `B/client/modules/tasks/components/LifecycleStepper.jsx` | B |
 | `B/client/modules/tasks/components/OfflineSyncManager.jsx` | B |
@@ -99,6 +136,16 @@ If an entry looks wrong, raise it before editing.
 | `B/frontend/services/mock/submissionEngine.js` | B |
 | `B/frontend/services/mock/taskMock.js` | B |
 | `B/frontend/services/taskService.js` | B |
+| `B/server/controllers/evidence.controller.js` | B |
+| `B/server/controllers/task.controller.js` | B |
+| `B/server/middleware/upload.js` | B |
+| `B/server/models/Evidence.js` | B |
+| `B/server/models/Task.js` | B |
+| `B/server/models/TaskComment.js` | B |
+| `B/server/package.json` | B |
+| `B/server/routes/evidence.routes.js` | B |
+| `B/server/routes/task.routes.js` | B |
+| `C/README.md` | C |
 | `C/client/modules/issues/pages/IssueCenter.jsx` | C |
 | `C/client/modules/issues/routes.jsx` | C |
 | `C/frontend/pages/ClosureRecordPage.jsx` | C |
@@ -108,6 +155,16 @@ If an entry looks wrong, raise it before editing.
 | `C/frontend/services/mock/issueMock.js` | C |
 | `C/frontend/services/shared/evidenceRules.js` | C |
 | `C/frontend/services/shared/perceptualHash.js` | C |
+| `C/server/controllers/correctiveEvidence.controller.js` | C |
+| `C/server/controllers/issue.controller.js` | C |
+| `C/server/models/CorrectiveAction.js` | C |
+| `C/server/models/Issue.js` | C |
+| `C/server/models/SlaMonitorLease.js` | C |
+| `C/server/package.json` | C |
+| `C/server/routes/issue.routes.js` | C |
+| `C/server/services/slaMonitor.js` | C |
+| `C/server/utils/perceptualHash.js` | C |
+| `D/README.md` | D |
 | `D/client/modules/audit/pages/AuditChain.jsx` | D |
 | `D/client/modules/audit/pages/Dashboard.jsx` | D |
 | `D/client/modules/audit/routes.jsx` | D |
@@ -127,6 +184,36 @@ If an entry looks wrong, raise it before editing.
 | `D/frontend/services/reportService.js` | D |
 | `D/frontend/services/shared/exportBuilders.js` | D |
 | `D/frontend/services/shared/notificationLink.js` | D |
+| `D/server/controllers/audit.controller.js` | D |
+| `D/server/controllers/dashboard.controller.js` | D |
+| `D/server/controllers/notification.controller.js` | D |
+| `D/server/controllers/public.controller.js` | D |
+| `D/server/controllers/report.controller.js` | D |
+| `D/server/models/AuditAnchor.js` | D |
+| `D/server/models/AuditLog.js` | D |
+| `D/server/models/Notification.js` | D |
+| `D/server/package.json` | D |
+| `D/server/routes/audit.routes.js` | D |
+| `D/server/routes/dashboard.routes.js` | D |
+| `D/server/routes/notification.routes.js` | D |
+| `D/server/routes/public.routes.js` | D |
+| `D/server/routes/report.routes.js` | D |
+| `D/server/scripts/backfill-public-tokens.js` | D |
+| `D/server/seed/seed.js` | D |
+| `D/server/seed/seedPolicy.js` | D |
+| `D/server/seed/workflows.data.js` | D |
+| `D/server/services/auditChain.js` | D |
+| `D/server/services/notificationService.js` | D |
+| `D/server/services/reportService.js` | D |
+| `D/server/test/integration/auth-scope-issue.test.js` | D |
+| `D/server/test/integration/demo-seed.test.js` | D |
+| `D/server/test/unit/account.test.js` | D |
+| `D/server/test/unit/foundation.test.js` | D |
+| `D/server/test/unit/public-and-duplicates.test.js` | D |
+| `D/server/test/unit/report-and-upload.test.js` | D |
+| `D/server/test/unit/route-permission-matrix.test.js` | D |
+| `D/server/test/unit/session-cookie-csrf.test.js` | D |
+| `D/server/utils/audit.js` | D |
 | `Dockerfile` | D |
 | `README.md` | D |
 | `client/index.html` | A |
@@ -152,90 +239,15 @@ If an entry looks wrong, raise it before editing.
 | `scripts/test-responsive.mjs` | D |
 | `scripts/testHelpers.mjs` | D |
 | `server/Dockerfile` | D |
+| `server/Dockerfile.dockerignore` | D |
 | `server/app.js` | A |
-| `server/member-a/config/corsPolicy.js` | A |
-| `server/member-a/config/db.js` | A |
-| `server/member-a/config/permissionMatrix.js` | A |
-| `server/member-a/config/security.js` | A |
-| `server/member-a/config/trustProxy.js` | A |
-| `server/member-a/controllers/account.controller.js` | A |
-| `server/member-a/controllers/auth.controller.js` | A |
-| `server/member-a/controllers/permissionMatrix.controller.js` | A |
-| `server/member-a/controllers/scheme.controller.js` | A |
-| `server/member-a/controllers/user.controller.js` | A |
-| `server/member-a/controllers/workflow.controller.js` | A |
-| `server/member-a/middleware/auth.js` | A |
-| `server/member-a/middleware/csrf.js` | A |
-| `server/member-a/middleware/loginRateLimit.js` | A |
-| `server/member-a/middleware/permissionMatrix.js` | A |
-| `server/member-a/middleware/role.js` | A |
-| `server/member-a/middleware/scope.js` | A |
-| `server/member-a/models/LoginAttemptBucket.js` | A |
-| `server/member-a/models/PermissionMatrix.js` | A |
-| `server/member-a/models/Scheme.js` | A |
-| `server/member-a/models/Session.js` | A |
-| `server/member-a/models/User.js` | A |
-| `server/member-a/models/WorkflowDefinition.js` | A |
-| `server/member-a/routes/auth.routes.js` | A |
-| `server/member-a/routes/me.routes.js` | A |
-| `server/member-a/routes/permissionMatrix.routes.js` | A |
-| `server/member-a/routes/scheme.routes.js` | A |
-| `server/member-a/routes/user.routes.js` | A |
-| `server/member-a/routes/workflow.routes.js` | A |
-| `server/member-a/services/workflowEngine.js` | A |
-| `server/member-a/utils/account.js` | A |
-| `server/member-a/utils/response.js` | A |
-| `server/member-b/controllers/evidence.controller.js` | B |
-| `server/member-b/controllers/task.controller.js` | B |
-| `server/member-b/middleware/upload.js` | B |
-| `server/member-b/models/Evidence.js` | B |
-| `server/member-b/models/Task.js` | B |
-| `server/member-b/models/TaskComment.js` | B |
-| `server/member-b/routes/evidence.routes.js` | B |
-| `server/member-b/routes/task.routes.js` | B |
-| `server/member-c/controllers/correctiveEvidence.controller.js` | C |
-| `server/member-c/controllers/issue.controller.js` | C |
-| `server/member-c/models/CorrectiveAction.js` | C |
-| `server/member-c/models/Issue.js` | C |
-| `server/member-c/models/SlaMonitorLease.js` | C |
-| `server/member-c/routes/issue.routes.js` | C |
-| `server/member-c/services/slaMonitor.js` | C |
-| `server/member-c/utils/perceptualHash.js` | C |
-| `server/member-d/controllers/audit.controller.js` | D |
-| `server/member-d/controllers/dashboard.controller.js` | D |
-| `server/member-d/controllers/notification.controller.js` | D |
-| `server/member-d/controllers/public.controller.js` | D |
-| `server/member-d/controllers/report.controller.js` | D |
-| `server/member-d/models/AuditAnchor.js` | D |
-| `server/member-d/models/AuditLog.js` | D |
-| `server/member-d/models/Notification.js` | D |
-| `server/member-d/routes/audit.routes.js` | D |
-| `server/member-d/routes/dashboard.routes.js` | D |
-| `server/member-d/routes/notification.routes.js` | D |
-| `server/member-d/routes/public.routes.js` | D |
-| `server/member-d/routes/report.routes.js` | D |
-| `server/member-d/services/auditChain.js` | D |
-| `server/member-d/services/notificationService.js` | D |
-| `server/member-d/services/reportService.js` | D |
-| `server/member-d/test/integration/auth-scope-issue.test.js` | D |
-| `server/member-d/test/integration/demo-seed.test.js` | D |
-| `server/member-d/test/unit/account.test.js` | D |
-| `server/member-d/test/unit/foundation.test.js` | D |
-| `server/member-d/test/unit/public-and-duplicates.test.js` | D |
-| `server/member-d/test/unit/report-and-upload.test.js` | D |
-| `server/member-d/test/unit/route-permission-matrix.test.js` | D |
-| `server/member-d/test/unit/session-cookie-csrf.test.js` | D |
-| `server/member-d/utils/audit.js` | D |
 | `server/package.json` | A |
-| `server/scripts/backfill-public-tokens.js` | D |
-| `server/scripts/create-admin.js` | A |
-| `server/seed/seed.js` | D |
-| `server/seed/seedPolicy.js` | D |
-| `server/seed/workflows.data.js` | D |
+| `server/register-paths.js` | A |
 | `server/server.js` | A |
+| `server/uploads/.gitkeep` | A |
 | `src/index.css` | A |
 | `src/main.jsx` | A |
 | `tailwind.config.js` | A |
 | `vite.config.js` | A |
 
-Counts: A 103 · B 38 · C 17 · D 62
+Counts: A 107 · B 40 · C 19 · D 66

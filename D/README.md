@@ -1,10 +1,10 @@
-# Member D — Audit, reports and release (audit chain, dashboards, reports, notifications, seed, tests, docs, deployment)
+# Member D — Audit, reports, notifications, tests, documentation, deployment
 
-This folder is Member D's part of the KarmaSetu code. The full per-file owner table is in `MEMBERS.md` at the repo root.
+This folder holds Member D's code. The full per-file owner table is in `MEMBERS.md` at the repo root.
 
 - `frontend/` — pages, layouts, services and mock engine for the root React app (`src/main.jsx` mounts it).
 - `client/` — modules auto-loaded by the client app (`client/src/App.jsx`).
-- `server/member-d/` — Express routes, controllers, models and services for this member (kept inside `server/` so the server's dependencies, Dockerfile and CI build keep working).
+- `server/` — Express routes, controllers, models and services for this member. The API entry is `server/server.js`; routes here are mounted automatically by `server/app.js`.
 
 ## Files in this folder
 
@@ -31,29 +31,34 @@ This folder is Member D's part of the KarmaSetu code. The full per-file owner ta
 - `D/client/modules/reports/pages/Reports.jsx`
 - `D/client/modules/reports/routes.jsx`
 
-### server/member-d/
-- `server/member-d/controllers/audit.controller.js`
-- `server/member-d/controllers/dashboard.controller.js`
-- `server/member-d/controllers/notification.controller.js`
-- `server/member-d/controllers/public.controller.js`
-- `server/member-d/controllers/report.controller.js`
-- `server/member-d/models/AuditAnchor.js`
-- `server/member-d/models/AuditLog.js`
-- `server/member-d/models/Notification.js`
-- `server/member-d/routes/audit.routes.js`
-- `server/member-d/routes/dashboard.routes.js`
-- `server/member-d/routes/notification.routes.js`
-- `server/member-d/routes/public.routes.js`
-- `server/member-d/routes/report.routes.js`
-- `server/member-d/services/auditChain.js`
-- `server/member-d/services/notificationService.js`
-- `server/member-d/services/reportService.js`
-- `server/member-d/test/integration/auth-scope-issue.test.js`
-- `server/member-d/test/integration/demo-seed.test.js`
-- `server/member-d/test/unit/account.test.js`
-- `server/member-d/test/unit/foundation.test.js`
-- `server/member-d/test/unit/public-and-duplicates.test.js`
-- `server/member-d/test/unit/report-and-upload.test.js`
-- `server/member-d/test/unit/route-permission-matrix.test.js`
-- `server/member-d/test/unit/session-cookie-csrf.test.js`
-- `server/member-d/utils/audit.js`
+### server/
+- `D/server/controllers/audit.controller.js`
+- `D/server/controllers/dashboard.controller.js`
+- `D/server/controllers/notification.controller.js`
+- `D/server/controllers/public.controller.js`
+- `D/server/controllers/report.controller.js`
+- `D/server/models/AuditAnchor.js`
+- `D/server/models/AuditLog.js`
+- `D/server/models/Notification.js`
+- `D/server/package.json`
+- `D/server/routes/audit.routes.js`
+- `D/server/routes/dashboard.routes.js`
+- `D/server/routes/notification.routes.js`
+- `D/server/routes/public.routes.js`
+- `D/server/routes/report.routes.js`
+- `D/server/scripts/backfill-public-tokens.js`
+- `D/server/seed/seed.js`
+- `D/server/seed/seedPolicy.js`
+- `D/server/seed/workflows.data.js`
+- `D/server/services/auditChain.js`
+- `D/server/services/notificationService.js`
+- `D/server/services/reportService.js`
+- `D/server/test/integration/auth-scope-issue.test.js`
+- `D/server/test/integration/demo-seed.test.js`
+- `D/server/test/unit/account.test.js`
+- `D/server/test/unit/foundation.test.js`
+- `D/server/test/unit/public-and-duplicates.test.js`
+- `D/server/test/unit/report-and-upload.test.js`
+- `D/server/test/unit/route-permission-matrix.test.js`
+- `D/server/test/unit/session-cookie-csrf.test.js`
+- `D/server/utils/audit.js`
