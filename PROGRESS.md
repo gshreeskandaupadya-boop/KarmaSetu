@@ -23,7 +23,7 @@ Latest green run: **109 tests, 109 pass, 0 fail, 0 skipped** (`Server tests (bra
 | SLA lease | Waits for the lease's unique index before claiming it, so a fresh database cannot grant two leases. | CI green (was failing) |
 | Lockout | 5 failed sign-ins lock the account for 15 minutes (`server/config/lockout.js`). Locked accounts get 423 and no session. Expired locks reset the count. Success resets the count. Each lock is audited as `auth.lockout`. `publicShape` status shows `locked`. | `test/unit/lockout.test.js`, `test/integration/account-lockout.test.js`, CI green |
 | Unlock | `POST /api/users/:id/unlock`, Admin only, clears lock and count, audited as `user.unlock`. | `test/integration/account-lockout.test.js`, CI green |
-| Test hygiene | Protected-endpoint inventory count is now 70 (71 mounted method-routes minus login). The public QR route is excluded from it, as in the matrix test. Fixture for task reassignment records the initial assignment, as `createTask` does. | CI green |
+| Test hygiene | Protected-endpoint inventory count is now 72 (73 mounted method-routes minus login), after adding task assign and start routes. The public QR route is excluded from it, as in the matrix test. Fixture for task reassignment records the initial assignment, as `createTask` does. | CI green |
 | CI | Replica-set workflow, annotations for failures and totals. | `.github/workflows/server-tests-branch.yml` |
 
 ## Outstanding (in order)
