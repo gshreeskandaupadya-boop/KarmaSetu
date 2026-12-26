@@ -134,3 +134,24 @@ test('unauthenticated unlock is rejected with 401', { skip: !canRun }, async () 
   const res = await request(app).post(`/api/users/${worker._id}/unlock`);
   assert.equal(res.status, 401);
 });
+
+test('the admin user list reports a locked account, and unlock clears it so sign-in works again', { skip: !canRun }, async () => {
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal((await login(EMAILS[2], 'wrong-password-value')).status, 401);
+  }
+  const adminLogin = await login(EMAILS[1], PASSWORD);
+  assert.equal(adminLogin.status, 200);
+  const bearer = `Bearer ${sessionToken(adminLogin)}`;
+
+  const listedLocked = await request(app).get('/api/users?limit=200').set('Authorization', bearer);
+  assert.equal(listedLocked.status, 200);
+  const lockedRow = listedLocked.body.data.items.find((item) => item.email === EMAILS[2]);
+  assert.equal(lockedRow.locked, true, 'list must report the lock so the Admin UI can show it');
+
+  const unlocked = await request(app).post(`/api/users/${officer._id}/unlock`).set('Authorization', bearer);
+  assert.equal(unlocked.status, 200, unlocked.text);
+
+  const listedOpen = await request(app).get('/api/users?limit=200').set('Authorization', bearer);
+  assert.equal(listedOpen.body.data.items.find((item) => item.email === EMAILS[2]).locked, false);
+  assert.equal((await login(EMAILS[2], PASSWORD)).status, 200, 'an unlocked account can sign in again');
+});

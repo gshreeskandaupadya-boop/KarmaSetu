@@ -13,7 +13,7 @@ const ROLE_QUERY = { supervisor: 'Supervisor', officer: 'Officer', admin: 'Admin
 const publicShape = (user, includeEmail = false, visibleSchemeIds = null) => {
   const userSchemeIds = (user.schemes || []).map((item) => String(item._id || item));
   const schemeList = visibleSchemeIds ? userSchemeIds.filter((id) => visibleSchemeIds.includes(id)) : userSchemeIds;
-  return { id: user._id, name: user.name, ...(includeEmail ? { email: user.email } : {}), role: user.role, jurisdiction: user.jurisdiction || {}, schemeIds: schemeList, isActive: user.isActive };
+  return { id: user._id, name: user.name, ...(includeEmail ? { email: user.email } : {}), role: user.role, jurisdiction: user.jurisdiction || {}, schemeIds: schemeList, isActive: user.isActive, locked: isLocked(user), lockedUntil: user.lockedUntil || null };
 };
 
 const listUsers = asyncHandler(async (req, res) => {
@@ -39,7 +39,7 @@ const listUsers = asyncHandler(async (req, res) => {
   const page = Math.min(Math.max(Number.parseInt(req.query.page, 10) || 1, 1), 100000);
   const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 200);
   const [users, total] = await Promise.all([
-    User.find(filter).select('name email role jurisdiction schemes isActive createdAt').populate('schemes', 'code name').sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+    User.find(filter).select('name email role jurisdiction schemes isActive createdAt lockedUntil').populate('schemes', 'code name').sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
     User.countDocuments(filter),
   ]);
   const visibleSchemeIds = req.user.role === 'Admin' ? null : schemeIds(req.user).map(String);
