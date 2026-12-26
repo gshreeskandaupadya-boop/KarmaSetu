@@ -227,6 +227,29 @@ Each screen: loading, empty and error states; checked at 390 px and 1280 px; bro
 
 Next step: Admin dashboard (screen 3), then the workflow builder (screen 5), each in its own PR with a browser test.
 
+## Admin screens (branch arena/a56dfd0f-y-is-this-project): status
+
+Merged:
+- Screen 4, users: PR #46 (Locked chip, Unlock, deactivate confirmation, load Retry).
+- Screen 3, Admin overview: PR #48. Four counters (active users, schemes, open tasks, escalated issues), tasks by scheme, recent activity from `GET /audit`, audit chain check from `GET /audit/verify` (tamper-evident wording), Add user and New workflow actions. Loading, empty and error states, each panel with Retry. Browser test checks counters against `/api/dashboard/summary` and the chain badge against `/api/audit/verify`.
+- Screen 5, workflow builder: PR #49. Scheme selector, ordered 7-stage list, stage name and time limit, evidence rules, review checklist, Save draft, Validate, Publish (disabled until the current form validates; any edit clears validation). Browser test covers the publish gate, a 201 publish that makes the next version live, and phone width. A browser run found a React crash (server `fieldErrors` are `{ field, message }` objects); fixed and covered.
+- Known gap (contract): the builder stores per-stage label and time limit only. Per-stage roles, approve/reject paths and escalation targets from spec screen 5 are not in the module 7 builder contract and are not editable.
+
+## Next steps (NOT COMPLETE)
+
+Still open, in order:
+1. Officer screens (spec screens 6 and 7): dashboard with clickable counters that filter the table, task table sorted by urgency, create-task form (worker with current load, supervisor, priority, due date, coordinates, read-only evidence-rules panel, save draft, assign, inline missing-field marks).
+2. Worker screens (8 and 9): task list with filter chips, task detail with fixed Add evidence, submit evidence (device-reported location, disabled until rules met), offline banner and Save to queue, sync queue with Queued, Uploading, Failed (Retry), Synced, correction request.
+3. Supervisor screens (10 and 11): review with stage stepper, checklist gating approval, reject dialog (reason, category, severity, correction assignee, time limit).
+4. Account page and demo panel.
+5. End-to-end workflow in http and mock mode.
+6. Review of the whole app, each bug with a test.
+7. README and `.env.example`.
+
+Each screen: loading, empty and error states; checked at 390 px and 1280 px; browser tests run in GitHub Actions (sandbox has no Chrome or MongoDB).
+
+Next step: Officer dashboard (screen 6), then create task (screen 7), each in its own PR with a browser test.
+
 ## Next steps (NOT COMPLETE)
 
 The brief for this turn (repair, full review, module 10, module 11, end-to-end tests) is only partly done. Only the repair is finished. Still open, in order:
