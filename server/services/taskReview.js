@@ -18,10 +18,22 @@
  */
 const Task = require('../models/Task');
 const Evidence = require('../models/Evidence');
+const Issue = require('../models/Issue');
+const CorrectiveAction = require('../models/CorrectiveAction');
+const Counter = require('../models/Counter');
+const User = require('../models/User');
+const WorkflowDefinition = require('../models/WorkflowDefinition');
+const mongoose = require('mongoose');
+const { notifyUser } = require('./notificationService');
 const { logAudit } = require('../utils/audit');
 const { getPinnedWorkflow } = require('./workflowEngine');
 const { TaskLifecycleError } = require('./taskLifecycle');
 const { canAccessTask, sameJurisdiction, schemeIds } = require('../middleware/scope');
+
+const CORRECTION_HOURS_DEFAULT = 72;
+const CORRECTION_HOURS_MAX = 720;
+const ISSUE_CODE_BASE = 1000;
+const CORRECTION_ASSIGNEE_ROLES = ['Worker', 'Supervisor'];
 
 const STAGES = { evidence: 'evidence', validation: 'validation', complete: 'complete' };
 
@@ -110,4 +122,97 @@ async function approveReview(task, actor, { checks, note = '' } = {}) {
   return task;
 }
 
-module.exports = { STAGES, canReviewTask, stageFor, moveTask, assertNotSelf, latestEvidence, startReview, allChecksConfirmed, approveReview };
+/** Assignee for correction: active Worker or Supervisor in the task scheme and jurisdiction. */
+async function resolveCorrectionAssignee(task, assigneeId) {
+  if (!assigneeId) {
+    const current = await User.findById(task.assignedTo);
+    return current || null;
+  }
+  if (!mongoose.isValidObjectId(assigneeId)) throw new TaskLifecycleError('assigneeId must be a valid user id', 422);
+  const user = await User.findById(assigneeId);
+  if (!user || !user.isActive || !CORRECTION_ASSIGNEE_ROLES.includes(user.role)) {
+    throw new TaskLifecycleError('Correction must be assigned to an active Worker or Supervisor', 422);
+  }
+  if (!user.schemes?.some((id) => String(id) === String(task.scheme))) throw new TaskLifecycleError('Assignee is not enabled for this task scheme', 422);
+  if (!sameJurisdiction(user, task.jurisdiction || {})) throw new TaskLifecycleError('Assignee must cover the task jurisdiction', 422);
+  return user;
+}
+
+/**
+ * POST /tasks/:ref/review/reject — the reviewer returns evidence for correction.
+ * Creates an issue (ISS-####) and a corrective action (assigned, with deadline),
+ * marks the original evidence rejected, and moves the task to correction.
+ */
+async function rejectReview(task, actor, body = {}) {
+  if (task.status !== 'evidence_submitted' || task.currentStage?.key !== STAGES.validation) {
+    throw new TaskLifecycleError('Start the review before rejecting it', 409);
+  }
+  if (!canReviewTask(actor, task)) throw new TaskLifecycleError('This task is outside your review scope', 403);
+  const evidence = await latestEvidence(task);
+  if (!evidence) throw new TaskLifecycleError('There is no evidence to review', 409);
+  assertNotSelf(actor, evidence);
+
+  const reason = String(body.reason || '').trim().slice(0, 2000);
+  if (reason.replace(/\s/g, '').length < 3) throw new TaskLifecycleError('A rejection reason of at least 3 characters is required', 422);
+  const severity = body.severity === undefined ? 'medium' : body.severity;
+  if (!Issue.ISSUE_SEVERITIES.includes(severity)) throw new TaskLifecycleError('Unknown issue severity', 422);
+  if (body.category !== undefined && body.category !== null && body.category !== '' && !Issue.ISSUE_TYPES.includes(body.category)) {
+    throw new TaskLifecycleError('Unknown issue category', 422);
+  }
+  const type = body.category ? body.category : 'validation_failed';
+  const hours = body.hours === undefined ? CORRECTION_HOURS_DEFAULT : Number(body.hours);
+  if (!Number.isFinite(hours) || hours < 1 || hours > CORRECTION_HOURS_MAX) throw new TaskLifecycleError(`hours must be between 1 and ${CORRECTION_HOURS_MAX}`, 422);
+  const assignee = await resolveCorrectionAssignee(task, body.assigneeId);
+  if (!assignee) throw new TaskLifecycleError('The correction assignee was not found', 422);
+
+  const { workflow, stage } = await stageFor(task, STAGES.evidence);
+  const reviewAt = new Date();
+  const rejected = await Evidence.findOneAndUpdate(
+    { _id: evidence._id, status: 'submitted' },
+    { $set: { status: 'rejected', rejectionReason: reason, verifiedBy: actor._id, verifiedAt: reviewAt }, $push: { reviewHistory: { action: 'rejected', by: actor._id, at: reviewAt, reason } } },
+    { new: true }
+  );
+  if (!rejected) throw new TaskLifecycleError('This evidence has already been reviewed', 409);
+
+  const counter = await Counter.next('issue-code');
+  const issue = await Issue.create({
+    task: task._id,
+    workflow: workflow._id,
+    workflowVersion: workflow.version,
+    raisedBy: actor._id,
+    referenceNumber: `ISS-${ISSUE_CODE_BASE + counter}`,
+    type,
+    severity,
+    description: reason,
+    status: 'corrective_action',
+    timeline: [
+      { status: 'open', by: actor._id, note: 'Raised on review rejection' },
+      { status: 'corrective_action', by: actor._id, note: reason },
+    ],
+  });
+  const correctiveAction = await CorrectiveAction.create({
+    issue: issue._id,
+    assignedTo: assignee._id,
+    assignedBy: actor._id,
+    description: reason,
+    deadline: new Date(Date.now() + hours * 3600000),
+    status: 'assigned',
+    history: [{ status: 'assigned', by: actor._id, note: 'Correction requested on review' }],
+  });
+
+  // The correction assignee takes the task, so the normal assignee rules govern their evidence.
+  if (String(assignee._id) !== String(task.assignedTo)) {
+    task.assignedTo = assignee._id;
+    task.assignedBy = actor._id;
+    task.assignmentHistory.push({ assignedTo: assignee._id, assignedBy: actor._id, note: `Correction: ${reason}`.slice(0, 500) });
+    task.markModified('assignmentHistory');
+  }
+  task.verificationPassed = false;
+  moveTask(task, { status: 'in_progress', stage, actor, note: `Review rejected: ${reason}` });
+  await task.save();
+  await logAudit('task.review.reject', 'Task', task._id, { code: task.code, issue: issue.referenceNumber, correctiveAction: String(correctiveAction._id), assignedTo: String(assignee._id), deadline: correctiveAction.deadline }, actor);
+  await notifyUser(assignee._id, { type: 'corrective_action', title: 'Correction required', message: reason.slice(0, 180), entityType: 'Task', entityId: task._id, link: `/tasks/${task._id}`, dedupeKey: `correction:${correctiveAction._id}` });
+  return { task, issue, correctiveAction };
+}
+
+module.exports = { STAGES, canReviewTask, stageFor, moveTask, assertNotSelf, latestEvidence, startReview, allChecksConfirmed, approveReview, rejectReview, resolveCorrectionAssignee };

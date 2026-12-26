@@ -236,3 +236,72 @@ test('review approval is refused for the submitter, for officers, before review 
   assert.equal(untouched.status, 'evidence_submitted', 'refused approvals change nothing');
   assert.equal(untouched.verificationPassed, false);
 });
+
+test('review rejection raises an ISS issue and an assigned corrective action, and returns the task to correction', { skip: !canRun }, async () => {
+  const task = await newTask();
+  const original = await seedOriginalEvidence(task, users.worker);
+  await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.officer}`).send({});
+  const before = Date.now();
+  const res = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`)
+    .send({ reason: 'Photo does not show the completed embankment', category: 'quality', severity: 'high' });
+  assert.equal(res.status, 200, res.text);
+  assert.match(res.body.data.issue.referenceNumber, /^ISS-\d+$/);
+  assert.equal(res.body.data.correctiveAction.status, 'assigned');
+  const persisted = await Task.findById(task._id).lean();
+  assert.equal(persisted.status, 'in_progress');
+  assert.equal(persisted.currentStage.key, 'evidence');
+  assert.equal(persisted.verificationPassed, false);
+  const issue = await Issue.findById(res.body.data.issue._id).lean();
+  assert.equal(issue.type, 'quality');
+  assert.equal(issue.severity, 'high');
+  assert.equal(issue.status, 'corrective_action');
+  const action = await CorrectiveAction.findById(res.body.data.correctiveAction._id).lean();
+  assert.equal(String(action.assignedTo), String(users.worker._id), 'the task assignee receives the correction by default');
+  const hoursLeft = (action.deadline.getTime() - before) / 3600000;
+  assert.ok(hoursLeft > 71.9 && hoursLeft < 72.1, 'default correction deadline is 72 hours');
+  const reviewed = await Evidence.findById(original._id).lean();
+  assert.equal(reviewed.status, 'rejected');
+  assert.match(reviewed.rejectionReason, /embankment/);
+  assert.ok(await AuditLog.findOne({ action: 'task.review.reject', entityId: task._id }).lean(), 'task.review.reject is audited');
+});
+
+test('rejection can reassign correction to another in-scope worker, and refuses bad input and unsafe callers', { skip: !canRun }, async () => {
+  const task = await newTask();
+  await seedOriginalEvidence(task, users.worker);
+  await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.officer}`).send({});
+  const shortReason = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ reason: '  a ' });
+  assert.equal(shortReason.status, 422);
+  const badSeverity = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ reason: 'Not enough detail', severity: 'urgent-ish' });
+  assert.equal(badSeverity.status, 422);
+  const badHours = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ reason: 'Not enough detail', hours: 0 });
+  assert.equal(badHours.status, 422);
+  const officerAssignee = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ reason: 'Not enough detail', assigneeId: String(users.officer._id) });
+  assert.equal(officerAssignee.status, 422, 'correction goes to a Worker or Supervisor');
+  const outsideAssignee = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ reason: 'Not enough detail', assigneeId: String(users.outside._id) });
+  assert.equal(outsideAssignee.status, 422, 'the correction assignee must be in scope');
+  const byWorker = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.worker}`).send({ reason: 'Not enough detail' });
+  assert.equal(byWorker.status, 403);
+  const untouched = await Task.findById(task._id).lean();
+  assert.equal(untouched.status, 'evidence_submitted', 'refused rejections change nothing');
+
+  const ok = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`)
+    .send({ reason: 'Location is off the worksite', assigneeId: String(users.worker2._id), hours: 24 });
+  assert.equal(ok.status, 200, ok.text);
+  const moved = await Task.findById(task._id).lean();
+  assert.equal(String(moved.assignedTo), String(users.worker2._id), 'the task moves to the correction assignee');
+  assert.equal(moved.assignmentHistory.length, 2);
+  const action = await CorrectiveAction.findById(ok.body.data.correctiveAction._id).lean();
+  assert.equal(String(action.assignedTo), String(users.worker2._id));
+});
+
+test('rejection is refused for the submitter and before review starts', { skip: !canRun }, async () => {
+  const selfTask = await newTask({ assignedTo: users.supervisor._id, currentStage: { key: 'validation', label: 'Validation' } });
+  await seedOriginalEvidence(selfTask, users.supervisor);
+  const self = await request(app).post(`/api/tasks/${selfTask.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ reason: 'Not enough detail' });
+  assert.equal(self.status, 403);
+  const task = await newTask();
+  await seedOriginalEvidence(task, users.worker);
+  const early = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ reason: 'Not enough detail' });
+  assert.equal(early.status, 409);
+  assert.equal(await Issue.countDocuments({ task: task._id }), 0, 'no issue is created without a review');
+});

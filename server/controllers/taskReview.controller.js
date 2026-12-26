@@ -3,7 +3,7 @@
 const Task = require('../models/Task');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { findTaskByRef } = require('../services/taskLifecycle');
-const { startReview, approveReview, canReviewTask } = require('../services/taskReview');
+const { startReview, approveReview, rejectReview, canReviewTask } = require('../services/taskReview');
 
 /** Runs a service call and maps its status-carrying errors to HTTP answers. */
 async function runService(res, work, message) {
@@ -48,4 +48,15 @@ const reviewApproveByRef = asyncHandler(async (req, res) => {
   }, 'Review approved');
 });
 
-module.exports = { reviewStartByRef, reviewApproveByRef, loadTaskView, resolveReviewTask, runService };
+/** POST /api/tasks/:id/review/reject (Supervisor, not the submitter). */
+const reviewRejectByRef = asyncHandler(async (req, res) => {
+  const task = await resolveReviewTask(req, res);
+  if (!task) return undefined;
+  return runService(res, async () => {
+    const { issue, correctiveAction } = await rejectReview(task, req.user, req.body || {});
+    const view = await loadTaskView(task._id);
+    return { ...view, issue, correctiveAction };
+  }, 'Evidence returned for correction');
+});
+
+module.exports = { reviewStartByRef, reviewApproveByRef, reviewRejectByRef, loadTaskView, resolveReviewTask, runService };
