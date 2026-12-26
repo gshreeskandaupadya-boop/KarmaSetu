@@ -3,7 +3,7 @@ const ACTIONS = ['read', 'create', 'update', 'delete'];
 const RESOURCES = [
   'admin', 'audit', 'auth', 'correctiveActions', 'dashboard', 'evidence',
   'issues', 'me', 'notifications', 'permissions', 'reports', 'schemes', 'tasks',
-  'users', 'workflows',
+  'users', 'workflows', 'demo',
 ];
 
 // These are broad resource/method defaults; route-specific role gates and
@@ -56,9 +56,35 @@ function permissionTarget(pathname, method) {
   return { resource: RESOURCES.includes(resource) ? resource : 'admin', action };
 }
 
+/** Every role denied on every resource; used when stored permissions are not an object at all. */
+function emptyMatrix() {
+  return Object.fromEntries(ROLES.map((role) => [role, Object.fromEntries(RESOURCES.map((resource) => [resource, Object.fromEntries(ACTIONS.map((action) => [action, false]))]))]));
+}
+
 function isPermissionAllowed(matrix, role, resource, action) {
   const policy = matrix || defaultMatrix();
   return policy?.[role]?.[resource]?.[action] === true;
+}
+
+/**
+ * The matrix the middleware enforces. A stored matrix saved before a resource existed has no entry
+ * for it, so the documented default applies. Any stored value other than true or false (malformed)
+ * fails closed.
+ */
+function effectiveMatrix(stored) {
+  const base = defaultMatrix();
+  if (stored === undefined || stored === null) return base;
+  if (typeof stored !== 'object' || Array.isArray(stored)) return emptyMatrix();
+  for (const role of ROLES) {
+    for (const resource of RESOURCES) {
+      for (const action of ACTIONS) {
+        const value = stored?.[role]?.[resource]?.[action];
+        if (value === undefined) continue;
+        base[role][resource][action] = value === true;
+      }
+    }
+  }
+  return base;
 }
 
 function normalizeMatrix(input) {
@@ -84,4 +110,4 @@ function normalizeMatrix(input) {
   return normalized;
 }
 
-module.exports = { ROLES, ACTIONS, RESOURCES, defaultMatrix, permissionTarget, isPermissionAllowed, normalizeMatrix };
+module.exports = { ROLES, ACTIONS, RESOURCES, defaultMatrix, permissionTarget, isPermissionAllowed, effectiveMatrix, normalizeMatrix };

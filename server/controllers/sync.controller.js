@@ -6,6 +6,7 @@ const { canAccessTask } = require('../middleware/scope');
 const { savePhoto, loadPhoto, deletePhoto } = require('../services/photoStore');
 const { hasValidImageSignature, submitEvidence } = require('./evidence.controller');
 const { countByStatus, claimableStatuses, outcomeFor } = require('../services/offlineSync');
+const { consumeFailNextUpload } = require('../services/demoState');
 
 const MAX_BATCH = 50;
 
@@ -123,7 +124,9 @@ const syncQueue = asyncHandler(async (req, res) => {
       { new: true }
     );
     if (!item) continue;
-    const outcome = outcomeFor(await applyItem(item, req.user));
+    // The demo's one-shot failure leaves the item failed with the same reason a dropped connection gives.
+    const injected = await consumeFailNextUpload();
+    const outcome = injected ? { status: 'failed', lastError: 'Network lost', evidenceId: null } : outcomeFor(await applyItem(item, req.user));
     item.status = outcome.status;
     item.lastError = outcome.lastError;
     item.evidence = outcome.evidenceId ? new mongoose.Types.ObjectId(outcome.evidenceId) : null;
