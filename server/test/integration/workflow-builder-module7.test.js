@@ -31,6 +31,7 @@ let WorkflowDraft;
 let scheme;
 let live;
 let previouslyActive = [];
+let baseVersion = 1;
 const tokens = {};
 const jurisdiction = { district: 'Builder District', block: 'North', gramPanchayat: 'GP-B1' };
 
@@ -95,10 +96,13 @@ before(async (context) => {
     { name: 'WB Supervisor', email: EMAILS.supervisor, passwordHash, role: 'Supervisor', schemes: granted, jurisdiction },
     { name: 'WB Worker', email: EMAILS.worker, passwordHash, role: 'Worker', schemes: granted, jurisdiction },
   ]);
+  // Other suites may already have versions for this scheme; the unique (scheme, version) index needs a fresh number.
+  const latestVersion = await WorkflowDefinition.findOne({ scheme: scheme._id }).sort({ version: -1 }).select('version').lean();
+  baseVersion = (latestVersion?.version || 0) + 1;
   live = await WorkflowDefinition.create({
     scheme: scheme._id,
     name: LIVE_NAME,
-    version: 1,
+    version: baseVersion,
     stages: [
       { key: 'assignment', label: 'Assignment', order: 1, permittedRoles: ['Officer', 'Admin'] },
       { key: 'evidence', label: 'Evidence capture', order: 2, permittedRoles: ['Supervisor', 'Worker'] },
@@ -151,8 +155,8 @@ test('GET /workflows/builder: Admin reads the editable config with live version 
   assert.equal(unknown.status, 404);
   const res = await get(`/api/workflows/builder?schemeId=${scheme._id}`, tokens.admin);
   assert.equal(res.status, 200, res.text);
-  assert.equal(res.body.data.liveVersion, 1);
-  assert.equal(res.body.data.nextVersion, 2);
+  assert.equal(res.body.data.liveVersion, baseVersion);
+  assert.equal(res.body.data.nextVersion, baseVersion + 1);
   assert.equal(res.body.data.workflow.source, 'live');
   assert.deepEqual(res.body.data.stages.map((stage) => stage.key), KEYS);
   assert.equal(res.body.data.draft, null);
@@ -211,7 +215,7 @@ test('publishing the draft creates an immutable version, activates it, and deact
   const draftId = builderNow.body.data.draft.id;
   const published = await send('post', '/api/workflows/publish', tokens.admin, { id: draftId, ...completeBody() });
   assert.equal(published.status, 201, published.text);
-  assert.equal(published.body.data.version, 2);
+  assert.equal(published.body.data.version, baseVersion + 1);
   assert.equal(published.body.data.isActive, true);
   assert.equal(published.body.data.name, PUBLISHED_NAME);
   assert.equal(published.body.data.builder.stages.length, 7);
@@ -228,7 +232,7 @@ test('publishing the draft creates an immutable version, activates it, and deact
 
   const live2 = await get(`/api/workflows?live=true`, tokens.admin);
   const mine = live2.body.data.find((item) => String(item.scheme?._id || item.scheme) === String(scheme._id));
-  assert.equal(mine.version, 2);
+  assert.equal(mine.version, baseVersion + 1);
 });
 
 test('a published minPhotos is enforced by the evidence rules a task pins to that version', { skip: !canRun }, async () => {
