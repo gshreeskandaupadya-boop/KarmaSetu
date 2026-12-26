@@ -36,6 +36,15 @@ const issueSchema = new Schema(
     closedAt: { type: Date, default: null },
     closedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     verificationNote: { type: String, trim: true, default: '' },
+    // An escalation is open while escalatedAt is set and escalationResolution is empty (module 4).
+    escalationResolution: {
+      type: new Schema({
+        resolvedAt: { type: Date, required: true },
+        resolvedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+        note: { type: String, trim: true, maxlength: 1000, default: '' },
+      }, { _id: false }),
+      default: null,
+    },
     timeline: {
       type: [
         new Schema(

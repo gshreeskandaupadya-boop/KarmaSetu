@@ -225,10 +225,10 @@ test('API requires authentication and rejects invalid bearer tokens', { skip: !c
 test('every mounted protected endpoint enforces authentication, route roles, and its persisted resource permission', { skip: !canRun }, async () => {
   const PermissionMatrix = require('../../models/PermissionMatrix');
   const routes = inventoryRoutes().filter((route) => !(route.method === 'POST' && route.routePath === '/api/auth/login'));
-  // 92 protected method-route pairs (93 mounted, minus the public login route). Module 3 added GET /corrective-actions, GET /corrective-actions/:ref, POST /grievances and POST /issues/:ref/reassign.
+  // 94 protected method-route pairs (95 mounted, minus the public login route). Module 3 added GET /corrective-actions, GET /corrective-actions/:ref, POST /grievances and POST /issues/:ref/reassign; module 4 added GET /escalations and POST /escalations/:id/resolve.
   // Includes POST /api/tasks/:id/assign, /start, /review/*, /verification/*, /evidence, /evidence/validate, /evidence-rules, /close, /closure-record*, and GET /api/photos/:photoId.
   // Update this count and the authorization report when mounted endpoints change.
-  assert.equal(routes.length, 92, 'update the authorization report and this executable inventory when mounted endpoints change');
+  assert.equal(routes.length, 94, 'update the authorization report and this executable inventory when mounted endpoints change');
   const previous = await PermissionMatrix.findById(PermissionMatrix.GLOBAL_ID).lean();
   const tokens = { Admin: adminToken, Officer: officerToken, Supervisor: supervisorToken, Worker: token };
   const allowAll = defaultMatrix();

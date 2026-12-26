@@ -540,4 +540,4 @@ const createGrievance = asyncHandler(async (req, res, next) => {
   return createIssue(req, res, next);
 });
 
-module.exports = { listIssues, getIssue, getIssueSummary, getIssueAssignees, assignIssue, reassignIssue, createGrievance, createIssue, decideEvidence, flagEvidenceDiscrepancy, escalateIssue, createCorrectiveAction, submitCorrectiveAction, verifyCorrectiveAction, addIssueComment, resolveIssue, listCorrectiveActions, getCorrectiveAction };
+module.exports = { loadScopedIssue, listIssues, getIssue, getIssueSummary, getIssueAssignees, assignIssue, reassignIssue, createGrievance, createIssue, decideEvidence, flagEvidenceDiscrepancy, escalateIssue, createCorrectiveAction, submitCorrectiveAction, verifyCorrectiveAction, addIssueComment, resolveIssue, listCorrectiveActions, getCorrectiveAction };
