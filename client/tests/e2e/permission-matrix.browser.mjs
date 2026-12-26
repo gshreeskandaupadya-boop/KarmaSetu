@@ -243,6 +243,43 @@ try {
   assert.equal(chainApi.status, 200);
   await adminPage.getByText(chainApi.body.data.valid ? 'Chain intact' : 'Integrity failure', { exact: true }).waitFor();
 
+  // Officer dashboard (spec screen 6): counters equal the scope-wide summary, a
+  // counter filters the table and a second click clears it, tasks are ordered by
+  // urgency (earliest deadline first, undated last), and phone width does not overflow.
+  const officerDash = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await login(officerDash, 'Officer');
+  assert.equal(new URL(officerDash.url()).pathname, '/officer');
+  await officerDash.getByRole('heading', { name: 'Tasks in my jurisdiction' }).waitFor();
+  const officerSummary = await authorizedJson(officerDash, '/api/dashboard/summary');
+  assert.equal(officerSummary.status, 200);
+  const officerCounter = (key) => officerDash.locator('button[aria-pressed]').nth(['assigned', 'in_progress', 'evidence_submitted'].indexOf(key));
+  for (const key of ['assigned', 'in_progress', 'evidence_submitted']) {
+    assert.equal(await officerCounter(key).locator('p').first().innerText(), Number(officerSummary.body.data.taskCounts[key] || 0).toLocaleString(), `${key} counter matches the scope-wide summary`);
+  }
+  const rowTitles = () => officerDash.locator('tbody tr a.font-semibold').allInnerTexts();
+  const ORDER_FIXTURES = ['Urgent task', 'Own task', 'Undated task'];
+  let titles = (await rowTitles()).filter((title) => ORDER_FIXTURES.includes(title));
+  assert.ok(titles.indexOf('Urgent task') < titles.indexOf('Own task'), `earliest deadline first: ${titles.join(', ')}`);
+  assert.equal(titles.at(-1), 'Undated task', 'tasks without a deadline sort last');
+  await officerDash.getByText('Stage: Execution', { exact: true }).waitFor();
+  const urgentRow = officerDash.locator('tbody tr a.font-semibold', { hasText: /^Urgent task$/ });
+  const filteredList = officerDash.waitForResponse((r) => r.url().includes('/api/tasks') && r.url().includes('status=assigned') && r.request().method() === 'GET');
+  await officerCounter('assigned').click();
+  assert.equal((await filteredList).status(), 200, 'the Assigned counter requests a filtered list');
+  assert.equal(await officerCounter('assigned').getAttribute('aria-pressed'), 'true');
+  await urgentRow.waitFor({ state: 'detached' });
+  titles = (await rowTitles()).filter((title) => ORDER_FIXTURES.includes(title));
+  assert.deepEqual(titles, ['Own task', 'Undated task'], 'the Assigned counter filters the table');
+  const clearedList = officerDash.waitForResponse((r) => r.url().includes('/api/tasks') && !r.url().includes('status=') && r.request().method() === 'GET');
+  await officerCounter('assigned').click();
+  assert.equal((await clearedList).status(), 200, 'clearing the counter requests the unfiltered list');
+  assert.equal(await officerCounter('assigned').getAttribute('aria-pressed'), 'false');
+  await urgentRow.waitFor();
+  await officerDash.setViewportSize({ width: 390, height: 844 });
+  await officerDash.getByRole('heading', { name: 'Tasks in my jurisdiction' }).waitFor();
+  assert.equal(await officerDash.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'officer dashboard has no horizontal overflow at phone width');
+  await officerDash.close();
+
   // Workflow builder (spec screen 5). Publish stays disabled until Validate passes,
   // an empty checklist is refused, an edit after validation needs validating again,
   // and publishing makes the next version live. Phone width has no horizontal overflow.

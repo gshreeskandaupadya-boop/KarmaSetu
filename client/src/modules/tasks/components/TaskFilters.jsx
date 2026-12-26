@@ -77,7 +77,7 @@ export default function TaskFilters({ filters, setFilters, schemes = [], showSta
       <button
         type="button"
         className="btn-secondary"
-        onClick={() => setFilters({ scheme: '', status: '', priority: '', q: '' })}
+        onClick={() => setFilters((prev) => ({ ...prev, scheme: '', status: '', priority: '', q: '' }))}
       >
         Reset
       </button>

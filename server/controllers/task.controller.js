@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Task = require('../models/Task');
 const Evidence = require('../models/Evidence');
 const Issue = require('../models/Issue');
@@ -168,10 +169,50 @@ function buildTaskTextFilter(q) {
   };
 }
 
+// Tasks without a deadline sort after every dated task when ordering by deadline (urgency).
+const FAR_FUTURE = new Date('9999-12-31T00:00:00.000Z');
+const TASK_POPULATE_PATHS = [
+  { path: 'scheme', select: 'code name' },
+  { path: 'assignedTo', select: 'name role jurisdiction' },
+  { path: 'assignedBy', select: 'name role' },
+  { path: 'assignmentHistory.assignedTo', select: 'name role' },
+  { path: 'assignmentHistory.assignedBy', select: 'name role' },
+];
+
+function toObjectId(value) {
+  return value instanceof mongoose.Types.ObjectId ? value : new mongoose.Types.ObjectId(String(value));
+}
+
+/** Deadline-ordered page with undated tasks last. Aggregation does not cast filters, so IDs are cast here. */
+async function findTasksByDeadline(filter, direction, page, limit) {
+  const match = { ...filter };
+  for (const key of ['scheme', 'assignedTo']) {
+    if (match[key] === undefined) continue;
+    // Scope filters use { $in: [...] }; query filters use a single ID string.
+    const value = match[key];
+    if (value && typeof value === 'object' && Array.isArray(value.$in)) {
+      match[key] = { ...value, $in: value.$in.map(toObjectId) };
+    } else {
+      match[key] = toObjectId(value);
+    }
+  }
+  const rows = await Task.aggregate([
+    { $match: match },
+    { $addFields: { _sortDeadline: { $ifNull: ['$deadline', FAR_FUTURE] } } },
+    { $sort: { _sortDeadline: direction, _id: direction } },
+    { $skip: (page - 1) * limit },
+    { $limit: limit },
+    { $project: { _sortDeadline: 0 } },
+  ]);
+  return Task.populate(rows, TASK_POPULATE_PATHS);
+}
+
 /** GET /api/tasks — scoped, searchable and paginated task list. */
 const listTasks = asyncHandler(async (req, res) => {
   const { scheme, status, priority, q, assignedTo, sortBy, sortOrder } = req.query;
   const filter = taskScopeFilter(req.user);
+  if (scheme && !mongoose.isValidObjectId(scheme)) return fail(res, 422, 'Unknown scheme filter');
+  if (assignedTo && !mongoose.isValidObjectId(assignedTo)) return fail(res, 422, 'Unknown assignee filter');
   if (scheme) {
     const allowed = schemeIds(req.user).map(String);
     if (req.user.role !== 'Admin' && !allowed.includes(String(scheme))) return fail(res, 403, 'You are not assigned to this scheme');
@@ -194,7 +235,9 @@ const listTasks = asyncHandler(async (req, res) => {
   const field = allowedSorts.includes(sortBy) ? sortBy : 'createdAt';
   const direction = sortOrder === 'asc' ? 1 : -1;
   const [tasks, total] = await Promise.all([
-    populateTask(Task.find(filter).sort({ [field]: direction, _id: direction }).skip((page - 1) * limit).limit(limit)).lean(),
+    field === 'deadline'
+      ? findTasksByDeadline(filter, direction, page, limit)
+      : populateTask(Task.find(filter).sort({ [field]: direction, _id: direction }).skip((page - 1) * limit).limit(limit)).lean(),
     Task.countDocuments(filter),
   ]);
   return ok(res, { items: tasks, pagination: { page, limit, total, pages: Math.ceil(total / limit) } }, 'Tasks');
