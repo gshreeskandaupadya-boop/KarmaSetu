@@ -33,6 +33,34 @@ Module numbers follow the order in this file's history. Status: **Done** = serve
 | 10 | Frontend HTTP adapters matching the contract | Missing for module 1 routes. |
 | 11 | README (run, test, seed, CI replica set) | Missing. |
 
+## Step 1 review (branch arena/239d72f4-y-is-this-project, base d39774e)
+
+Method: listed every mounted route from `server/routes/*.routes.js` (88 routes) and diffed against the `METHOD path` lines in `API_CONTRACT.md` (77 unique). Read the scope code for users, reports, evidence files and notifications.
+
+**Critical (fixed, commit be36cae, CI run 51917211757 green, 138/138 server tests)**
+- The legacy `PATCH /tasks/:id/advance` could move a validated task to `complete` (`closed`), skipping the close checklist (open issues, verified corrections, remark). It now refuses with 409 and points to `POST /tasks/:id/close`. Task Detail's Close button calls `POST /close` with a remark prompt, so it is not dead. Tests: `task-review.test.js` (advance refusal) and `auth-scope-issue.test.js` (updated: refusal leaves the task open).
+
+**Important, fixed (same commit)**
+- The issue steps in the review and correction flow (`reject` to corrective action, `submit` to verification, `verify` to closed, `reject verification`) did not check that the edge exists in the task's pinned workflow version. They now do, before any write, and return 409 naming the missing edge. Test: `contract issue steps refuse when the pinned workflow does not configure the issue transition`. The same helper is ready for the module 3 `:ref` routes.
+
+**Important, open**
+- 35 contract routes are not mounted: `GET /audit/verify`, `GET /corrective-actions`, `GET /corrective-actions/:ref`, `GET /demo/state`, `GET /drafts/:key`, `GET /escalations`, `GET /photos/:photoId`, `GET /reports/admin-overview|summary|export.csv|export.pdf`, `GET /schemes/:idOrCode`, `GET /sync/queue`, `GET /tasks/:ref/audit`, `GET /workflows/builder`, `POST /demo/advance-time|fail-next-upload|offline|reset`, `POST /drafts/:key/discard`, `POST /escalations/:id/resolve`, `POST /evidence/validate`, `POST /grievances`, `POST /issues/:ref/reassign`, `POST /notifications/:id/read`, `POST /notifications/read-all`, `POST /sync/queue/:id/retry`, `POST /sync/queue/sync`, `POST /workflows/drafts|publish|validate`, `PUT /drafts/:key`, `PUT /workflows/draft`.
+- Upload field: the contract wants `photos` (array). The server accepts only `photo`. Open in module 2.
+- The frontend still calls the legacy `/status` and `/advance` routes for every other lifecycle step and the old evidence decision route. Open in module 10.
+
+**Verified, no change needed**
+- Officer and Supervisor user list and user detail are limited to their scheme and jurisdiction. Admin-only user writes are enforced.
+- Report exports are limited by task scope. Audit exports are Admin only. Jurisdiction and scheme query filters can only narrow the scope.
+- Evidence file download checks the task scope and only serves JPEG and PNG.
+
+**Minor, open**
+- Notifications: the contract uses `POST` for read and read-all, the server uses `PATCH`. Add the contract routes, keep `PATCH` as an alias until the UI moves.
+- `docs/reports/*` record older route counts. They are historical and were not rewritten.
+
+**Session status**
+- Module 1 remains Done on the server. Module 2 (evidence and GridFS) is the next step. Nothing beyond the Critical and Important fixes above has been started in this session.
+- A `develop` branch was requested. This session is pinned to `arena/239d72f4-y-is-this-project`, so `develop` was not created.
+
 ## Module 1 (task lifecycle): what was built, by commit
 
 Each route has a DB test in `server/test/integration/task-review.test.js` or `task-lifecycle.test.js`.
