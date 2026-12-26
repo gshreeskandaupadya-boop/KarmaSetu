@@ -15,6 +15,7 @@ const {
 } = require('../controllers/task.controller');
 
 const { singlePhoto } = require('../middleware/upload');
+const { offlineGate, failNextUploadGate } = require('../middleware/demoGates');
 const { reviewStartByRef, reviewApproveByRef, reviewRejectByRef, submitTaskEvidence, listTaskEvidence, getTaskEvidenceRules, getVerification, verifyByRef, verificationRejectByRef, getCloseChecklist, closeByRef, getClosureRecord, getClosureRecordCsv, getClosureRecordPdf } = require('../controllers/taskReview.controller');
 
 const { getTaskAudit } = require('../controllers/audit.controller');
@@ -51,6 +52,7 @@ router.get('/:id/closure-record.pdf', requireRole('Supervisor', 'Officer', 'Admi
 router.get('/:id/evidence-rules', requireRole('Supervisor', 'Worker', 'Officer', 'Admin'), getTaskEvidenceRules);
 router.get('/:id/evidence', requireRole('Supervisor', 'Worker', 'Officer', 'Admin'), listTaskEvidence);
 router.get('/:id/audit', requireRole('Supervisor', 'Officer', 'Admin'), getTaskAudit);
-router.post('/:id/evidence', requireRole('Supervisor', 'Worker'), singlePhoto('photo'), submitTaskEvidence);
+// Contract POST /tasks/:ref/evidence. Same demo gates as the legacy /evidence route, so offline and failed-upload demos work on the contract path.
+router.post('/:id/evidence', requireRole('Supervisor', 'Worker'), offlineGate, failNextUploadGate, singlePhoto('photo'), submitTaskEvidence);
 
 module.exports = { router, basePath: '/tasks' };

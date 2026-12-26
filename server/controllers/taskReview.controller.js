@@ -72,6 +72,26 @@ const reviewRejectByRef = asyncHandler(async (req, res) => {
 });
 
 /**
+ * Maps the contract body { remark, location: { lat, lng, accuracyM } } onto the fields the
+ * evidence handler reads (remarks, lat, lng). Multipart clients send location as a JSON string.
+ * Flat lat/lng/remarks still work. Returns an error message for a malformed location.
+ */
+function normaliseContractEvidenceBody(body = {}) {
+  const out = { ...body };
+  if (out.remark !== undefined && out.remarks === undefined) out.remarks = out.remark;
+  let location = out.location;
+  if (typeof location === 'string' && location.trim()) {
+    try { location = JSON.parse(location); } catch { return { error: 'location must be a JSON object with lat and lng' }; }
+  }
+  if (location !== undefined && location !== null && location !== '') {
+    if (typeof location !== 'object' || Array.isArray(location)) return { error: 'location must be a JSON object with lat and lng' };
+    if (out.lat === undefined) out.lat = location.lat;
+    if (out.lng === undefined) out.lng = location.lng;
+  }
+  return { body: out };
+}
+
+/**
  * POST /api/tasks/:id/evidence (Supervisor, Worker). `phase` is `initial`
  * (first capture, existing evidence rules) or `correction` (rework photo for the
  * open corrective action). Photo is `photo` (multipart).
@@ -80,6 +100,9 @@ const submitTaskEvidence = asyncHandler(async (req, res) => {
   const task = await findTaskByRef(req.params.id);
   if (!task) { return fail(res, 404, 'Task not found'); }
   if (!canViewTask(req.user, task)) { return fail(res, 403, 'This task is outside your scope'); }
+  const normalised = normaliseContractEvidenceBody(req.body);
+  if (normalised.error) return fail(res, 422, normalised.error, [{ field: 'location', message: normalised.error }]);
+  req.body = normalised.body;
   const phase = req.body?.phase === undefined || req.body?.phase === '' ? 'initial' : req.body.phase;
   if (!['initial', 'correction'].includes(phase)) { return fail(res, 422, 'phase must be initial or correction'); }
   if (phase === 'initial') {
