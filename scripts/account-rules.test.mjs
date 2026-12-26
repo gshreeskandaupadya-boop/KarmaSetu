@@ -35,7 +35,7 @@ test('validateAccountPatch accepts only phone and language', () => {
     privileged: [],
   });
   assert.match(validateAccountPatch({}).fieldErrors.form, /Nothing to update/);
-  assert.equal(validateAccountPatch({ language: 'fr' }).fieldErrors.language, 'Language must be en or hi');
+  assert.equal(validateAccountPatch({ language: 'fr' }).fieldErrors.language, 'Language must be en, kn or hi');
   assert.ok(validateAccountPatch({ phone: '123' }).fieldErrors.phone);
   assert.ok(validateAccountPatch({ nickname: 'x' }).fieldErrors.nickname);
 });
