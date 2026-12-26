@@ -1,6 +1,5 @@
 'use strict';
 
-const fs = require('fs');
 const Task = require('../models/Task');
 const Evidence = require('../models/Evidence');
 const { ok, created, fail, asyncHandler } = require('../utils/response');
@@ -9,7 +8,6 @@ const { startReview, approveReview, rejectReview, submitCorrection, evidenceRule
 const { submitEvidence } = require('./evidence.controller');
 const { closeConditions, closeTask, buildClosureRecord, recordCsv, recordPdf } = require('../services/taskClosure');
 
-const removeUploaded = (file) => { if (file?.path) fs.promises.unlink(file.path).catch(() => {}); };
 
 /** Runs a service call and maps its status-carrying errors to HTTP answers. */
 async function runService(res, work, message, status = 200) {
@@ -80,10 +78,10 @@ const reviewRejectByRef = asyncHandler(async (req, res) => {
  */
 const submitTaskEvidence = asyncHandler(async (req, res) => {
   const task = await findTaskByRef(req.params.id);
-  if (!task) { removeUploaded(req.file); return fail(res, 404, 'Task not found'); }
-  if (!canViewTask(req.user, task)) { removeUploaded(req.file); return fail(res, 403, 'This task is outside your scope'); }
+  if (!task) { return fail(res, 404, 'Task not found'); }
+  if (!canViewTask(req.user, task)) { return fail(res, 403, 'This task is outside your scope'); }
   const phase = req.body?.phase === undefined || req.body?.phase === '' ? 'initial' : req.body.phase;
-  if (!['initial', 'correction'].includes(phase)) { removeUploaded(req.file); return fail(res, 422, 'phase must be initial or correction'); }
+  if (!['initial', 'correction'].includes(phase)) { return fail(res, 422, 'phase must be initial or correction'); }
   if (phase === 'initial') {
     req.body.taskId = String(task._id);
     req.params.taskId = String(task._id);

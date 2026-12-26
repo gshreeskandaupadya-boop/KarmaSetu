@@ -4,6 +4,7 @@ const { requireRole } = require('../middleware/role');
 const { singlePhoto } = require('../middleware/upload');
 const {
   submitEvidence,
+  validateEvidence,
   listEvidenceForTask,
   getRequirements,
   getEvidenceFile,
@@ -14,6 +15,8 @@ const router = express.Router();
 router.use(authenticate);
 
 router.post('/', requireRole('Supervisor', 'Worker'), singlePhoto('photo'), submitEvidence);
+// Pre-check only: same rules as submit, nothing is written.
+router.post('/validate', requireRole('Supervisor', 'Worker'), singlePhoto('photo'), validateEvidence);
 router.get('/file/:id', requireRole('Supervisor', 'Officer', 'Admin', 'Worker'), getEvidenceFile);
 router.get('/task/:taskId', requireRole('Supervisor', 'Officer', 'Admin', 'Worker'), listEvidenceForTask);
 router.get('/requirements/:scheme', requireRole('Supervisor', 'Officer', 'Admin'), getRequirements);

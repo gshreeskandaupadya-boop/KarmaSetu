@@ -1485,11 +1485,11 @@ test('corrective-action multipart evidence, file streaming, rework and verificat
     assert.equal(persistedAction.history.at(-1).status, 'verified');
   } finally {
     const EvidenceModel = require('../../models/Evidence');
-    const stored = await EvidenceModel.find({ task: lifecycleTask._id }).select('+storageKey').lean();
-    const uploadDir = require('../../middleware/upload').UPLOAD_DIR;
-    await Promise.all(stored.filter((item) => item.storageKey).map((item) =>
-      fs.promises.unlink(path.join(uploadDir, path.basename(item.storageKey))).catch(() => {})
-    ));
+    const stored = await EvidenceModel.find({ task: lifecycleTask._id }).select('+storageKey +extraPhotoKeys').lean();
+    const { deletePhoto } = require('../../services/photoStore');
+    await Promise.all(stored.flatMap((item) => [item.storageKey, ...(item.extraPhotoKeys || [])])
+      .filter((key) => mongoose.isValidObjectId(key))
+      .map((key) => deletePhoto(key)));
   }
 });
 

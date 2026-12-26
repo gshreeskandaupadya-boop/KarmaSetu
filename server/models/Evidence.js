@@ -34,7 +34,10 @@ const evidenceSchema = new Schema(
     submittedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     // photoPath is an authenticated API route, never a public static URL.
     photoPath: { type: String, default: '' },
+    // GridFS id of the first photo (see services/photoStore.js). Legacy rows may hold a disk filename.
     storageKey: { type: String, default: '', select: false },
+    // GridFS ids of additional photos submitted with the same evidence.
+    extraPhotoKeys: { type: [String], default: [], select: false },
     originalName: { type: String, default: '' },
     mimeType: { type: String, default: '' },
     sizeBytes: { type: Number, default: 0 },
