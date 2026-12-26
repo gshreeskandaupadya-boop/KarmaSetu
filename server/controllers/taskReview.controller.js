@@ -6,7 +6,8 @@ const Evidence = require('../models/Evidence');
 const { ok, created, fail, asyncHandler } = require('../utils/response');
 const { findTaskByRef } = require('../services/taskLifecycle');
 const { startReview, approveReview, rejectReview, submitCorrection, evidenceRulesFor, canReviewTask, canViewTask, verificationView, verifyCorrection, rejectVerification } = require('../services/taskReview');
-const { submitEvidence, listEvidenceForTask } = require('./evidence.controller');
+const { submitEvidence } = require('./evidence.controller');
+const { closeConditions, closeTask, buildClosureRecord, recordCsv, recordPdf } = require('../services/taskClosure');
 
 const removeUploaded = (file) => { if (file?.path) fs.promises.unlink(file.path).catch(() => {}); };
 
@@ -140,7 +141,57 @@ const verificationRejectByRef = asyncHandler(async (req, res) => {
   }, 'Correction returned for rework');
 });
 
+/** GET /api/tasks/:id/close-checklist (Officer, Admin). */
+const getCloseChecklist = asyncHandler(async (req, res) => {
+  const task = await resolveViewTask(req, res);
+  if (!task) return undefined;
+  return runService(res, () => closeConditions(task), 'Close checklist');
+});
+
+/** POST /api/tasks/:id/close (Officer). Refused with CLOSE_BLOCKED until the checklist is met. */
+const closeByRef = asyncHandler(async (req, res) => {
+  const task = await resolveReviewTask(req, res);
+  if (!task) return undefined;
+  try {
+    await closeTask(task, req.user, req.body || {});
+    return ok(res, await loadTaskView(task._id), 'Task closed');
+  } catch (err) {
+    if (err.code === 'CLOSE_BLOCKED') return fail(res, err.status, err.message, [{ code: 'CLOSE_BLOCKED', conditions: err.conditions }]);
+    if (err.status) return fail(res, err.status, err.message);
+    throw err;
+  }
+});
+
+/** GET /api/tasks/:id/closure-record (Officer, Admin, Supervisor in scope). */
+const getClosureRecord = asyncHandler(async (req, res) => {
+  const task = await resolveViewTask(req, res);
+  if (!task) return undefined;
+  const record = await buildClosureRecord(await Task.findById(task._id).populate('scheme', 'code name').lean());
+  return ok(res, record, 'Closure record');
+});
+
+/** GET /api/tasks/:id/closure-record.csv — blob download. */
+const getClosureRecordCsv = asyncHandler(async (req, res) => {
+  const task = await resolveViewTask(req, res);
+  if (!task) return undefined;
+  const record = await buildClosureRecord(await Task.findById(task._id).populate('scheme', 'code name').lean());
+  res.attachment(`${record.task.code}-closure-record.csv`);
+  res.type('text/csv; charset=utf-8');
+  return res.send(recordCsv(record));
+});
+
+/** GET /api/tasks/:id/closure-record.pdf — blob download. */
+const getClosureRecordPdf = asyncHandler(async (req, res) => {
+  const task = await resolveViewTask(req, res);
+  if (!task) return undefined;
+  const record = await buildClosureRecord(await Task.findById(task._id).populate('scheme', 'code name').lean());
+  res.attachment(`${record.task.code}-closure-record.pdf`);
+  res.type('application/pdf');
+  return res.send(recordPdf(record));
+});
+
 module.exports = {
+  getCloseChecklist, closeByRef, getClosureRecord, getClosureRecordCsv, getClosureRecordPdf,
   getVerification, verifyByRef, verificationRejectByRef,
   reviewStartByRef, reviewApproveByRef, reviewRejectByRef, submitTaskEvidence, listTaskEvidence, getTaskEvidenceRules,
   loadTaskView, resolveReviewTask, resolveViewTask, runService,

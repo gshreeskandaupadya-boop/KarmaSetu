@@ -511,3 +511,101 @@ test('a rejected verification returns the correction to the assignee, who can su
   assert.equal(resubmitted.status, 'submitted');
   assert.equal(resubmitted.history.at(-1).status, 'submitted');
 });
+
+async function verifiedCorrection() {
+  const run = await runToCorrection();
+  const verified = await request(app).post(`/api/tasks/${run.task.code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor2}`).send({ checks: VERIFY_CHECKS });
+  assert.equal(verified.status, 200, verified.text);
+  return run;
+}
+
+test('the close checklist explains each condition and closing needs every one met', { skip: !canRun }, async () => {
+  const { task } = await runToCorrection();
+  const before = await request(app).get(`/api/tasks/${task.code}/close-checklist`).set('Authorization', `Bearer ${tokens.officer}`);
+  assert.equal(before.status, 200, before.text);
+  assert.equal(before.body.data.canClose, false);
+  const awaiting = before.body.data.conditions.find((item) => item.key === 'awaiting_closure');
+  assert.equal(awaiting.met, false);
+  assert.ok(awaiting.reason, 'an unmet condition carries a reason');
+  const bySupervisor = await request(app).get(`/api/tasks/${task.code}/close-checklist`).set('Authorization', `Bearer ${tokens.supervisor}`);
+  assert.equal(bySupervisor.status, 403, 'only officers and admins read the checklist');
+  const verified = await request(app).post(`/api/tasks/${task.code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor2}`).send({ checks: VERIFY_CHECKS });
+  assert.equal(verified.status, 200);
+  const after = await request(app).get(`/api/tasks/${task.code}/close-checklist`).set('Authorization', `Bearer ${tokens.officer}`);
+  assert.equal(after.body.data.canClose, true);
+  assert.ok(after.body.data.conditions.every((item) => item.met && item.reason === null));
+});
+
+test('closing is refused with CLOSE_BLOCKED until every condition is met, and for non-officers and missing remarks', { skip: !canRun }, async () => {
+  const { task } = await runToCorrection();
+  const notYet = await request(app).post(`/api/tasks/${task.code}/close`).set('Authorization', `Bearer ${tokens.officer}`).send({ remark: 'Closing now' });
+  assert.equal(notYet.status, 422);
+  assert.equal(notYet.body.errors[0].code, 'CLOSE_BLOCKED');
+  assert.ok(notYet.body.errors[0].conditions.some((item) => item.key === 'awaiting_closure'));
+  const verified = await request(app).post(`/api/tasks/${task.code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor2}`).send({ checks: VERIFY_CHECKS });
+  assert.equal(verified.status, 200);
+  const other = await Issue.create({ task: task._id, raisedBy: users.officer._id, description: 'Late drainage complaint', type: 'other', severity: 'low', status: 'open', timeline: [{ status: 'open', by: users.officer._id }] });
+  const openIssue = await request(app).post(`/api/tasks/${task.code}/close`).set('Authorization', `Bearer ${tokens.officer}`).send({ remark: 'Closing now' });
+  assert.equal(openIssue.status, 422);
+  assert.equal(openIssue.body.errors[0].code, 'CLOSE_BLOCKED');
+  assert.ok(openIssue.body.errors[0].conditions.some((item) => item.key === 'no_open_issues'));
+  await Issue.updateOne({ _id: other._id }, { $set: { status: 'closed' } });
+  const bySupervisor = await request(app).post(`/api/tasks/${task.code}/close`).set('Authorization', `Bearer ${tokens.supervisor2}`).send({ remark: 'Closing now' });
+  assert.equal(bySupervisor.status, 403, 'only the officer closes a task');
+  const noRemark = await request(app).post(`/api/tasks/${task.code}/close`).set('Authorization', `Bearer ${tokens.officer}`).send({ remark: ' a ' });
+  assert.equal(noRemark.status, 422);
+  const stillValidated = await Task.findById(task._id).lean();
+  assert.equal(stillValidated.status, 'validated', 'refused closures change nothing');
+});
+
+test('the officer closes a verified task; the closure is stored, audited, and the record is read-only', { skip: !canRun }, async () => {
+  const { task } = await verifiedCorrection();
+  const res = await request(app).post(`/api/tasks/${task.code}/close`).set('Authorization', `Bearer ${tokens.officer}`).send({ remark: 'Embankment verified and closed' });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.body.data.status, 'closed');
+  const persisted = await Task.findById(task._id).lean();
+  assert.equal(persisted.status, 'closed');
+  assert.equal(persisted.currentStage.key, 'complete');
+  assert.equal(persisted.closure.remark, 'Embankment verified and closed');
+  assert.equal(String(persisted.closure.closedBy), String(users.officer._id));
+  assert.ok(await AuditLog.findOne({ action: 'task.close', entityId: task._id }).lean(), 'task.close is audited');
+  const again = await request(app).post(`/api/tasks/${task.code}/close`).set('Authorization', `Bearer ${tokens.officer}`).send({ remark: 'Closing again' });
+  assert.equal(again.status, 422, 'a closed task cannot be closed again');
+  const verifyAgain = await request(app).post(`/api/tasks/${task.code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor2}`).send({ checks: VERIFY_CHECKS });
+  assert.equal(verifyAgain.status, 409, 'a closed task cannot be re-verified');
+});
+
+test('the closure record is returned as JSON, CSV and PDF with the task code, a stable hash and the verified-correction flag', { skip: !canRun }, async () => {
+  const { task } = await verifiedCorrection();
+  await request(app).post(`/api/tasks/${task.code}/close`).set('Authorization', `Bearer ${tokens.officer}`).send({ remark: 'Closed for the record' });
+  const json = await request(app).get(`/api/tasks/${task.code}/closure-record`).set('Authorization', `Bearer ${tokens.officer}`);
+  assert.equal(json.status, 200, json.text);
+  const record = json.body.data;
+  assert.equal(record.task.code, task.code);
+  assert.equal(record.readOnly, true);
+  assert.equal(record.verifiedCorrection, true);
+  assert.equal(record.evidence.length, 2, 'the original and the correction are both in the record');
+  assert.equal(record.issues.length, 1);
+  assert.equal(record.correctiveActions[0].status, 'verified');
+  assert.match(record.recordHash, /^[a-f0-9]{64}$/);
+  assert.ok(record.timeline.length > 0);
+  const again = await request(app).get(`/api/tasks/${task.code}/closure-record`).set('Authorization', `Bearer ${tokens.officer}`);
+  assert.equal(again.body.data.recordHash, record.recordHash, 'the hash is stable while the record is unchanged');
+
+  const csv = await request(app).get(`/api/tasks/${task.code}/closure-record.csv`).set('Authorization', `Bearer ${tokens.officer}`).buffer(true).parse((response, done) => {
+    let data = ''; response.on('data', (chunk) => { data += chunk; }); response.on('end', () => done(null, data));
+  });
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers['content-type'], /text\/csv/);
+  assert.match(csv.headers['content-disposition'], /closure-record\.csv/);
+  assert.ok(csv.body.includes(task.code), 'the CSV carries the task code');
+
+  const pdf = await request(app).get(`/api/tasks/${task.code}/closure-record.pdf`).set('Authorization', `Bearer ${tokens.officer}`).buffer(true).parse((response, done) => {
+    const chunks = []; response.on('data', (chunk) => chunks.push(chunk)); response.on('end', () => done(null, Buffer.concat(chunks)));
+  });
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.body.subarray(0, 5).toString(), '%PDF-');
+
+  const byWorker = await request(app).get(`/api/tasks/${task.code}/closure-record`).set('Authorization', `Bearer ${tokens.worker}`);
+  assert.equal(byWorker.status, 403, 'workers do not read the closure record');
+});
