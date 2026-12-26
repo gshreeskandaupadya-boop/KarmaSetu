@@ -188,6 +188,25 @@ Bugs found and fixed during this module:
 - Tests: `test/unit/demo-module9.test.js` (4, local). `test/integration/demo-module9.test.js` (DB, CI): role denial, validation 422, offline 503 on evidence and sync, queueing while offline, one-shot failure and retry, advance-time escalating an overdue issue, reset. Protected-route inventory is now 119.
 - Not run: browser testing of the demo panel (module 10). The demo routes are not in the frontend yet.
 
+## Officer dashboard (spec screen 6): what was built
+
+- Page: `client/src/modules/tasks/pages/OfficerDashboard.jsx` at `/officer`. Counters come from `GET /api/dashboard/summary` (`data.taskCounts`, scope-wide, not the loaded page). Each counter is a toggle (`aria-pressed`) that sets the `status` filter. Table uses `GET /api/tasks` with `sortBy=deadline&sortOrder=asc` (urgent first, undated last). "Showing X of Y", loading skeleton, error with Retry for counters and table.
+- `TaskTable` shows a `Stage: <label>` line. `TaskFilters` reset and updates keep `sortBy`/`sortOrder`.
+- Server: `listTasks` with `sortBy=deadline` uses an aggregation with a far-future sentinel so undated tasks sort last. Scope filters (`scheme: {$in}`) and single-ID filters are cast to ObjectId. Malformed `scheme` or `assignedTo` returns 422.
+- Tests: `server/test/integration/task-deadline-sort.test.js` (DB-gated: asc order, paging, 422 on bad IDs, cast of valid filters). Browser block "Officer dashboard (spec screen 6)" in `client/tests/e2e/permission-matrix.browser.mjs` (counter equals summary, toggle filters and clears, ordering, 390 px no overflow). Fixtures: `Urgent task`, `Undated task` added to `browser-fixtures.mjs`.
+- CI: PR #52 merged to `main` after `verify` and `server-tests` went green. Two earlier failures were real: a 500 from casting an `$in` scope filter (fixed), and a browser race in reading rows before the refetch (fixed by waiting on the response).
+- Not done on this screen: 1280 px check is in the browser block only at 1440 px (the 390 px check is covered). Retry for a failed list load is not browser-tested.
+
+## Session status (branch arena/4da60e2d-y-is-this-project): NOT COMPLETE
+
+Done: Admin screens (earlier PRs), Officer dashboard (PR #52).
+Not done, in the order of the user's plan:
+1. Officer create-task form (spec screen 7, `/officer/tasks/new`, `CreateTask.jsx`). Next exact step: wire it to `POST /api/tasks`, show 422 `details.errors` per field, add loading and error states, add a browser block at 390 px and 1280 px.
+2. Remaining Officer screens (issue and evidence views reached from the dashboard) to check against the contract.
+3. Worker screens (online and offline, retry), Supervisor screens, Account page and demo panel.
+4. Full end-to-end workflow test in HTTP and mock mode, then the whole-app review (every bug with a test), then README and `.env.example`.
+Not verified in this session: DB-gated tests run only in CI (no MongoDB in the sandbox). Atlas and Vercel/Render deployment are the user's; nothing here is marked deployed. Creating a `develop` branch was not possible in an earlier pinned session, so none is claimed.
+
 ## Outstanding (in order)
 
 1. ~~Module 2, evidence and GridFS~~ (done, see the module 2 section). Previous notes kept for reference: `POST /evidence/validate` (pre-check of rules, no write). `GET /photos/:photoId` returns `{ dataUrl, ... }`. Move photo storage from `server/middleware/upload.js` (multer on disk, files in `server/uploads/`) to GridFS. Affected code: `evidence.controller.js` (`submitEvidence`, `getEvidenceFile`), `correctiveEvidence.controller.js`, `taskReview.controller.js` (`submitTaskEvidence`), the tests in `report-and-upload.test.js` and `auth-scope-issue.test.js`. Then accept `photos` (array) per contract, keeping the single `photo` field working. Add DB tests for each.
