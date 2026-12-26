@@ -1,14 +1,43 @@
 const bcrypt = require('bcrypt');
 const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
-const { signToken, registerSession } = require('../middleware/auth');
+const { signToken, registerSession, sessionCookie, clearedSessionCookie } = require('../middleware/auth');
 const Session = require('../models/Session');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { logAudit } = require('../utils/audit');
-const { recordFailedLogin } = require('../middleware/loginRateLimit');
+const { recordSuccessfulLogin } = require('../middleware/loginRateLimit');
+const { LOCKOUT, isLocked } = require('../config/lockout');
+
+const LOCKED_MESSAGE = 'This account is locked after too many failed sign-in attempts. Ask an administrator to unlock it.';
+
+/** Atomically counts one failed password attempt and locks the account at the threshold. */
+async function recordFailedLogin(user, now) {
+  const updated = await User.findOneAndUpdate(
+    { _id: user._id },
+    { $inc: { failedLoginCount: 1 } },
+    { returnDocument: 'after', projection: { failedLoginCount: 1 } },
+  ).lean();
+  if (updated && updated.failedLoginCount >= LOCKOUT.maxFailedLogins) {
+    // The lockedUntil:null guard means a concurrent failure cannot extend an active lock.
+    const result = await User.updateOne(
+      { _id: user._id, lockedUntil: null },
+      { $set: { lockedUntil: new Date(now.getTime() + LOCKOUT.lockMinutes * 60 * 1000) } },
+    );
+    if (result.modifiedCount === 1) {
+      await logAudit('auth.lockout', 'User', user._id, { failedLoginCount: updated.failedLoginCount, lockMinutes: LOCKOUT.lockMinutes }, user);
+    }
+  }
+}
+
+function normalizeLoginEmail(value) {
+  // Keep the account identifier semantics consistent with Admin provisioning:
+  // email addresses are trimmed and lower-cased, not rewritten using provider-
+  // specific Gmail dot/plus rules that could target a different stored account.
+  return typeof value === 'string' ? value.trim().toLowerCase() : value;
+}
 
 const loginRules = [
-  body('email').isEmail().withMessage('A valid email is required').normalizeEmail(),
+  body('email').customSanitizer(normalizeLoginEmail).isEmail().withMessage('A valid email is required'),
   body('password').isString().isLength({ min: 1 }).withMessage('Password is required'),
 ];
 
@@ -24,33 +53,49 @@ const login = asyncHandler(async (req, res) => {
     .populate('schemes', 'code name');
 
   // Same message for unknown email and wrong password (no account enumeration).
-  if (!user || !user.isActive) {
-    try { await recordFailedLogin(req); }
-    catch { return fail(res, 503, 'Login service is temporarily unavailable'); }
-    return fail(res, 401, 'Invalid email or password');
+  if (!user || !user.isActive) return fail(res, 401, 'Invalid email or password');
+
+  const now = new Date();
+  // An expired lock starts a fresh count of failed attempts.
+  if (user.lockedUntil && new Date(user.lockedUntil).getTime() <= now.getTime()) {
+    await User.updateOne({ _id: user._id, lockedUntil: { $lte: now } }, { $set: { failedLoginCount: 0, lockedUntil: null } });
+    user.failedLoginCount = 0;
+    user.lockedUntil = null;
   }
+  if (isLocked(user, now)) return fail(res, 423, LOCKED_MESSAGE);
 
   const matches = await bcrypt.compare(password, user.passwordHash);
   if (!matches) {
-    try { await recordFailedLogin(req); }
-    catch { return fail(res, 503, 'Login service is temporarily unavailable'); }
+    await recordFailedLogin(user, now);
     return fail(res, 401, 'Invalid email or password');
   }
+
+  try { await recordSuccessfulLogin(req); }
+  catch { return fail(res, 503, 'Login service is temporarily unavailable'); }
 
   const token = signToken(user);
   await registerSession(token, user, req);
   user.lastLoginAt = new Date();
+  user.failedLoginCount = 0;
+  user.lockedUntil = null;
   await user.save();
   await logAudit('auth.login', 'User', user._id, { role: user.role }, user);
 
-  return ok(res, { token, user: user.toSafeJSON() }, 'Logged in');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Set-Cookie', sessionCookie(token));
+  return ok(res, { user: user.toSafeJSON() }, 'Logged in');
 });
 
-const me = asyncHandler(async (req, res) => ok(res, req.user.toSafeJSON(), 'Current user'));
+const me = asyncHandler(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return ok(res, req.user.toSafeJSON(), 'Current user');
+});
 
 const logout = asyncHandler(async (req, res) => {
   await Session.updateOne({ tokenId: req.tokenId, user: req.user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
   await logAudit('auth.logout', 'User', req.user._id, {}, req.user);
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.authViaCookie) res.setHeader('Set-Cookie', clearedSessionCookie());
   return ok(res, null, 'Logged out');
 });
 
@@ -68,8 +113,10 @@ const changePassword = asyncHandler(async (req, res) => {
   user.passwordHash = await bcrypt.hash(req.body.newPassword, 12);
   await user.save();
   await Session.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.authViaCookie) res.setHeader('Set-Cookie', clearedSessionCookie());
   await logAudit('auth.password.change', 'User', user._id, {}, req.user);
   return ok(res, null, 'Password changed. Please log in again.');
 });
 
-module.exports = { login, me, logout, changePassword, loginRules, changePasswordRules };
+module.exports = { login, me, logout, changePassword, loginRules, changePasswordRules, normalizeLoginEmail };

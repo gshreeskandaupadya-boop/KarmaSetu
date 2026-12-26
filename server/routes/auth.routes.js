@@ -5,7 +5,7 @@ const { login, me, logout, changePassword, loginRules, changePasswordRules } = r
 
 const router = express.Router();
 
-router.post('/login', loginRateLimit, loginRules, login);
+router.post('/login', loginRules, loginRateLimit, login);
 router.get('/me', authenticate, me);
 router.post('/logout', authenticate, logout);
 router.post('/change-password', authenticate, changePasswordRules, changePassword);

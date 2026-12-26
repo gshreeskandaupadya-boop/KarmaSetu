@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import api, { TOKEN_KEY, USER_KEY } from '../api/axios';
+import api, { USER_KEY } from '../api/axios';
 import { clearOfflineData } from '../modules/tasks/offlineEvidenceStore';
 
 const AuthContext = createContext(null);
@@ -15,17 +15,18 @@ const readStoredUser = () => {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(readStoredUser);
-  const [loading, setLoading] = useState(Boolean(localStorage.getItem(TOKEN_KEY)));
+  // The cookie is HttpOnly, so its presence cannot be inspected by JavaScript.
+  // Always revalidate with the server before treating a cached user as logged in.
+  const [loading, setLoading] = useState(true);
 
   const logout = useCallback(async () => {
-    const token = localStorage.getItem(TOKEN_KEY);
     try {
-      if (token) await api.post('/auth/logout', null, { headers: { Authorization: `Bearer ${token}` } });
+      await api.post('/auth/logout');
     } catch {
-      // Local credentials are cleared even if offline; the server session also expires.
+      // The cookie may already have expired or been revoked; local/offline state
+      // is cleared regardless and the server rejects the stale session.
     } finally {
       await clearOfflineData();
-      localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
       setUser(null);
     }
@@ -40,8 +41,7 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
-    const { token, user: loggedInUser } = data.data;
-    localStorage.setItem(TOKEN_KEY, token);
+    const loggedInUser = data.data.user;
     localStorage.setItem(USER_KEY, JSON.stringify(loggedInUser));
     setUser(loggedInUser);
     return loggedInUser;
@@ -49,12 +49,6 @@ export function AuthProvider({ children }) {
 
   // Revalidate a stored session on boot so role/scheme changes take effect.
   useEffect(() => {
-    const token = localStorage.getItem(TOKEN_KEY);
-    if (!token) {
-      setLoading(false);
-      return undefined;
-    }
-
     let cancelled = false;
     (async () => {
       try {
@@ -63,7 +57,10 @@ export function AuthProvider({ children }) {
         localStorage.setItem(USER_KEY, JSON.stringify(data.data));
         setUser(data.data);
       } catch {
-        if (!cancelled) logout();
+        if (!cancelled) {
+          localStorage.removeItem(USER_KEY);
+          setUser(null);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -72,23 +69,26 @@ export function AuthProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [logout]);
+  }, []);
 
-  // Axios interceptor fires this when any request returns 401.
+  // Axios interceptor fires this when any protected request returns 401.
   useEffect(() => {
     const onUnauthorized = () => logout();
     window.addEventListener('karmasetu:unauthorized', onUnauthorized);
     return () => window.removeEventListener('karmasetu:unauthorized', onUnauthorized);
   }, [logout]);
 
-  // Keep tabs in sync.
+  // User projection is only a cache; storage events keep tabs' UI in sync.
   useEffect(() => {
     const onStorage = (event) => {
-      if (event.key === TOKEN_KEY && !event.newValue) logout();
+      if (event.key === USER_KEY && !event.newValue) {
+        setUser(null);
+        clearOfflineData();
+      }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [logout]);
+  }, []);
 
   const value = useMemo(
     () => ({

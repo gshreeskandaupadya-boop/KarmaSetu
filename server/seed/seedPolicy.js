@@ -1,4 +1,8 @@
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+// Local-only MongoDB hosts. `mongo` is the Docker Compose service name for
+// the local MongoDB container (see docker-compose.yml `seed` service); it is
+// still guarded by the `_demo` database suffix, the non-production check and
+// the empty-database refusal in seed.js, so it cannot target a real database.
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'mongo']);
 
 function validateSeedConfig(databaseName, password, mongoUri, nodeEnv = process.env.NODE_ENV) {
   if (String(nodeEnv || '').toLowerCase() === 'production') {

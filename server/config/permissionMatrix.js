@@ -2,7 +2,7 @@ const ROLES = ['Admin', 'Officer', 'Supervisor', 'Worker'];
 const ACTIONS = ['read', 'create', 'update', 'delete'];
 const RESOURCES = [
   'admin', 'audit', 'auth', 'correctiveActions', 'dashboard', 'evidence',
-  'issues', 'notifications', 'permissions', 'reports', 'schemes', 'tasks',
+  'issues', 'me', 'notifications', 'permissions', 'reports', 'schemes', 'tasks',
   'users', 'workflows',
 ];
 
@@ -12,17 +12,17 @@ const DEFAULT_GRANTS = {
   Admin: Object.fromEntries(RESOURCES.map((resource) => [resource, ACTIONS])),
   Officer: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read'],
-    issues: ['read', 'create'], notifications: ['read', 'update'], reports: ['read'],
+    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
     schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
   },
   Supervisor: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
-    issues: ['read', 'create'], notifications: ['read', 'update'], reports: ['read'],
+    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
     schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
   },
   Worker: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
-    issues: ['read', 'create'], notifications: ['read', 'update'], reports: ['read'],
+    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
     schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read']
   },
 };
@@ -40,9 +40,16 @@ function defaultMatrix() {
   ]));
 }
 
+// Reference data that is governed by an existing resource's grants.
+// /villages is the allowed-village list used by task and user forms, so it
+// follows the schemes grant (read for every role) and needs no new matrix entry.
+// /photos serves evidence photos, so it follows the evidence grant (scope is checked per photo).
+const RESOURCE_ALIASES = { villages: 'schemes', photos: 'evidence' };
+
 function permissionTarget(pathname, method) {
   const segments = String(pathname || '').split('/').filter(Boolean);
-  const resource = segments[0] === 'api' ? segments[1] : segments[0];
+  const rawResource = segments[0] === 'api' ? segments[1] : segments[0];
+  const resource = RESOURCE_ALIASES[rawResource] || rawResource;
   const action = ({ GET: 'read', HEAD: 'read', OPTIONS: 'read', POST: 'create', PUT: 'update', PATCH: 'update', DELETE: 'delete' })[String(method || 'GET').toUpperCase()] || 'read';
   return { resource: RESOURCES.includes(resource) ? resource : 'admin', action };
 }

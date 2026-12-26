@@ -4,37 +4,22 @@ const path = require('path');
 const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
+const { isAllowedCorsOrigin } = require('./config/corsPolicy');
 
 const app = express();
-const trustedProxyHops = String(process.env.TRUST_PROXY || '').trim();
-if (trustedProxyHops && trustedProxyHops !== 'false') {
-  if (trustedProxyHops === 'true' || trustedProxyHops.includes('*')) {
-    throw new Error('TRUST_PROXY must be an explicit hop count or trusted proxy IP/CIDR list; wildcard trust is unsafe');
-  }
-  app.set('trust proxy', /^\\d+$/.test(trustedProxyHops)
-    ? Number(trustedProxyHops)
-    : trustedProxyHops.split(',').map((value) => value.trim()).filter(Boolean));
-}
+const { parseTrustProxySetting } = require('./config/trustProxy');
+const trustedProxySetting = parseTrustProxySetting(process.env.TRUST_PROXY);
+if (trustedProxySetting !== false) app.set('trust proxy', trustedProxySetting);
 
 /* -------------------------------------------------------------------------- */
 /* Core middleware                                                            */
 /* -------------------------------------------------------------------------- */
-const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
-
 app.use(
   cors({
     origin(origin, callback) {
-      // Same-origin / server-to-server requests have no Origin header.
-      if (!origin) return callback(null, true);
-      if (allowedOrigins.includes(origin)) return callback(null, true);
-      // Preview + LAN hosts: allow any *.e2b.app host and localhost/127.0.0.1
-      // on any port so the Vite proxy and hosted preview both work in dev.
-      if (/^https?:\/\/[a-z0-9-]+\.e2b\.app$/i.test(origin)) return callback(null, true);
-      if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return callback(null, true);
-      return callback(null, false);
+      // Exact configured origins always apply. Broad localhost/preview
+      // allowances exist only outside production; production fails closed.
+      return callback(null, isAllowedCorsOrigin(origin, process.env));
     },
     credentials: true,
   })
@@ -53,13 +38,11 @@ app.use((req, res, next) => {
   });
   next();
 });
+app.use(require('./middleware/csrf').protectCookieRequests);
 
 /* -------------------------------------------------------------------------- */
-/* Static uploads (Multer writes here)                                        */
+/* Uploads: photos are kept in GridFS and served only through the authenticated, scope-checked API. */
 /* -------------------------------------------------------------------------- */
-const uploadsDir = path.join(__dirname, 'uploads');
-if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-// Uploaded evidence is served only through the authenticated, scope-checked API.
 
 /* -------------------------------------------------------------------------- */
 /* Auto-mounted routers: every routes/*.routes.js exports { router, basePath }*/
@@ -67,8 +50,15 @@ if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 const routesDir = path.join(__dirname, 'routes');
 const mounted = [];
 
+// Public QR status router: mounted WITHOUT authentication or the
+// permission matrix (see routes/public.routes.js). It is skipped by the
+// auto-mount loop below and documented as the single public exemption in
+// test/unit/route-permission-matrix.test.js.
+app.use('/api/public', require('./routes/public.routes').router);
+mounted.push('/api/public');
+
 fs.readdirSync(routesDir)
-  .filter((file) => file.endsWith('.routes.js'))
+  .filter((file) => file.endsWith('.routes.js') && file !== 'public.routes.js')
   .sort()
   .forEach((file) => {
     // eslint-disable-next-line global-require, import/no-dynamic-require
