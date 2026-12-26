@@ -27,7 +27,7 @@ Module numbers follow the order in this file's history. Status: **Done** = serve
 | 4 | SLA and escalations (`GET /escalations`, `POST /escalations/:id/resolve`) | **Done (server).** Server tests 150/150 green on `abb043a` (PR #40, not merged). Frontend in module 10. |
 | 5 | Verification and closure | Done as part of module 1. |
 | 6 | Audit, reports, notifications (`GET /audit/verify`, `GET /tasks/:ref/audit`, `GET /reports/*`, notification `POST .../read`) | **Done (server).** `Server tests (branch)` green on `c144a2d` (PR #41, not merged), unit tests 59/59 locally. Frontend adapters and screens in module 10. |
-| 7 | Workflow builder (`GET /workflows/builder`, drafts, validate, publish) | Partial (legacy workflow routes exist). |
+| 7 | Workflow builder (`GET /workflows/builder`, drafts, validate, publish) | **Done (server).** `Server tests (branch)` green on `0e89594` (PR #42, not merged). Frontend builder screen and adapters in module 10. |
 | 8 | Offline sync and drafts (`/sync/queue*`, `/drafts/:key*`) | Missing. |
 | 9 | Demo routes (`/demo/state|offline|advance-time|fail-next-upload|reset`) | Missing. |
 | 10 | Frontend HTTP adapters matching the contract | Missing for module 1 routes. |
@@ -145,13 +145,27 @@ Bugs found and fixed during this module:
 - Tests: `test/integration/audit-reports-module6.test.js` (DB, CI). `auth-scope-issue.test.js` inventory is now 102 protected method-route pairs, and the audit-policy assertions are updated to the contract.
 - Not done: the frontend Account, audit, and reports screens and adapters (module 10).
 
+## Module 7 (workflow builder): what was built
+
+- `GET /api/workflows/builder?schemeId=` (Admin): `{ scheme, schemeId, schemeName, workflow, stages, evidenceRules, reviewChecklist, draft, liveWorkflow, liveVersion, nextVersion }`. `workflow.source` is `draft`, `live` or `default`. Missing `schemeId` gives 422, unknown scheme 404.
+- `POST /api/workflows/drafts` (Admin): creates the scheme's draft. 409 if one exists.
+- `PUT /api/workflows/draft` (Admin): upserts the draft. Only `WorkflowDraft` is written. The live version does not change.
+- `POST /api/workflows/validate` (Admin): always 200 with `{ valid, errors: [{field,message}], fieldErrors, summary }`.
+- `POST /api/workflows/publish` (Admin): body `{ id }` (a draft id) or full fields with `schemeId`. An invalid configuration gives 422 with `fieldErrors` and `details.errors`. A valid one creates an immutable version (201), activates it, deactivates the previous live version and deletes the draft. 409 if the scheme has no live version to base on.
+- Models: `WorkflowDraft` (new, one per scheme). `WorkflowDefinition.builder` `{ stages, reviewChecklist }` is new, and `evidenceRequirements` gains `minPhotos` and `allowedFormats`.
+- Decision: the builder's seven stages (`assigned` … `closed`) are configuration (label and SLA hours). They do not rewire the task state machine. Task lifecycle code depends on the seeded stage keys (`assignment`, `evidence`, `validation`, …), so a published version inherits `stages`, `transitions`, `issueTransitions` and `escalationRules` from the live version.
+- Decision: builder endpoints are Admin only. The contract does not name a role, and the admin screen is Admin only.
+- Evidence rules: `minPhotos` is enforced in `checkEvidenceRules` and reported by `GET /tasks/:ref/evidence-rules`. Versions without `minPhotos` keep the old one-photo rule.
+- Tests: `test/unit/workflow-builder.test.js` (10 unit tests, run locally). `test/integration/workflow-builder-module7.test.js` (DB, CI). Protected-route inventory is now 107.
+- Not done: the frontend builder screen and its adapters (module 10).
+
 ## Outstanding (in order)
 
 1. ~~Module 2, evidence and GridFS~~ (done, see the module 2 section). Previous notes kept for reference: `POST /evidence/validate` (pre-check of rules, no write). `GET /photos/:photoId` returns `{ dataUrl, ... }`. Move photo storage from `server/middleware/upload.js` (multer on disk, files in `server/uploads/`) to GridFS. Affected code: `evidence.controller.js` (`submitEvidence`, `getEvidenceFile`), `correctiveEvidence.controller.js`, `taskReview.controller.js` (`submitTaskEvidence`), the tests in `report-and-upload.test.js` and `auth-scope-issue.test.js`. Then accept `photos` (array) per contract, keeping the single `photo` field working. Add DB tests for each.
 2. ~~Module 3~~ (done, see the module 3 section). Previous notes kept: `POST /issues/:ref/comments|corrective-actions|reassign|resolve`, `GET /corrective-actions`, `GET /corrective-actions/:ref`, `POST /grievances`. Keep the legacy `/issues/:id/*` routes until the UI moves.
 3. ~~Module 4~~ (done, see the module 4 section).
 4. ~~Module 6~~ (done, see the module 6 section).
-5. Module 7: workflow builder endpoints.
+5. ~~Module 7~~ (done, see the module 7 section).
 6. Module 8: offline sync and drafts.
 7. Module 9: demo routes.
 8. Module 10: adapters in `src/services/http/adapters.js` for every contract path, and the client screens for module 1 (they still call the legacy `/status`, `/advance` routes and the old evidence decision route).
