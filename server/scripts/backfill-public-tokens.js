@@ -11,8 +11,8 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.e
 
 const crypto = require('node:crypto');
 const mongoose = require('mongoose');
-const connectDB = require('../config/db');
-const Task = require('../models/Task');
+const connectDB = require('../member-a/config/db');
+const Task = require('../member-b/models/Task');
 
 async function backfillPublicTokens() {
   const mongoUri = String(process.env.MONGO_URI || '');

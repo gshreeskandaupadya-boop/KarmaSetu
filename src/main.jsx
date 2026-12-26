@@ -13,7 +13,7 @@ import '@fontsource/noto-sans-kannada/kannada-500.css';
 import '@fontsource/noto-sans-kannada/kannada-600.css';
 import '@fontsource/noto-sans-kannada/kannada-700.css';
 import './index.css';
-import App from './App';
+import App from './member-a/App';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

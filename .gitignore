@@ -37,11 +37,5 @@ coverage/
 test-results/
 playwright-report/
 
-# coordination artefacts (must never land in the main repo once the folders
-# have been copied to the repo root; they are committed only on the
-# pre-merge delivery branch)
-member-a/
-member-b/
-member-c/
-member-d/
+# coordination artefacts (team-local only)
 MERGE_GUIDE.md
