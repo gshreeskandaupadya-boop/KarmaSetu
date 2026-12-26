@@ -40,8 +40,19 @@ Latest green run: **109 tests, 109 pass, 0 fail, 0 skipped** (`Server tests (bra
 10. **Adapters.** `src/services/http/adapters.js` must call the contract paths once the server routes exist.
 11. **README** for run, test and seed, including the CI replica-set setup.
 
+## Latest changes (branch `arena/16c0fb89-y-is-this-project`)
+
+- **Browser failure (PR #33) root cause:** not a login 500. The CI log's "500" is the browser test's own simulated dashboard failure (`client/tests/e2e/permission-matrix.browser.mjs`). The real failure was the Admin permission matrix page, which hard-coded a resource list without `me`, so the test waiting for the "Me" heading timed out. The page now takes its resource rows from the server response.
+- **Reproduction test:** `server/test/unit/permission-matrix-shape.test.js` asserts every role exposes every server resource, including `me`.
+- **Checks:** PR #34 `KarmaSetu quality gates` (including browser tests): success. Server suite on this branch: 111 pass, 0 fail, 0 skipped.
+- **PR #33** was already merged (merge commit `3f31718`) before this turn, so it could not be kept open.
+- **CI trigger:** the server-tests workflow now runs on every `arena/**` branch.
+
+## Not started in this turn
+
+- Task lifecycle (item 1 above). No contract task-lifecycle route was changed in this turn. Starting it would mean replacing the status/advance engine, which needs its own design pass and DB tests.
+
 ## Not verified / not in scope now
 
-- Browser tests (`client` e2e). The `KarmaSetu quality gates` workflow (`ci.yml`) runs them on pull requests and currently fails in the permission-matrix browser test (a 500 from the server during login, then a timeout). Left for you to run later, per your instructions.
 - Deployment (Vercel, Render) and Atlas integration: pending, for you.
 - `docs/reports/*` still record the older route counts (56/57). They are historical reports and were not rewritten.
