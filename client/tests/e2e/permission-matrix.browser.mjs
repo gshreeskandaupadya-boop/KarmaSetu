@@ -390,6 +390,31 @@ try {
   }
   await officerDetail.close();
 
+  // Issue Centre (Officer). Register through the contract body, comment, resolve, and check
+  // both widths. Reviewer reassignment is covered by the server contract tests, not here.
+  const issuePage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await login(issuePage, 'Officer');
+  await issuePage.goto(`${webBase}/issues`);
+  await issuePage.getByRole('heading', { name: 'Issues & grievances' }).waitFor();
+  const registerForm = issuePage.locator('form', { has: issuePage.getByRole('button', { name: 'Register issue' }) });
+  await registerForm.locator('textarea').fill('Browser issue reason');
+  await registerForm.getByRole('button', { name: 'Register issue' }).click();
+  await issuePage.getByText('Issue registered').waitFor();
+  await issuePage.getByRole('button', { name: /Browser issue reason/ }).first().click();
+  await issuePage.getByRole('heading', { name: 'Browser issue reason' }).waitFor();
+  await issuePage.getByLabel('Issue comment').fill('Browser issue comment');
+  await issuePage.getByRole('button', { name: 'Add comment' }).click();
+  await issuePage.getByText('Comment: Browser issue comment').waitFor();
+  await issuePage.getByRole('button', { name: 'Resolve issue' }).click();
+  await issuePage.getByText('Issue resolved').waitFor();
+  assert.equal(await issuePage.getByRole('button', { name: 'Resolve issue' }).count(), 0, 'a resolved issue no longer offers resolve');
+  for (const width of [390, 1280]) {
+    await issuePage.setViewportSize({ width, height: 844 });
+    await issuePage.getByRole('heading', { name: 'Issues & grievances' }).waitFor();
+    assert.equal(await issuePage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `issue centre has no horizontal overflow at ${width} px`);
+  }
+  await issuePage.close();
+
   // Workflow builder (spec screen 5). Publish stays disabled until Validate passes,
   // an empty checklist is refused, an edit after validation needs validating again,
   // and publishing makes the next version live. Phone width has no horizontal overflow.
