@@ -20,6 +20,29 @@ function dateFilter(query) {
   return Object.keys(range).length ? range : null;
 }
 
+/**
+ * Report types built from Issue records. Each entry says which issues a type
+ * includes and which date field the from/to filter applies to.
+ */
+const ISSUE_REPORT_RULES = {
+  issues: { dateField: 'createdAt' },
+  sla: { dateField: 'slaDueAt' },
+  escalations: { dateField: 'escalatedAt' },
+  grievances: { dateField: 'createdAt', issueType: 'grievance' },
+  closures: { dateField: 'closedAt', issueStatus: 'closed' },
+};
+const TASK_REPORT_TYPES = ['tasks'];
+const REPORT_TYPES = [...TASK_REPORT_TYPES, ...Object.keys(ISSUE_REPORT_RULES), 'audit'];
+
+function issueReportFilter(type, dates) {
+  const rule = ISSUE_REPORT_RULES[type];
+  const filter = {};
+  if (rule.issueType) filter.type = rule.issueType;
+  if (rule.issueStatus) filter.status = rule.issueStatus;
+  if (dates) filter[rule.dateField] = dates;
+  return filter;
+}
+
 async function reportRows(type, req) {
   const dates = dateFilter(req.query);
   if (type === 'audit') {
@@ -29,7 +52,7 @@ async function reportRows(type, req) {
     if (req.query.action) filter.action = String(req.query.action).slice(0, 100);
     return AuditLog.find(filter).sort({ sequence: 1 }).limit(10000).populate('actor', 'name role').lean();
   }
-  if (!['tasks', 'issues', 'sla', 'escalations'].includes(type)) throw Object.assign(new Error('Report type must be tasks, issues, sla, escalations, or audit'), { status: 422 });
+  if (!REPORT_TYPES.includes(type)) throw Object.assign(new Error(`Report type must be one of: ${REPORT_TYPES.join(', ')}`), { status: 422 });
   const taskFilter = { ...taskScopeFilter(req.user) };
   if (req.query.scheme) {
     if (req.user.role !== 'Admin' && !schemeIds(req.user).map(String).includes(String(req.query.scheme))) throw Object.assign(new Error('You are not assigned to this scheme'), { status: 403 });
@@ -56,8 +79,9 @@ async function reportRows(type, req) {
     if (!Issue.ISSUE_STATUS.includes(String(req.query.status))) throw Object.assign(new Error('Unknown issue status filter'), { status: 422 });
     issueFilter.status = String(req.query.status);
   }
-  if (dates) issueFilter[type === 'sla' ? 'slaDueAt' : type === 'escalations' ? 'escalatedAt' : 'createdAt'] = dates;
-  const issues = await Issue.find(issueFilter).populate('task', 'title scheme jurisdiction').populate('raisedBy', 'name role').populate('routedTo', 'name role').sort({ createdAt: -1 }).limit(10000).lean();
+  // 'closures' is always limited to closed issues, whatever status was asked for.
+  Object.assign(issueFilter, issueReportFilter(type, dates));
+  const issues = await Issue.find(issueFilter).populate('task', 'title scheme jurisdiction').populate('raisedBy', 'name role').populate('routedTo', 'name role').populate('closedBy', 'name role').sort({ createdAt: -1 }).limit(10000).lean();
   return issues;
 }
 
@@ -112,6 +136,12 @@ function columnsFor(type) {
   if (type === 'sla') return [
     { label: 'Reference', value: (row) => row.referenceNumber }, { label: 'Task', value: (row) => row.task?.title }, { label: 'Severity', value: (row) => row.severity }, { label: 'Status', value: (row) => row.status }, { label: 'SLA due', value: (row) => row.slaDueAt?.toISOString?.() || '' }, { label: 'Escalated at', value: (row) => row.escalatedAt?.toISOString?.() || '' }, { label: 'Closed at', value: (row) => row.closedAt?.toISOString?.() || '' }, { label: 'Routed role', value: (row) => row.routedToRole },
   ];
+  if (type === 'grievances') return [
+    { label: 'Reference', value: (row) => row.referenceNumber }, { label: 'Severity', value: (row) => row.severity }, { label: 'Status', value: (row) => row.status }, { label: 'Task', value: (row) => row.task?.title }, { label: 'Raised by', value: (row) => row.raisedBy?.name }, { label: 'Routed role', value: (row) => row.routedToRole }, { label: 'Assigned user', value: (row) => row.routedTo?.name }, { label: 'SLA due', value: (row) => row.slaDueAt?.toISOString?.() || '' }, { label: 'Escalated at', value: (row) => row.escalatedAt?.toISOString?.() || '' }, { label: 'Created', value: (row) => row.createdAt?.toISOString?.() || '' },
+  ];
+  if (type === 'closures') return [
+    { label: 'Reference', value: (row) => row.referenceNumber }, { label: 'Type', value: (row) => row.type }, { label: 'Severity', value: (row) => row.severity }, { label: 'Task', value: (row) => row.task?.title }, { label: 'Closed at', value: (row) => row.closedAt?.toISOString?.() || '' }, { label: 'Closed by', value: (row) => row.closedBy?.name }, { label: 'Verification note', value: (row) => row.verificationNote }, { label: 'Created', value: (row) => row.createdAt?.toISOString?.() || '' },
+  ];
   if (type === 'escalations') return [
     { label: 'Reference', value: (row) => row.referenceNumber }, { label: 'Task', value: (row) => row.task?.title }, { label: 'Status', value: (row) => row.status }, { label: 'Severity', value: (row) => row.severity }, { label: 'Escalated at', value: (row) => row.escalatedAt?.toISOString?.() || '' }, { label: 'Overdue notified at', value: (row) => row.overdueNotifiedAt?.toISOString?.() || '' }, { label: 'SLA due', value: (row) => row.slaDueAt?.toISOString?.() || '' }, { label: 'Assigned user', value: (row) => row.routedTo?.name }, { label: 'Routed role', value: (row) => row.routedToRole },
   ];
@@ -120,4 +150,4 @@ function columnsFor(type) {
   ];
 }
 
-module.exports = { reportRows, toCsv, pdfBuffer, columnsFor, dateFilter };
+module.exports = { reportRows, toCsv, pdfBuffer, columnsFor, dateFilter, issueReportFilter, REPORT_TYPES, ISSUE_REPORT_RULES };

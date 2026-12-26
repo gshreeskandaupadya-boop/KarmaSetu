@@ -139,6 +139,31 @@ const createTask = asyncHandler(async (req, res) => {
   return created(res, full, 'Task created');
 });
 
+/** Escape user text so it is matched literally inside a regular expression. */
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Text search for the task list. Matches the title (contains, case-insensitive)
+ * or an exact stored external reference (NMMS, e-Shram, MIS; case-insensitive).
+ * Returns null when there is no search text. The result is meant to be combined
+ * with the caller's scope filter via $and, never merged over it.
+ */
+function buildTaskTextFilter(q) {
+  const text = String(q ?? '').trim().slice(0, 100);
+  if (!text) return null;
+  const exact = new RegExp(`^${escapeRegex(text)}$`, 'i');
+  return {
+    $or: [
+      { title: { $regex: escapeRegex(text), $options: 'i' } },
+      { 'externalRefs.nmmsRef': exact },
+      { 'externalRefs.eShramRef': exact },
+      { 'externalRefs.misRef': exact },
+    ],
+  };
+}
+
 /** GET /api/tasks — scoped, searchable and paginated task list. */
 const listTasks = asyncHandler(async (req, res) => {
   const { scheme, status, priority, q, assignedTo, sortBy, sortOrder } = req.query;
@@ -157,7 +182,8 @@ const listTasks = asyncHandler(async (req, res) => {
     filter.priority = priority;
   }
   if (assignedTo && ['Admin', 'Officer'].includes(req.user.role)) filter.assignedTo = assignedTo;
-  if (q) filter.title = { $regex: String(q).trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+  const textFilter = buildTaskTextFilter(q);
+  if (textFilter) filter.$and = [...(filter.$and || []), textFilter];
   const page = Math.min(Math.max(Number.parseInt(req.query.page, 10) || 1, 1), 100000);
   const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 100);
   const allowedSorts = ['createdAt', 'deadline', 'priority', 'title'];
@@ -407,4 +433,4 @@ const addTaskComment = asyncHandler(async (req, res) => {
   return created(res, populated, 'Comment added');
 });
 
-module.exports = { createTask, listTasks, getTask, updateTask, advanceTask, updateStatus, getFormOptions, addTaskComment };
+module.exports = { createTask, listTasks, getTask, updateTask, advanceTask, updateStatus, getFormOptions, addTaskComment, buildTaskTextFilter };
