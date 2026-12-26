@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import api from '../../../api/axios';
 import Loader from '../../../components/Loader';
+import DemoPanel from '../../admin/components/DemoPanel';
 
 const METRICS = [
   ['tasks', 'Tasks'], ['assigned', 'Assigned'], ['in_progress', 'In progress'],
@@ -175,5 +176,10 @@ function ProgrammeDashboard() {
 
 export default function Dashboard() {
   const { user } = useAuth();
-  return user?.role === 'Admin' ? <AdminOverview /> : <ProgrammeDashboard />;
+  return user?.role === 'Admin' ? (
+    <>
+      <AdminOverview />
+      <div className="mx-auto max-w-7xl px-4 pb-8 sm:px-6"><DemoPanel /></div>
+    </>
+  ) : <ProgrammeDashboard />;
 }
