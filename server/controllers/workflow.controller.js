@@ -177,7 +177,9 @@ async function nextVersionNumber(schemeId) {
 }
 
 const getBuilder = asyncHandler(async (req, res) => {
-  const scheme = await findSchemeByValue(req.query.schemeId || req.query.scheme);
+  const value = req.query.schemeId || req.query.scheme;
+  if (!value) return fail(res, 422, 'schemeId is required');
+  const scheme = await findSchemeByValue(value);
   if (!scheme) return fail(res, 404, 'Scheme not found');
   const editable = await editableFor(scheme);
   return ok(res, {

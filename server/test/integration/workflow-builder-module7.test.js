@@ -206,7 +206,8 @@ test('publishing an invalid configuration returns 422 with details and creates n
   const res = await send('post', '/api/workflows/publish', tokens.admin, { schemeId: String(scheme._id), reviewChecklist: [] });
   assert.equal(res.status, 422, res.text);
   assert.ok(res.body.details.errors.length);
-  assert.ok(res.body.details.fieldErrors.stages);
+  // The draft inherits the seven live stages, so the empty checklist is the blocking error here.
+  assert.ok(res.body.details.fieldErrors.reviewChecklist);
   assert.equal(await WorkflowDefinition.countDocuments({ scheme: scheme._id }), count);
 });
 
