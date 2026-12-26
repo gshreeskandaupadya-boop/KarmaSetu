@@ -222,6 +222,27 @@ try {
   await adminPage.goto(`${webBase}/admin/dashboard`);
   await adminPage.getByRole('heading', { name: 'Admin dashboard' }).waitFor();
 
+  // Admin overview (spec screen 3): counters equal the API, the activity list
+  // loads, and the chain badge matches /api/audit/verify.
+  const summaryForCounters = await authorizedJson(adminPage, '/api/dashboard/summary');
+  assert.equal(summaryForCounters.status, 200);
+  const counterValue = (label) => adminPage.locator('div.card', { has: adminPage.getByText(label, { exact: true }) }).locator('p').first().innerText();
+  const expectedCounters = {
+    'Active users': summaryForCounters.body.data.totalUsers,
+    Schemes: summaryForCounters.body.data.totalSchemes,
+    'Open tasks': summaryForCounters.body.data.totals.openTasks,
+    'Escalated issues': summaryForCounters.body.data.totals.escalatedIssues,
+  };
+  for (const [label, value] of Object.entries(expectedCounters)) {
+    assert.equal(await counterValue(label), Number(value || 0).toLocaleString(), `${label} counter matches the API`);
+  }
+  await adminPage.getByRole('heading', { name: 'Recent activity' }).waitFor();
+  await adminPage.getByRole('link', { name: 'Add user' }).waitFor();
+  await adminPage.getByRole('link', { name: 'New workflow' }).waitFor();
+  const chainApi = await authorizedJson(adminPage, '/api/audit/verify');
+  assert.equal(chainApi.status, 200);
+  await adminPage.getByText(chainApi.body.data.valid ? 'Chain intact' : 'Integrity failure', { exact: true }).waitFor();
+
   await adminPage.getByRole('link', { name: 'Permission Matrix' }).click();
   await adminPage.getByRole('heading', { name: 'Role permission matrix' }).waitFor();
 
