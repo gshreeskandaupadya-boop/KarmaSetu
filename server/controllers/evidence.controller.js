@@ -38,7 +38,10 @@ async function workflowForTask(task) {
  */
 function checkEvidenceRules(rules, { photoCount, lat, lng, remarks, capturedAt, now = new Date() }) {
   const errors = [];
-  if (rules.photo && photoCount === 0) errors.push({ field: 'photo', message: 'A site photo is required for this scheme' });
+  const minPhotos = typeof rules.minPhotos === 'number' ? rules.minPhotos : (rules.photo ? 1 : 0);
+  if (photoCount < minPhotos) {
+    errors.push({ field: 'photo', message: minPhotos === 1 ? 'A site photo is required for this scheme' : `At least ${minPhotos} site photos are required for this scheme` });
+  }
 
   const latNum = lat === undefined || lat === '' ? NaN : Number(lat);
   const lngNum = lng === undefined || lng === '' ? NaN : Number(lng);

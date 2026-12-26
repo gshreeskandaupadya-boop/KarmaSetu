@@ -343,7 +343,7 @@ async function evidenceRulesFor(task) {
   const workflow = await getPinnedWorkflow(task);
   const rules = workflow.evidenceRequirements || {};
   return {
-    minPhotos: rules.photo ? 1 : 0,
+    minPhotos: typeof rules.minPhotos === 'number' ? rules.minPhotos : (rules.photo ? 1 : 0),
     requireLocation: Boolean(rules.geoTag),
     requireRemark: Boolean(rules.remarks),
     maxSizeMb: Number(rules.maxPhotoMb) || 5,
