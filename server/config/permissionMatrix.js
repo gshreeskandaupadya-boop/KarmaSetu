@@ -45,7 +45,7 @@ function defaultMatrix() {
 // follows the schemes grant (read for every role) and needs no new matrix entry.
 // /photos serves evidence photos, so it follows the evidence grant (scope is checked per photo).
 // /grievances are issues of type grievance, so they follow the issues grant.
-const RESOURCE_ALIASES = { villages: 'schemes', photos: 'evidence', grievances: 'issues', 'corrective-actions': 'correctiveActions' };
+const RESOURCE_ALIASES = { villages: 'schemes', photos: 'evidence', grievances: 'issues', escalations: 'issues', 'corrective-actions': 'correctiveActions' };
 
 function permissionTarget(pathname, method) {
   const segments = String(pathname || '').split('/').filter(Boolean);
