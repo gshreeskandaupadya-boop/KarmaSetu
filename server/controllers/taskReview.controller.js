@@ -5,7 +5,7 @@ const Task = require('../models/Task');
 const Evidence = require('../models/Evidence');
 const { ok, created, fail, asyncHandler } = require('../utils/response');
 const { findTaskByRef } = require('../services/taskLifecycle');
-const { startReview, approveReview, rejectReview, submitCorrection, evidenceRulesFor, canReviewTask, canViewTask } = require('../services/taskReview');
+const { startReview, approveReview, rejectReview, submitCorrection, evidenceRulesFor, canReviewTask, canViewTask, verificationView, verifyCorrection, rejectVerification } = require('../services/taskReview');
 const { submitEvidence, listEvidenceForTask } = require('./evidence.controller');
 
 const removeUploaded = (file) => { if (file?.path) fs.promises.unlink(file.path).catch(() => {}); };
@@ -113,7 +113,35 @@ const getTaskEvidenceRules = asyncHandler(async (req, res) => {
   return runService(res, () => evidenceRulesFor(task), 'Evidence rules');
 });
 
+/** GET /api/tasks/:id/verification — what the verification screen needs, including why verify is blocked. */
+const getVerification = asyncHandler(async (req, res) => {
+  const task = await resolveViewTask(req, res);
+  if (!task) return undefined;
+  return runService(res, () => verificationView(task, req.user), 'Verification');
+});
+
+/** POST /api/tasks/:id/verification/verify (Supervisor, not the submitter). */
+const verifyByRef = asyncHandler(async (req, res) => {
+  const task = await resolveReviewTask(req, res);
+  if (!task) return undefined;
+  return runService(res, async () => {
+    const { issue, correctiveAction } = await verifyCorrection(task, req.user, req.body || {});
+    return { ...(await loadTaskView(task._id)), issue, correctiveAction };
+  }, 'Correction verified');
+});
+
+/** POST /api/tasks/:id/verification/reject (Supervisor, not the submitter). */
+const verificationRejectByRef = asyncHandler(async (req, res) => {
+  const task = await resolveReviewTask(req, res);
+  if (!task) return undefined;
+  return runService(res, async () => {
+    const { issue, correctiveAction } = await rejectVerification(task, req.user, req.body || {});
+    return { ...(await loadTaskView(task._id)), issue, correctiveAction };
+  }, 'Correction returned for rework');
+});
+
 module.exports = {
+  getVerification, verifyByRef, verificationRejectByRef,
   reviewStartByRef, reviewApproveByRef, reviewRejectByRef, submitTaskEvidence, listTaskEvidence, getTaskEvidenceRules,
   loadTaskView, resolveReviewTask, resolveViewTask, runService,
 };

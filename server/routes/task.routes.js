@@ -15,7 +15,7 @@ const {
 } = require('../controllers/task.controller');
 
 const { singlePhoto } = require('../middleware/upload');
-const { reviewStartByRef, reviewApproveByRef, reviewRejectByRef, submitTaskEvidence, listTaskEvidence, getTaskEvidenceRules } = require('../controllers/taskReview.controller');
+const { reviewStartByRef, reviewApproveByRef, reviewRejectByRef, submitTaskEvidence, listTaskEvidence, getTaskEvidenceRules, getVerification, verifyByRef, verificationRejectByRef } = require('../controllers/taskReview.controller');
 
 const router = express.Router();
 
@@ -38,6 +38,9 @@ router.patch('/:id/advance', requireRole('Supervisor', 'Officer', 'Admin'), adva
 router.post('/:id/review/start', requireRole('Officer', 'Supervisor'), reviewStartByRef);
 router.post('/:id/review/approve', requireRole('Supervisor'), reviewApproveByRef);
 router.post('/:id/review/reject', requireRole('Supervisor'), reviewRejectByRef);
+router.get('/:id/verification', requireRole('Supervisor', 'Officer', 'Admin'), getVerification);
+router.post('/:id/verification/verify', requireRole('Supervisor'), verifyByRef);
+router.post('/:id/verification/reject', requireRole('Supervisor'), verificationRejectByRef);
 router.get('/:id/evidence-rules', requireRole('Supervisor', 'Worker', 'Officer', 'Admin'), getTaskEvidenceRules);
 router.get('/:id/evidence', requireRole('Supervisor', 'Worker', 'Officer', 'Admin'), listTaskEvidence);
 router.post('/:id/evidence', requireRole('Supervisor', 'Worker'), singlePhoto('photo'), submitTaskEvidence);

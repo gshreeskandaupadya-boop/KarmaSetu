@@ -397,3 +397,117 @@ test('correction evidence is refused for other users, without a photo or valid c
     .attach('photo', JPEG, { filename: 'site.jpg', contentType: 'image/jpeg' });
   assert.equal(secondInitial.status, 409, 'an initial capture cannot be repeated');
 });
+
+/** Drives a task through initial evidence, review rejection and a correction submission, all via the API. */
+async function runToCorrection({ assignee = users.worker, assignToken = tokens.worker, reviewerToken = tokens.supervisor } = {}) {
+  const task = await newTask({ assignedTo: assignee._id, status: 'in_progress', currentStage: { key: 'evidence', label: 'Evidence capture' } });
+  const initial = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${assignToken}`)
+    .field('phase', 'initial').field('lat', '12.9').field('lng', '77.6').field('remarks', 'First attempt')
+    .attach('photo', JPEG, { filename: 'site.jpg', contentType: 'image/jpeg' });
+  assert.equal(initial.status, 201, initial.text);
+  const started = await request(app).post(`/api/tasks/${task.code}/review/start`).set('Authorization', `Bearer ${tokens.officer}`).send({});
+  assert.equal(started.status, 200, started.text);
+  const rejected = await request(app).post(`/api/tasks/${task.code}/review/reject`).set('Authorization', `Bearer ${reviewerToken}`)
+    .send({ reason: 'Photo is too far from the worksite' });
+  assert.equal(rejected.status, 200, rejected.text);
+  const correction = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${assignToken}`)
+    .field('phase', 'correction').field('lat', '12.9001').field('lng', '77.6001').field('remarks', 'Closer photo')
+    .attach('photo', JPEG, { filename: 'fix.jpg', contentType: 'image/jpeg' });
+  assert.equal(correction.status, 201, correction.text);
+  return { task, actionId: rejected.body.data.correctiveAction._id, issueId: rejected.body.data.issue._id };
+}
+
+const VERIFY_CHECKS = { defectFixed: true, evidencePresent: true, noOtherOpenIssue: true };
+
+test('the verification view shows the before and after evidence and whether this supervisor can verify', { skip: !canRun }, async () => {
+  const { task, actionId } = await runToCorrection();
+  const view = await request(app).get(`/api/tasks/${task.code}/verification`).set('Authorization', `Bearer ${tokens.supervisor2}`);
+  assert.equal(view.status, 200, view.text);
+  assert.equal(view.body.data.correctiveAction._id, actionId);
+  assert.ok(view.body.data.beforeEvidence, 'the rejected original evidence is shown');
+  assert.equal(view.body.data.beforeEvidence.purpose, 'original');
+  assert.equal(view.body.data.afterEvidence.purpose, 'corrective');
+  assert.equal(view.body.data.isSelf, false);
+  assert.equal(view.body.data.canVerify, true);
+  assert.equal(view.body.data.blockedReason, null);
+  assert.equal(view.body.data.evidenceRules.minPhotos, 1);
+  const byOfficer = await request(app).get(`/api/tasks/${task.code}/verification`).set('Authorization', `Bearer ${tokens.officer}`);
+  assert.equal(byOfficer.status, 200);
+  assert.equal(byOfficer.body.data.canVerify, false, 'officers view but do not verify');
+  assert.match(byOfficer.body.data.blockedReason, /Only a supervisor/);
+  const byWorker = await request(app).get(`/api/tasks/${task.code}/verification`).set('Authorization', `Bearer ${tokens.worker}`);
+  assert.equal(byWorker.status, 403);
+});
+
+test('verification is refused for the correction submitter, for missing or false checks, and while another issue is open', { skip: !canRun }, async () => {
+  // The supervisor who submits the correction cannot verify it.
+  const selfRun = await runToCorrection({ assignee: users.supervisor, assignToken: tokens.supervisor, reviewerToken: tokens.supervisor2 });
+  const selfView = await request(app).get(`/api/tasks/${selfRun.task.code}/verification`).set('Authorization', `Bearer ${tokens.supervisor}`);
+  assert.equal(selfView.body.data.isSelf, true);
+  assert.equal(selfView.body.data.canVerify, false);
+  assert.match(selfView.body.data.blockedReason, /you submitted/i);
+  const selfVerify = await request(app).post(`/api/tasks/${selfRun.task.code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ checks: VERIFY_CHECKS });
+  assert.equal(selfVerify.status, 403);
+
+  const { task, issueId } = await runToCorrection();
+  const noChecks = await request(app).post(`/api/tasks/${task.code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor2}`).send({});
+  assert.equal(noChecks.status, 422);
+  const falseCheck = await request(app).post(`/api/tasks/${task.code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor2}`)
+    .send({ checks: { ...VERIFY_CHECKS, defectFixed: false } });
+  assert.equal(falseCheck.status, 422);
+  const other = await Issue.create({ task: task._id, raisedBy: users.officer._id, description: 'Separate drainage defect', type: 'other', severity: 'low', status: 'open', timeline: [{ status: 'open', by: users.officer._id }] });
+  const blocked = await request(app).post(`/api/tasks/${task.code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor2}`).send({ checks: VERIFY_CHECKS });
+  assert.equal(blocked.status, 422, 'another open issue blocks verification');
+  const view = await request(app).get(`/api/tasks/${task.code}/verification`).set('Authorization', `Bearer ${tokens.supervisor2}`);
+  assert.equal(view.body.data.otherOpenIssues, 1);
+  assert.equal(view.body.data.canVerify, false);
+  await Issue.updateOne({ _id: other._id }, { $set: { status: 'closed' } });
+  const stillOpen = await Issue.findById(issueId).lean();
+  assert.equal(stillOpen.status, 'verification', 'refused verifications change nothing');
+});
+
+test('a supervisor verifies the correction: the action is verified, the issue closes, and the task is ready for closure', { skip: !canRun }, async () => {
+  const { task, actionId, issueId } = await runToCorrection();
+  const res = await request(app).post(`/api/tasks/${task.code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor2}`)
+    .send({ checks: VERIFY_CHECKS, note: 'Embankment visible and complete' });
+  assert.equal(res.status, 200, res.text);
+  const action = await CorrectiveAction.findById(actionId).lean();
+  assert.equal(action.status, 'verified');
+  assert.equal(String(action.verifiedBy), String(users.supervisor2._id));
+  const issue = await Issue.findById(issueId).lean();
+  assert.equal(issue.status, 'closed');
+  assert.ok(issue.closedAt);
+  const persisted = await Task.findById(task._id).lean();
+  assert.equal(persisted.status, 'validated');
+  assert.equal(persisted.verificationPassed, true);
+  assert.equal(persisted.currentStage.key, 'validation');
+  assert.ok(await AuditLog.findOne({ action: 'task.verification.verify', entityId: task._id }).lean(), 'task.verification.verify is audited');
+  const again = await request(app).post(`/api/tasks/${task.code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor2}`).send({ checks: VERIFY_CHECKS });
+  assert.equal(again.status, 409, 'a verified task cannot be verified again');
+});
+
+test('a rejected verification returns the correction to the assignee, who can submit again', { skip: !canRun }, async () => {
+  const { task, actionId, issueId } = await runToCorrection();
+  const missing = await request(app).post(`/api/tasks/${task.code}/verification/reject`).set('Authorization', `Bearer ${tokens.supervisor2}`).send({ reason: '  x ' });
+  assert.equal(missing.status, 422);
+  const res = await request(app).post(`/api/tasks/${task.code}/verification/reject`).set('Authorization', `Bearer ${tokens.supervisor2}`).send({ reason: 'The defect is still visible' });
+  assert.equal(res.status, 200, res.text);
+  const action = await CorrectiveAction.findById(actionId).lean();
+  assert.equal(action.status, 'assigned');
+  const issue = await Issue.findById(issueId).lean();
+  assert.equal(issue.status, 'corrective_action');
+  const persisted = await Task.findById(task._id).lean();
+  assert.equal(persisted.status, 'in_progress');
+  assert.equal(persisted.currentStage.key, 'evidence');
+  assert.equal(persisted.verificationPassed, false);
+  const rejectedEvidence = await Evidence.findOne({ task: task._id, purpose: 'corrective' }).sort({ createdAt: 1 }).lean();
+  assert.equal(rejectedEvidence.status, 'rejected');
+  assert.match(rejectedEvidence.rejectionReason, /still visible/);
+  const again = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.worker}`)
+    .field('phase', 'correction').field('lat', '12.9002').field('lng', '77.6002').field('remarks', 'Defect removed')
+    .attach('photo', JPEG, { filename: 'fix2.jpg', contentType: 'image/jpeg' });
+  assert.equal(again.status, 201, 'the assignee can submit a new correction after rework');
+  const resubmitted = await CorrectiveAction.findById(actionId).lean();
+  assert.equal(resubmitted.status, 'submitted');
+  assert.equal(resubmitted.history.at(-1).status, 'submitted');
+});

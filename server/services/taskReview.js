@@ -337,4 +337,137 @@ function canViewTask(user, task) {
   return canReviewTask(user, task) || canAccessTask(user, task);
 }
 
-module.exports = { submitCorrection, evidenceRulesFor, canViewTask, openCorrectiveAction, parseCoordinates, STAGES, canReviewTask, stageFor, moveTask, assertNotSelf, latestEvidence, startReview, allChecksConfirmed, approveReview, rejectReview, resolveCorrectionAssignee };
+/** The correction under verification: the latest corrective action on the task, with its issue and evidence. */
+async function correctionUnderReview(task) {
+  const issueIds = await Issue.find({ task: task._id }).distinct('_id');
+  if (!issueIds.length) return { action: null, issue: null };
+  const action = await CorrectiveAction.findOne({ issue: { $in: issueIds } }).sort({ createdAt: -1 });
+  if (!action) return { action: null, issue: null };
+  const issue = await Issue.findById(action.issue);
+  return { action, issue };
+}
+
+async function countOtherOpenIssues(task, excludeIssueId) {
+  const filter = { task: task._id, status: { $ne: 'closed' } };
+  if (excludeIssueId) filter._id = { $ne: excludeIssueId };
+  return Issue.countDocuments(filter);
+}
+
+/**
+ * GET /tasks/:ref/verification. Read view for the verification screen; it reports
+ * what blocks verification instead of failing, so the screen can explain it.
+ */
+async function verificationView(task, actor) {
+  const { action, issue } = await correctionUnderReview(task);
+  const beforeEvidence = await Evidence.findOne({ task: task._id, purpose: 'original' }).lean();
+  const afterEvidence = action?.evidence ? await Evidence.findById(action.evidence).lean() : null;
+  const otherOpenIssues = await countOtherOpenIssues(task, issue?._id);
+  const isSelf = Boolean(afterEvidence && String(afterEvidence.submittedBy) === String(actor._id));
+  let blockedReason = null;
+  if (!action) blockedReason = 'No correction has been submitted for this task';
+  else if (action.status !== 'submitted') blockedReason = 'The correction has not been submitted for verification';
+  else if (task.status !== 'evidence_submitted' || task.currentStage?.key !== STAGES.validation) blockedReason = 'The task is not awaiting verification';
+  else if (actor.role !== 'Supervisor') blockedReason = 'Only a supervisor can verify a correction';
+  else if (!canReviewTask(actor, task)) blockedReason = 'This task is outside your review scope';
+  else if (isSelf) blockedReason = 'You submitted this correction, so another supervisor must verify it';
+  else if (otherOpenIssues > 0) blockedReason = 'Another open issue exists on this task';
+  return {
+    task: task.toObject ? task.toObject() : task,
+    correctiveAction: action,
+    issue,
+    beforeEvidence,
+    afterEvidence,
+    otherOpenIssues,
+    isSelf,
+    canVerify: blockedReason === null,
+    blockedReason,
+    evidenceRules: await evidenceRulesFor(task),
+  };
+}
+
+/** Shared guards for verify and reject: a non-self supervisor, with a submitted correction. */
+async function verificationGuards(task, actor) {
+  if (!canReviewTask(actor, task)) throw new TaskLifecycleError('This task is outside your review scope', 403);
+  if (task.status !== 'evidence_submitted' || task.currentStage?.key !== STAGES.validation) {
+    throw new TaskLifecycleError('The task is not awaiting verification', 409);
+  }
+  const { action, issue } = await correctionUnderReview(task);
+  if (!action || action.status !== 'submitted' || !issue) throw new TaskLifecycleError('The correction has not been submitted for verification', 409);
+  const evidence = action.evidence ? await Evidence.findById(action.evidence).lean() : null;
+  assertNotSelf(actor, evidence);
+  return { action, issue, evidence };
+}
+
+/**
+ * POST /tasks/:ref/verification/verify. All three checks must be confirmed and no
+ * other issue may be open. The corrective action is verified, the issue closes, and
+ * the task keeps verificationPassed for the officer's closure.
+ */
+async function verifyCorrection(task, actor, { checks, note = '' } = {}) {
+  const { action, issue, evidence } = await verificationGuards(task, actor);
+  if (!checks || typeof checks !== 'object' || Array.isArray(checks)) throw new TaskLifecycleError('checks must confirm defectFixed, evidencePresent and noOtherOpenIssue', 422);
+  const required = ['defectFixed', 'evidencePresent', 'noOtherOpenIssue'];
+  if (!required.every((key) => checks[key] === true)) throw new TaskLifecycleError('Every verification check must be confirmed', 422);
+  const otherOpen = await countOtherOpenIssues(task, issue._id);
+  if (otherOpen > 0) throw new TaskLifecycleError('Another open issue exists on this task, so the correction cannot be verified', 422);
+  const trimmedNote = String(note || '').trim().slice(0, 1000);
+  const verifiedAt = new Date();
+
+  const verified = await CorrectiveAction.findOneAndUpdate(
+    { _id: action._id, status: 'submitted' },
+    { $set: { status: 'verified', verifiedBy: actor._id, verifiedAt, verificationNote: trimmedNote }, $push: { history: { status: 'verified', by: actor._id, note: trimmedNote || 'Correction verified', at: verifiedAt } } },
+    { new: true }
+  );
+  if (!verified) throw new TaskLifecycleError('This correction has already been decided', 409);
+  if (evidence) {
+    await Evidence.updateOne({ _id: evidence._id, status: 'submitted' }, { $set: { status: 'validated', verifiedBy: actor._id, verifiedAt }, $push: { reviewHistory: { action: 'validated', by: actor._id, at: verifiedAt, reason: trimmedNote } } });
+  }
+  issue.status = 'closed';
+  issue.closedAt = verifiedAt;
+  issue.closedBy = actor._id;
+  issue.verificationNote = trimmedNote;
+  issue.timeline.push({ status: 'closed', by: actor._id, note: trimmedNote || 'Correction verified' });
+  await issue.save();
+
+  const { stage } = await stageFor(task, STAGES.validation);
+  moveTask(task, { status: 'validated', stage, actor, note: trimmedNote ? `Correction verified: ${trimmedNote}` : 'Correction verified' });
+  task.verificationPassed = true;
+  await task.save();
+  await logAudit('task.verification.verify', 'Task', task._id, { code: task.code, issue: issue.referenceNumber, correctiveAction: String(action._id) }, actor);
+  await notifyUser(action.assignedTo, { type: 'closure', title: 'Correction verified', message: issue.referenceNumber, entityType: 'Task', entityId: task._id, link: `/tasks/${task._id}`, dedupeKey: `verified:${action._id}` });
+  return { task, issue, correctiveAction: verified };
+}
+
+/**
+ * POST /tasks/:ref/verification/reject. The correction goes back to the assignee:
+ * the action is reopened, the issue returns to corrective action, and the task returns to correction.
+ */
+async function rejectVerification(task, actor, body = {}) {
+  const { action, issue, evidence } = await verificationGuards(task, actor);
+  const reason = String(body.reason || '').trim().slice(0, 2000);
+  if (reason.replace(/\s/g, '').length < 3) throw new TaskLifecycleError('A rejection reason of at least 3 characters is required', 422);
+  const rejectedAt = new Date();
+
+  const reopened = await CorrectiveAction.findOneAndUpdate(
+    { _id: action._id, status: 'submitted' },
+    { $set: { status: 'assigned', verificationNote: reason }, $push: { history: { status: 'assigned', by: actor._id, note: `Verification rejected: ${reason}`, at: rejectedAt } } },
+    { new: true }
+  );
+  if (!reopened) throw new TaskLifecycleError('This correction has already been decided', 409);
+  if (evidence) {
+    await Evidence.updateOne({ _id: evidence._id, status: 'submitted' }, { $set: { status: 'rejected', rejectionReason: reason, verifiedBy: actor._id, verifiedAt: rejectedAt }, $push: { reviewHistory: { action: 'rejected', by: actor._id, at: rejectedAt, reason } } });
+  }
+  issue.status = 'corrective_action';
+  issue.timeline.push({ status: 'corrective_action', by: actor._id, note: `Verification rejected: ${reason}` });
+  await issue.save();
+
+  const { stage } = await stageFor(task, STAGES.evidence);
+  moveTask(task, { status: 'in_progress', stage, actor, note: `Verification rejected: ${reason}` });
+  task.verificationPassed = false;
+  await task.save();
+  await logAudit('task.verification.reject', 'Task', task._id, { code: task.code, issue: issue.referenceNumber, correctiveAction: String(action._id) }, actor);
+  await notifyUser(action.assignedTo, { type: 'corrective_action', title: 'Correction returned', message: reason.slice(0, 180), entityType: 'Task', entityId: task._id, link: `/tasks/${task._id}`, dedupeKey: `verification-rejected:${action._id}:${rejectedAt.getTime()}` });
+  return { task, issue, correctiveAction: reopened };
+}
+
+module.exports = { verificationView, verifyCorrection, rejectVerification, correctionUnderReview, submitCorrection, evidenceRulesFor, canViewTask, openCorrectiveAction, parseCoordinates, STAGES, canReviewTask, stageFor, moveTask, assertNotSelf, latestEvidence, startReview, allChecksConfirmed, approveReview, rejectReview, resolveCorrectionAssignee };
