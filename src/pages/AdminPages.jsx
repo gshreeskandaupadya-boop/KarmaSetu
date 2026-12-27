@@ -29,6 +29,8 @@ import {
 } from '../components/ui';
 import { ROLES, VILLAGES, STAGE_LABELS, PRIORITIES } from '../services/shared/constants';
 import { formatTime, normalizeStageKey } from '../services/shared/format';
+import { WorkerRequestPanel } from '../components/WorkerRequestPanel';
+import { txt } from '../i18nPages';
 
 export function AdminOverviewPage() {
   const { schemes } = useAppData();
@@ -372,7 +374,7 @@ export function UsersPage() {
           className={`input ${formErrors.name ? 'input-error' : ''}`}
           value={form.name}
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-          placeholder="Kavita Singh"
+          placeholder={txt('Kavita Singh')}
         />
         {formErrors.name && <p className="field-error">{tMsg(formErrors.name)}</p>}
       </div>
@@ -383,7 +385,7 @@ export function UsersPage() {
           className={`input ${formErrors.username ? 'input-error' : ''}`}
           value={form.username}
           onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
-          placeholder="worker.kavita"
+          placeholder={txt('worker4.demo')}
         />
         {formErrors.username && <p className="field-error">{tMsg(formErrors.username)}</p>}
       </div>
@@ -470,6 +472,7 @@ export function UsersPage() {
 
   return (
     <div className="space-y-4">
+      <WorkerRequestPanel role="Admin" />
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[#16212B] lg:text-2xl">{t('usersAndRoles')}</h1>

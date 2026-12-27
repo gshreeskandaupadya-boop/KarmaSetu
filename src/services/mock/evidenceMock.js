@@ -12,8 +12,8 @@ import {
   submitEvidenceCore,
   validateEvidenceInput,
 } from './submissionEngine';
-import { assertTaskScope, canViewTask, evidenceRulesForTask, findTaskRef } from './engine';
-import { notFoundError } from '../errors';
+import { assertTaskScope, canAccessMockTask, evidenceRulesForTask, findTaskRef } from './engine';
+import { forbiddenError, notFoundError } from '../errors';
 import { evidenceSummaryText } from '../shared/evidenceRules';
 
 export function normalizeSubmitArgs(a, b) {
@@ -30,7 +30,7 @@ export const evidenceMock = {
     const db = await getDb();
     const task = await findTaskRef(taskRef, db);
     if (!task) throw notFoundError('Task not found.');
-    assertTaskScope(task, actor);
+    await assertTaskScope(task, actor);
     return listEvidenceForTask(db, task.id);
   },
 
@@ -44,7 +44,7 @@ export const evidenceMock = {
     const actor = await requireActor();
     const db = await getDb();
     const task = payload.taskId || payload.ref ? await findTaskRef(payload.taskId || payload.ref, db) : null;
-    if (task) assertTaskScope(task, actor);
+    if (task) await assertTaskScope(task, actor);
     const rules = task ? evidenceRulesForTask(task) : { minPhotos: 2, requireLocation: true, requireRemark: true };
     return validateEvidenceInput(
       { photos: payload.photos || [], remark: payload.remark || '', location: payload.location },
@@ -58,7 +58,7 @@ export const evidenceMock = {
     const db = await getDb();
     const task = await findTaskRef(taskRef, db);
     if (!task) throw notFoundError('Task not found.');
-    assertTaskScope(task, actor);
+    await assertTaskScope(task, actor);
     const rules = evidenceRulesForTask(task);
     return {
       rules,
@@ -71,10 +71,24 @@ export const evidenceMock = {
 
   async getPhoto(photoId) {
     const actor = await requireActor();
-    void actor;
     const db = await getDb();
     const p = await db.get('photos', photoId);
     if (!p) throw notFoundError('Photo not found.');
+    if (actor.role !== 'Admin') {
+      const [evidence, queue, users, schemes] = await Promise.all([
+        db.getAll('evidence'),
+        db.getAll('queue'),
+        db.getAll('users'),
+        db.getAll('schemes'),
+      ]);
+      const relatedEvidence = evidence.find((item) => item.photoId === photoId || item.photoIds?.includes(photoId)
+        || item.beforeEvidenceIds?.includes(photoId) || item.afterEvidenceIds?.includes(photoId));
+      const relatedQueue = queue.find((item) => item.ownerUserId === actor.id && item.photoIds?.includes(photoId));
+      const taskId = relatedEvidence?.taskId || relatedQueue?.taskId || p.taskId;
+      const task = taskId ? await db.get('tasks', taskId) : null;
+      if (!task || !canAccessMockTask(task, actor, users, schemes)) throw forbiddenError('You do not have access to this photo (403).');
+      if (!relatedEvidence && !relatedQueue && p.ownerUserId !== actor.id) throw forbiddenError('You do not have access to this photo (403).');
+    }
     return { ...p, url: p.dataUrl };
   },
 

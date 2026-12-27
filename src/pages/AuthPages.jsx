@@ -1,14 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Circle, Lock } from 'lucide-react';
-import { DEMO_TOOLS_ENABLED } from '../config';
 import { authService } from '../services/authService';
-import { accountService } from '../services/accountService';
 import { passwordRules } from '../services/shared/evidenceRules';
-import { LANDING_BY_ROLE, DEMO_DISCLAIMER } from '../services/shared/constants';
+import { DEMO_USERNAME_BY_ROLE, LANDING_BY_ROLE } from '../services/shared/constants';
 import { useAuth } from '../contexts/AuthContext';
 import { useLang } from '../contexts/LangContext';
 import { useAppData } from '../contexts/DataContext';
+import { txt } from '../i18nPages';
 
 function LangSwitcherInline() {
   const { lang, setLang } = useLang();
@@ -45,7 +44,7 @@ function LangSwitcherInline() {
 }
 
 export function LoginPage() {
-  const { t } = useLang();
+  const { t, tx } = useLang();
   const { user, loading: authLoading, login } = useAuth();
   const { isOffline } = useAppData();
   const navigate = useNavigate();
@@ -110,18 +109,11 @@ export function LoginPage() {
     doLogin(username.trim(), password);
   };
 
-  const demoAccounts = [
-    { role: 'Admin', username: 'admin.demo' },
-    { role: 'Officer', username: 'officer.demo' },
-    { role: 'Supervisor', username: 'supervisor.demo' },
-    { role: 'Worker', username: 'worker.demo' },
-  ];
-
   return (
     <div className="flex min-h-dvh flex-col bg-[#F5F7F8] lg:flex-row">
       <div className="flex flex-col bg-[#0B3F3C] px-6 py-7 text-white sm:px-10 lg:min-h-dvh lg:w-[44%] lg:px-14 lg:py-16">
         <div className="lg:mt-10">
-          <p className="text-3xl font-bold tracking-tight text-white lg:text-4xl">KarmaSetu</p>
+          <p className="text-3xl font-bold tracking-tight text-white lg:text-4xl">{txt('KarmaSetu')}</p>
           <p className="mt-2 text-sm text-[#CFE4E2] lg:hidden">{t('tagline')}</p>
           <h1 className="mt-10 hidden text-4xl font-bold leading-[1.15] text-white xl:text-[44px] lg:block">
             {t('loginHeroTitleA')}
@@ -137,7 +129,7 @@ export function LoginPage() {
             ))}
           </ul>
         </div>
-        <p className="mt-auto hidden pt-16 text-xs text-[#B9D8D5] lg:block">{DEMO_DISCLAIMER}</p>
+        <p className="mt-auto hidden pt-16 text-xs text-[#B9D8D5] lg:block">{t('disclaimer')}</p>
       </div>
 
       <div className="flex flex-1 flex-col items-center justify-start px-4 pb-20 pt-6 sm:px-8 lg:justify-center lg:py-12">
@@ -158,7 +150,7 @@ export function LoginPage() {
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="officer.demo"
+                placeholder={DEMO_USERNAME_BY_ROLE.Officer}
                 className="input"
               />
             </div>
@@ -218,7 +210,7 @@ export function LoginPage() {
 
 
         </div>
-        <p className="mt-5 pb-4 text-center text-xs text-muted lg:hidden">College project demo · sample data</p>
+        <p className="mt-5 pb-4 text-center text-xs text-muted lg:hidden">{t('disclaimer')}</p>
       </div>
 
     </div>
@@ -259,7 +251,7 @@ export function SetPasswordPage() {
     if (newPassword !== confirmPassword) localErrors.confirmPassword = 'Passwords do not match';
     if (Object.keys(localErrors).length) {
       setFieldErrors(localErrors);
-      setErrorMsg('Please check your details.');
+      setErrorMsg(txt('Please check your details.'));
       return;
     }
     setFieldErrors({});
@@ -269,23 +261,19 @@ export function SetPasswordPage() {
         temporaryPassword: tempPassword,
         currentPassword: tempPassword,
         newPassword,
+        // Save the name in the same first-sign-in operation. A separate
+        // profile request could fail after the password has already changed.
+        ...(fullName.trim() ? { name: fullName.trim() } : {}),
       });
-      if (fullName.trim() && fullName.trim() !== user?.name) {
-        try {
-          const updated = await accountService.updateMe({ name: fullName.trim() });
-          if (updated) setUser(updated);
-        } catch {
-          // ignore
-        }
-      }
-      if (res?.user) setUser(res.user);
+      const updatedUser = res?.user || user;
+      if (updatedUser) setUser(updatedUser);
       try {
         sessionStorage.removeItem('karmasetu_temp_pw');
       } catch {
         // ignore
       }
       await refreshUser();
-      navigate(LANDING_BY_ROLE[(res?.user || user)?.role] || '/', { replace: true });
+      navigate(LANDING_BY_ROLE[updatedUser?.role] || '/', { replace: true });
     } catch (err) {
       setErrorMsg(err?.message || 'Could not update password.');
       if (err?.fieldErrors) setFieldErrors(err.fieldErrors);
@@ -297,9 +285,9 @@ export function SetPasswordPage() {
   return (
     <div className="min-h-dvh bg-[#F5F7F8] px-4 pb-20 pt-8 sm:px-6 lg:flex lg:items-center lg:justify-center lg:py-12">
       <div className="mx-auto w-full max-w-[510px]">
-        <p className="mb-4 hidden text-center text-2xl font-bold text-[#0B3F3C] lg:block">KarmaSetu</p>
+        <p className="mb-4 hidden text-center text-2xl font-bold text-[#0B3F3C] lg:block">{txt('KarmaSetu')}</p>
         <div className="rounded-t-2xl bg-[#0B3F3C] px-5 py-5 text-white sm:px-8">
-          <p className="text-2xl font-bold">KarmaSetu</p>
+          <p className="text-2xl font-bold">{txt('KarmaSetu')}</p>
           <p className="mt-1 text-sm text-[#CFE4E2]">{t('tagline')}</p>
         </div>
         <div className="rounded-b-2xl border border-t-0 border-[#E1E6EA] bg-white p-5 shadow-sm sm:p-8">
@@ -324,7 +312,7 @@ export function SetPasswordPage() {
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="e.g. Priya Sharma"
+                  placeholder={txt('e.g. Priya Sharma')}
                   className={`input ${fieldErrors.name ? 'input-error' : ''}`}
                 />
                 {fieldErrors.name && <p className="field-error">{fieldErrors.name}</p>}
@@ -414,7 +402,7 @@ export function SetPasswordPage() {
               </button>
             )}
           </form>
-          <p className="mt-5 text-center text-xs text-muted">{DEMO_DISCLAIMER}</p>
+          <p className="mt-5 text-center text-xs text-muted">{t('disclaimer')}</p>
         </div>
       </div>
     </div>

@@ -40,12 +40,10 @@ async function loadScopedIssue(ref, user) {
   return { issue, task };
 }
 
-function isEligibleIssueAssignee(user, task, actor) {
+function isEligibleIssueAssignee(user, task, actor, users = []) {
   if (!user?.isActive || !['Officer', 'Admin'].includes(user.role)) return false;
   if (user.role === 'Admin') return actor?.role === 'Admin';
-  const grantedSchemes = schemeIds(user).map(String);
-  const taskScheme = String(task.scheme?._id || task.scheme || '');
-  return grantedSchemes.includes(taskScheme) && sameJurisdiction(user, task.jurisdiction || {});
+  return canAccessTask(user, task, users);
 }
 
 async function transitionIssue(issue, task, status, actor, note = '') {
@@ -128,12 +126,13 @@ const getIssueAssignees = asyncHandler(async (req, res) => {
   const found = await loadScopedIssue(req.params.id, req.user);
   if (found.error) return fail(res, ...found.error);
   if (!['Officer', 'Admin'].includes(req.user.role)) return fail(res, 403, 'Only an officer or administrator may assign issues');
-  const candidates = await User.find({ isActive: true, role: { $in: ['Officer', 'Admin'] } })
-    .select('name role isActive schemes jurisdiction')
-    .sort({ name: 1 })
-    .limit(500)
-    .lean();
-  const eligible = candidates.filter((user) => isEligibleIssueAssignee(user, found.task, req.user))
+  const [candidates, allUsers] = await Promise.all([
+    User.find({ isActive: true, role: { $in: ['Officer', 'Admin'] } })
+      .select('name role isActive schemes jurisdiction reportsTo reportsToName reportsToRole')
+      .sort({ name: 1 }).limit(500).lean(),
+    User.find({}).select('name role isActive schemes jurisdiction reportsTo reportsToName reportsToRole employeeId').lean(),
+  ]);
+  const eligible = candidates.filter((user) => isEligibleIssueAssignee(user, found.task, req.user, allUsers))
     .map(({ _id, name, role }) => ({ _id, name, role }));
   return ok(res, eligible, 'Eligible issue assignees');
 });
@@ -145,8 +144,9 @@ async function applyIssueAssignment(req, res, { deadline = null, note = '' } = {
   if (found.issue.status === 'closed') return fail(res, 409, 'Closed issues cannot be reassigned');
   const recipientId = String(req.body?.assigneeId || '');
   if (!mongoose.isValidObjectId(recipientId)) return fail(res, 422, 'A valid assigneeId is required');
-  const recipient = await User.findById(recipientId).select('name role isActive schemes jurisdiction');
-  if (!isEligibleIssueAssignee(recipient, found.task, req.user)) return fail(res, 422, 'Assignee must be active and authorized for the issue scheme and jurisdiction');
+  const recipient = await User.findById(recipientId).select('name role isActive schemes jurisdiction reportsTo reportsToName reportsToRole');
+  const allUsers = await User.find({}).select('name role isActive schemes jurisdiction reportsTo reportsToName reportsToRole employeeId').lean();
+  if (!isEligibleIssueAssignee(recipient, found.task, req.user, allUsers)) return fail(res, 422, 'Assignee must be active and authorized for the issue reporting chain');
   const previousRecipient = found.issue.routedTo;
   if (String(previousRecipient || '') === String(recipient._id)) return fail(res, 409, 'Issue is already assigned to this user');
   found.issue.routedTo = recipient._id;
@@ -205,7 +205,7 @@ const createIssue = asyncHandler(async (req, res) => {
   });
   await logAudit('issue.create', 'Issue', issue._id, { task: String(task._id), type: issue.type, severity, referenceNumber }, req.user);
   if (rule?.toRole) {
-    await notifyRoleInScope({ role: rule.toRole, schemes: [task.scheme], jurisdiction: task.jurisdiction, notification: { type: 'escalation', title: 'New issue requires attention', message: issue.description, entityType: 'Issue', entityId: issue._id, dedupeKey: `issue-route:${issue._id}` } });
+    await notifyRoleInScope({ role: rule.toRole, schemes: [task.scheme], jurisdiction: task.jurisdiction, task, notification: { type: 'escalation', title: 'New issue requires attention', message: issue.description, entityType: 'Issue', entityId: issue._id, dedupeKey: `issue-route:${issue._id}` } });
   }
   return created(res, issue, grievance ? 'Grievance registered' : 'Issue created');
 });
@@ -309,7 +309,8 @@ const escalateIssue = asyncHandler(async (req, res) => {
   if (req.body?.routedTo) {
     if (!mongoose.isValidObjectId(req.body.routedTo)) return fail(res, 422, 'Invalid escalation recipient');
     const recipient = await User.findById(req.body.routedTo);
-    if (!recipient || !recipient.isActive || recipient.role !== targetRole || !canAccessTask(recipient, found.task)) return fail(res, 422, 'Recipient must be active, have the configured role, and share task scope');
+    const allUsers = await User.find({}).select('name role isActive schemes jurisdiction reportsTo reportsToName reportsToRole employeeId').lean();
+    if (!recipient || !recipient.isActive || recipient.role !== targetRole || !canAccessTask(recipient, found.task, allUsers)) return fail(res, 422, 'Recipient must be active, have the configured role, and belong to the task reporting chain');
     found.issue.routedTo = recipient._id;
   } else {
     found.issue.routedTo = undefined;
@@ -321,7 +322,7 @@ const escalateIssue = asyncHandler(async (req, res) => {
   catch (err) { if (err.status) return fail(res, err.status, err.message); throw err; }
   await found.issue.save();
   await logAudit('issue.escalate', 'Issue', found.issue._id, { targetRole, routedTo: found.issue.routedTo ? String(found.issue.routedTo) : '' }, req.user);
-  await notifyRoleInScope({ role: targetRole, schemes: [found.task.scheme], jurisdiction: found.task.jurisdiction, notification: { type: 'escalation', title: 'Issue escalated', message: found.issue.description, entityType: 'Issue', entityId: found.issue._id, dedupeKey: `escalation:${found.issue._id}:${found.issue.updatedAt?.getTime() || Date.now()}` } });
+  await notifyRoleInScope({ role: targetRole, schemes: [found.task.scheme], jurisdiction: found.task.jurisdiction, task: found.task, notification: { type: 'escalation', title: 'Issue escalated', message: found.issue.description, entityType: 'Issue', entityId: found.issue._id, dedupeKey: `escalation:${found.issue._id}:${found.issue.updatedAt?.getTime() || Date.now()}` } });
   return ok(res, found.issue, 'Issue escalated');
 });
 
@@ -333,7 +334,8 @@ const createCorrectiveAction = asyncHandler(async (req, res) => {
   const assignedTo = req.body?.assignedTo || found.task.assignedTo;
   const assignee = await User.findById(assignedTo);
   if (!assignee || !assignee.isActive) return fail(res, 404, 'Active corrective-action assignee not found');
-  if (!canAccessTask(assignee, found.task)) return fail(res, 403, 'Assignee is outside the task jurisdiction or scheme scope');
+  const allUsers = await User.find({}).select('name role isActive schemes jurisdiction reportsTo reportsToName reportsToRole employeeId').lean();
+  if (!canAccessTask(assignee, found.task, allUsers)) return fail(res, 403, 'Assignee is outside the task reporting chain');
   if (!String(req.body?.description || '').trim()) return fail(res, 422, 'Corrective action description is required');
   const deadline = req.body.deadline ? new Date(req.body.deadline) : null;
   if (deadline && Number.isNaN(deadline.getTime())) return fail(res, 422, 'Invalid corrective-action deadline');
@@ -369,7 +371,7 @@ const submitCorrectiveAction = asyncHandler(async (req, res) => {
   if (!updatedAction) return fail(res, 409, 'Corrective action has already been submitted');
   await found.issue.save();
   await logAudit('corrective_action.submit', 'CorrectiveAction', action._id, { issue: String(action.issue), evidence: action.evidence ? String(action.evidence) : '' }, req.user);
-  await notifyRoleInScope({ role: 'Officer', schemes: [found.task.scheme], jurisdiction: found.task.jurisdiction, notification: { type: 'verification', title: 'Corrective action ready for verification', message: found.issue.referenceNumber, entityType: 'Issue', entityId: found.issue._id, dedupeKey: `verification:${action._id}` } });
+  await notifyRoleInScope({ role: 'Officer', schemes: [found.task.scheme], jurisdiction: found.task.jurisdiction, task: found.task, notification: { type: 'verification', title: 'Corrective action ready for verification', message: found.issue.referenceNumber, entityType: 'Issue', entityId: found.issue._id, dedupeKey: `verification:${action._id}` } });
   return ok(res, updatedAction, 'Corrective action submitted for verification');
 });
 

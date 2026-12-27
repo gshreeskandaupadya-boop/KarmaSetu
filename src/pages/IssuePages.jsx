@@ -22,6 +22,7 @@ import {
 } from '../components/ui';
 import { ISSUE_CATEGORIES, SEVERITIES } from '../services/shared/constants';
 import { relativeTime, toDatetimeLocal } from '../services/shared/format';
+import { LocalizedText } from '../components/LocalizedText';
 
 function issueStatusChip(st, t, tStage) {
   if (st === 'resolved') return { label: t('resolved'), tone: 'success' };
@@ -490,7 +491,7 @@ export function IssueDetailPage() {
         <div className="space-y-5 lg:col-span-2">
           <div className="card p-5">
             <h2 className="text-base font-bold text-[#16212B]">{t('issueDetails')}</h2>
-            <p className="mt-2 text-sm font-medium text-[#16212B]">{issue.reason || issue.description || issue.title}</p>
+            <p className="mt-2 text-sm font-medium text-[#16212B]"><LocalizedText record={issue} field={issue.reason ? 'reason' : issue.description ? 'description' : 'title'} value={issue.reason || issue.description || issue.title} /></p>
             {issue.instruction && (
               <p className="mt-2 rounded-lg bg-[#F5F7F8] p-3 text-xs text-[#16212B]"><span className="font-semibold">{t('instructionColon')} </span>{issue.instruction}</p>
             )}
@@ -1047,7 +1048,7 @@ export function VerifyCorrectionPage() {
 
         {task.verificationPassed && task.stage === 'verification' && (
           <p className="mt-3 text-center text-xs font-semibold text-[#1F7A4D]">
-            {t('officerCanCloseBanner', { code: task.code })}
+            {t('officerCanCloseBanner', { code: task.code, name: task.createdByName || task.assignedByName || 'Priya Sharma' })}
           </p>
         )}
       </div>

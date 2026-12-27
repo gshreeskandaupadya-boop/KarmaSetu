@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { translationPlugin } = require('../services/translationService');
 
 const { Schema } = mongoose;
 
@@ -39,5 +40,8 @@ notificationSchema.index({ user: 1, isRead: 1, createdAt: -1 });
 notificationSchema.index({ user: 1, dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $type: 'string' } } });
 
 notificationSchema.statics.NOTIFICATION_TYPES = NOTIFICATION_TYPES;
+
+
+notificationSchema.plugin(translationPlugin);
 
 module.exports = mongoose.model('Notification', notificationSchema);

@@ -17,6 +17,7 @@ import {
   STAGE_LABELS,
 } from '../shared/constants';
 import { evidenceSummaryText, normalizeEvidenceRules } from '../shared/evidenceRules';
+import { canViewTask as canViewTaskHierarchy, canAssignWorker, sameRef } from '../shared/hierarchy';
 import {
   formatDateTime,
   formatSla,
@@ -109,24 +110,32 @@ export async function findIssueRef(ref, dbHandle) {
   return all.find((i) => i.reference?.toLowerCase() === str.toLowerCase()) || null;
 }
 
-export function canViewTask(task, actor) {
-  if (!task || !actor) return false;
-  if (actor.role === 'Admin' || actor.role === 'Officer') return true;
-  if (actor.role === 'Supervisor') {
-    return (
-      task.supervisorId === actor.id ||
-      (Array.isArray(actor.villages) && actor.villages.includes(task.village))
-    );
-  }
-  if (actor.role === 'Worker') {
-    return task.workerId === actor.id;
-  }
-  return false;
+export function canViewTask(task, actor, users = []) {
+  return canViewTaskHierarchy(actor, task, users);
 }
 
-export function assertTaskScope(task, actor) {
+/**
+ * Use the same reporting, scheme and jurisdiction predicate as the server.
+ * The scheme catalogue is only needed to resolve a mock scheme code to its ID.
+ */
+export function canAccessMockTask(task, actor, users = [], schemes = []) {
+  if (!task || !actor) return false;
+  const schemeRef = task.schemeId || task.scheme?._id || task.scheme?.id || task.scheme || task.schemeCode || '';
+  const schemeRecord = schemes.find((scheme) => sameRef(scheme.id || scheme._id, schemeRef) || sameRef(scheme.code, task.schemeCode));
+  const scopedTask = schemeRecord && !task.schemeCode
+    ? { ...task, schemeCode: schemeRecord.code }
+    : task;
+  return canViewTask(scopedTask, actor, users);
+}
+
+export async function assertTaskScope(task, actor, users) {
   if (!task) throw notFoundError('Task not found (404).');
-  if (!canViewTask(task, actor)) {
+  const db = await getDb();
+  const [snapshot, schemes] = await Promise.all([
+    users ? Promise.resolve(users) : db.getAll('users'),
+    db.getAll('schemes'),
+  ]);
+  if (!canAccessMockTask(task, actor, snapshot, schemes)) {
     throw forbiddenError('You do not have permission to access this task (403).');
   }
 }
@@ -138,13 +147,9 @@ export function assertRole(actor, roles, message) {
   }
 }
 
-export function canReviewTask(task, actor) {
+export function canReviewTask(task, actor, users = [], schemes = []) {
   if (!task || !actor || actor.role !== 'Supervisor') return false;
-  const inScope =
-    task.supervisorId === actor.id ||
-    (Array.isArray(actor.villages) && actor.villages.includes(task.village));
-  if (!inScope) return false;
-  return task.lastSubmittedById !== actor.id;
+  return Boolean(canAccessMockTask(task, actor, users, schemes) && task.lastSubmittedById !== actor.id);
 }
 
 export function pinnedWorkflow(task) {
@@ -238,13 +243,19 @@ export function pushHistory(issue, { title, actorName, context, at, detail = '' 
 }
 
 export async function sendNotifications(db, { recipientIds = [], targetRole = null, title, message, type = 'info', entityType = '', entityId = '', taskId = '', taskCode = '', issueReference = '', kind = '', link = '', dedupeKey = '', timestamp = null }) {
-  const users = await db.getAll('users');
-  const set = new Set(recipientIds.filter(Boolean));
+  const [users, tasks] = await Promise.all([db.getAll('users'), db.getAll('tasks')]);
+  const task = taskId ? tasks.find((item) => sameRef(item.id, taskId)) : null;
+  // Task-linked notices are another read path. If the task cannot be resolved,
+  // do not fan the message out to a broad role or recipient list.
+  const linkedTaskRequired = Boolean(taskId);
+  const allowedTaskUsers = task ? users.filter((user) => canAccessMockTask(task, user, users)) : [];
+  let set = new Set(recipientIds.filter(Boolean).filter((id) => !linkedTaskRequired || allowedTaskUsers.some((user) => sameRef(user.id, id))));
   if (targetRole) {
     for (const u of users) {
-      if (u.role === targetRole && u.isActive !== false) set.add(u.id);
+      if (u.role === targetRole && u.isActive !== false && (!linkedTaskRequired || allowedTaskUsers.some((allowed) => sameRef(allowed.id, u.id)))) set.add(u.id);
     }
   }
+  if (linkedTaskRequired && !task) set = new Set();
   const existing = await db.getAll('notifications');
   const existingKeys = new Set(existing.map((n) => `${n.userId}::${n.dedupeKey}`));
   const created = [];

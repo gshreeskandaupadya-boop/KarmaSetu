@@ -24,7 +24,9 @@ import {
   runSlaMonitorInternal,
   sendNotifications,
 } from './engine';
-import { assertTaskScope } from './engine';
+import { assertTaskScope, canAccessMockTask } from './engine';
+import { canAssignWorker, canAssignUser, sameRef } from '../shared/hierarchy';
+import { localizeRecord } from '../shared/i18nCore';
 import { ApiError, conflictError, forbiddenError, notFoundError, validationError } from '../errors';
 import { STAGE_LABELS, VILLAGES, PRIORITIES } from '../shared/constants';
 import { normalizeStageKey } from '../shared/format';
@@ -125,9 +127,14 @@ function matchStatusFilter(task, statusInput) {
   return task.stage === key;
 }
 
-export function isSupervisorInScope(task, actor) {
+export async function isSupervisorInScope(task, actor, users) {
   if (!task || !actor || actor.role !== 'Supervisor') return false;
-  return task.supervisorId === actor.id || (Array.isArray(actor.villages) && actor.villages.includes(task.village));
+  const db = await getDb();
+  const [snapshot, schemes] = await Promise.all([
+    users ? Promise.resolve(users) : db.getAll('users'),
+    db.getAll('schemes'),
+  ]);
+  return canAccessMockTask(task, actor, snapshot, schemes);
 }
 
 export const taskMock = {
@@ -150,20 +157,11 @@ export const taskMock = {
 
     let list = all.map((t) => enrichTask(t, maps, counts));
 
-    // Server-side role scope enforcement on every list!
+    // Server-side role, reporting-chain, scheme and village scope on every list.
     list = list.filter((t) => {
-      if (actor.role === 'Admin' || actor.role === 'Officer') return true;
-      if (actor.role === 'Worker') return t.workerId === actor.id && t.stage !== 'draft';
-      if (actor.role === 'Supervisor') {
-        if (params.reviewQueue) {
-          return (
-            t.supervisorId === actor.id ||
-            (!t.supervisorId && (actor.villages || []).includes(t.village))
-          );
-        }
-        return canViewTask(t, actor) || t.supervisorId === actor.id;
-      }
-      return false;
+      if (actor.role === 'Admin') return true;
+      if (actor.role === 'Worker' && t.stage === 'draft') return false;
+      return canAccessMockTask(t, actor, users, schemes);
     });
 
     if (params.mine) {
@@ -228,7 +226,7 @@ export const taskMock = {
     });
 
     void openCountForWorker;
-    return list;
+    return list.map((task) => localizeRecord(task, actor.language || 'en'));
   },
 
   async getTask(ref) {
@@ -236,7 +234,8 @@ export const taskMock = {
     const actor = await requireActor();
     const db = await getDb();
     const task = await findTaskRef(ref, db);
-    assertTaskScope(task, actor);
+    const scopeUsers = await db.getAll('users');
+    await assertTaskScope(task, actor, scopeUsers);
 
     const [allEv, allIssues, allCAs, allEsc] = await Promise.all([
       db.getAll('evidence'),
@@ -266,7 +265,7 @@ export const taskMock = {
     });
     enriched.evidenceApprovedFlag = task.evidenceApproved;
 
-    return {
+    return localizeRecord({
       task: enriched,
       evidence: taskEvidence,
       issues,
@@ -279,7 +278,7 @@ export const taskMock = {
         dedupeLatestCAs(correctiveActions),
         escalations
       ),
-    };
+    }, actor.language || 'en');
   },
 
   async getTaskBundle(ref) {
@@ -290,7 +289,7 @@ export const taskMock = {
     await mockDelay();
     return withMutex(async () => {
       const actor = await requireActor();
-      assertRole(actor, ['Officer'], 'Only an Officer can create tasks.');
+      assertRole(actor, ['Officer', 'Admin'], 'Only an Officer or Admin can create tasks.');
       const db = await getDb();
 
       const fieldErrors = {};
@@ -310,6 +309,11 @@ export const taskMock = {
         schemes.find((s) => String(s.name).toLowerCase() === String(schemeKey).toLowerCase()) ||
         schemes.find((s) => s.isPrimary);
       if (!scheme) fieldErrors.schemeId = 'Choose a valid scheme';
+      if (scheme && actor.role !== 'Admin') {
+        const schemeGrants = (actor.schemeIds || actor.schemes || []).map((item) => String(item?.id || item?._id || item));
+        if (!schemeGrants.includes(String(scheme.id))) fieldErrors.schemeId = 'You are not assigned to this scheme';
+        if (!VILLAGES.includes(village) || !(actor.villages || []).includes(village)) fieldErrors.village = 'You are not assigned to this village';
+      }
 
       const asDraft =
         data.action === 'draft' ||
@@ -328,11 +332,8 @@ export const taskMock = {
       if (!asDraft && worker && worker.isActive === false) {
         fieldErrors.workerId = 'This worker account is deactivated';
       }
-      if (worker && actor.role === 'Officer') {
-        const sup = users.find((u) => u.id === worker.reportsTo || u.username === worker.reportsTo);
-        if (sup && sup.reportsTo !== actor.id && sup.reportsTo !== actor.username) {
-          throw forbiddenError('Selected worker is outside your reporting chain (403).');
-        }
+      if (worker && !canAssignWorker(actor, worker, users)) {
+        throw forbiddenError('Selected worker is outside your reporting chain (403).');
       }
 
       if (Object.keys(fieldErrors).length) {
@@ -360,11 +361,9 @@ export const taskMock = {
         throw validationError('This scheme has no published workflow. Publish one first.', { workflowId: 'No published workflow for this scheme' });
       }
 
-      const supervisorId =
-        data.supervisorId ||
-        (users.find((u) => u.role === 'Supervisor' && u.isActive !== false && (u.villages || []).includes(village))?.id) ||
-        null;
-      const supervisor = supervisorId ? users.find((u) => u.id === supervisorId) : null;
+      const supervisorId = worker?.reportsTo || data.supervisorId || null;
+      const supervisor = supervisorId ? users.find((u) => u.id === supervisorId || u.username === supervisorId) : null;
+      if (worker && supervisor && !sameRef(supervisor.id, worker.reportsTo)) throw forbiddenError('The selected Supervisor is outside the worker reporting chain (403).');
 
       const code = await reserveCode(db, 'task');
       const createdAt = nowIso();
@@ -401,7 +400,7 @@ export const taskMock = {
         stageLabel: asDraft ? 'Draft' : 'Assigned',
         workerId: workerId || null,
         supervisorId: supervisorId || null,
-        officerId: actor.id,
+        officerId: supervisor?.reportsTo || actor.id,
         createdById: actor.id,
         createdByName: actor.name,
         village,
@@ -501,19 +500,26 @@ export const taskMock = {
       }
       const workerId = data.workerId || task.workerId;
       const worker = await db.get('users', workerId || '');
-      if (!worker || worker.role !== 'Worker') {
-        throw validationError('Choose a valid worker to assign.', { workerId: 'Worker is required' });
+      const allUsersForAssignment = await db.getAll('users');
+      await assertTaskScope(task, actor, allUsersForAssignment);
+      if (worker && !canAssignUser(actor, worker, allUsersForAssignment)) throw forbiddenError('Selected assignee is outside your reporting chain (403).');
+      if (!worker || !['Worker', 'Supervisor'].includes(worker.role)) {
+        throw validationError('Choose a valid worker or supervisor to assign.', { workerId: 'Assignee is required' });
       }
       if (worker.isActive === false) {
         throw validationError('Selected worker is deactivated.', { workerId: 'Worker account is deactivated' });
       }
 
       if (actor.role === 'Officer') {
-        const sup = await db.get('users', worker.reportsTo || '');
-        if (sup && sup.reportsTo !== actor.id && sup.reportsTo !== actor.username) {
-          throw forbiddenError('Selected worker is outside your reporting chain (403).');
+        if (worker.role === 'Supervisor') {
+          task.supervisorId = worker.reportsTo || null;
+        } else {
+          const sup = await db.get('users', worker.reportsTo || '');
+          if (sup && sup.reportsTo !== actor.id && sup.reportsTo !== actor.username) {
+            throw forbiddenError('Selected worker is outside your reporting chain (403).');
+          }
+          if (sup) task.supervisorId = sup.id;
         }
-        if (sup) task.supervisorId = sup.id;
       } else if (actor.role === 'Supervisor') {
         if (worker.reportsTo !== actor.id && worker.reportsTo !== actor.username) {
           throw forbiddenError('Selected worker is outside your team (403).');
@@ -523,7 +529,10 @@ export const taskMock = {
 
       const prev = task.stage;
       task.workerId = worker.id;
-      if (data.supervisorId) task.supervisorId = data.supervisorId;
+      task.supervisorId = worker.reportsTo || task.supervisorId;
+      if (data.supervisorId && !sameRef(data.supervisorId, task.supervisorId)) throw forbiddenError('Supervisor does not match the worker reporting chain (403).');
+      const assignedSupervisor = allUsersForAssignment.find((u) => sameRef(u.id, task.supervisorId));
+      task.officerId = assignedSupervisor?.reportsTo || task.officerId;
       if (data.priority && PRIORITIES.includes(data.priority)) task.priority = data.priority;
       if (data.dueDate) task.dueDate = toEndOfDayIso(data.dueDate, 5);
       task.stage = 'assigned';
@@ -565,12 +574,13 @@ export const taskMock = {
     await mockDelay();
     return withMutex(async () => {
       const actor = await requireActor();
-      assertRole(actor, ['Worker'], 'Only the assigned worker can start work.');
+      assertRole(actor, ['Worker', 'Supervisor', 'Officer', 'Admin'], 'You cannot start this task.');
       const db = await getDb();
       const task = await findTaskRef(ref, db);
       if (!task) throw notFoundError('Task not found.');
-      if (task.workerId !== actor.id) {
-        throw forbiddenError('This task is assigned to a different worker.');
+      await assertTaskScope(task, actor);
+      if (['Worker', 'Supervisor'].includes(actor.role) && task.workerId !== actor.id && task.assignedTo !== actor.id) {
+        throw forbiddenError('This task is assigned to a different user.');
       }
       if (task.stage !== 'assigned') {
         if (task.stage === 'in_progress') return task;
@@ -626,7 +636,7 @@ export const taskMock = {
       const db = await getDb();
       const task = await findTaskRef(ref, db);
       if (!task) throw notFoundError('Task not found.');
-      if (!isSupervisorInScope(task, actor)) throw forbiddenError('This task is outside your supervisor scope.');
+      if (!(await isSupervisorInScope(task, actor))) throw forbiddenError('This task is outside your supervisor scope.');
       if (task.stage === 'submitted') {
         task.previousStage = 'submitted';
         task.stage = 'review';
@@ -671,7 +681,7 @@ export const taskMock = {
       const db = await getDb();
       const task = await findTaskRef(ref, db);
       if (!task) throw notFoundError('Task not found.');
-      if (!isSupervisorInScope(task, actor)) throw forbiddenError('This task is outside your supervisor scope.');
+      if (!(await isSupervisorInScope(task, actor))) throw forbiddenError('This task is outside your supervisor scope.');
       if (!['submitted', 'review'].includes(task.stage)) {
         throw conflictError(`Task is at ${STAGE_LABELS[task.stage]} stage, not awaiting review.`, 'INVALID_TRANSITION');
       }
@@ -779,7 +789,7 @@ export const taskMock = {
       const db = await getDb();
       const task = await findTaskRef(ref, db);
       if (!task) throw notFoundError('Task not found.');
-      if (!isSupervisorInScope(task, actor)) throw forbiddenError('This task is outside your supervisor scope.');
+      if (!(await isSupervisorInScope(task, actor))) throw forbiddenError('This task is outside your supervisor scope.');
       if (!['submitted', 'review'].includes(task.stage)) {
         throw conflictError(`Evidence can only be rejected from Review (current stage: ${STAGE_LABELS[task.stage]}).`, 'INVALID_TRANSITION');
       }
@@ -794,9 +804,13 @@ export const taskMock = {
       const category = String(payload.category || 'Incomplete work');
       const severity = String(payload.severity || 'High');
       const assigneeId = payload.assigneeId || task.workerId;
-      const assignee = await db.get('users', assigneeId || '');
-      if (!assignee || (assignee.role !== 'Worker' && assignee.role !== 'Supervisor')) {
+      const [allUsersForReview, schemesForReview] = await Promise.all([db.getAll('users'), db.getAll('schemes')]);
+      const assignee = allUsersForReview.find((user) => sameRef(user.id, assigneeId));
+      if (!assignee || !assignee.isActive || (assignee.role !== 'Worker' && assignee.role !== 'Supervisor')) {
         throw validationError('Choose a valid assignee.', { assigneeId: 'Select a valid assignee' });
+      }
+      if (!canAccessMockTask(task, assignee, allUsersForReview, schemesForReview)) {
+        throw forbiddenError('The selected assignee is outside the task reporting chain (403).');
       }
 
       const corrStage = (task.workflowSnapshot?.stages || []).find((s) => s.key === 'correction');
@@ -985,7 +999,7 @@ export const taskMock = {
     const db = await getDb();
     const task = await findTaskRef(ref, db);
     if (!task) throw notFoundError('Task not found.');
-    assertTaskScope(task, actor);
+    await assertTaskScope(task, actor);
 
     const [allCAs, allIssues, allEv] = await Promise.all([
       db.getAll('correctiveActions'),
@@ -1087,7 +1101,7 @@ export const taskMock = {
       const db = await getDb();
       const task = await findTaskRef(ref, db);
       if (!task) throw notFoundError('Task not found.');
-      if (!isSupervisorInScope(task, actor)) throw forbiddenError('This task is outside your supervisor scope.');
+      if (!(await isSupervisorInScope(task, actor))) throw forbiddenError('This task is outside your supervisor scope.');
       if (task.stage !== 'verification') {
         throw conflictError(`Task must be in Verification stage to verify a correction (currently ${STAGE_LABELS[task.stage]}).`, 'INVALID_TRANSITION');
       }
@@ -1252,7 +1266,7 @@ export const taskMock = {
       const db = await getDb();
       const task = await findTaskRef(ref, db);
       if (!task) throw notFoundError('Task not found.');
-      if (!isSupervisorInScope(task, actor)) throw forbiddenError('This task is outside your supervisor scope.');
+      if (!(await isSupervisorInScope(task, actor))) throw forbiddenError('This task is outside your supervisor scope.');
       if (task.stage !== 'verification') {
         throw conflictError('Correction can only be rejected again during Verification.', 'INVALID_TRANSITION');
       }
@@ -1400,7 +1414,8 @@ export const taskMock = {
     const actor = await requireActor();
     const db = await getDb();
     const task = await findTaskRef(ref, db);
-    assertTaskScope(task, actor);
+    const scopeUsers = await db.getAll('users');
+    await assertTaskScope(task, actor, scopeUsers);
     const [allIssues, allCAs, allEsc] = await Promise.all([
       db.getAll('issues'),
       db.getAll('correctiveActions'),
@@ -1420,6 +1435,7 @@ export const taskMock = {
       const db = await getDb();
       const task = await findTaskRef(ref, db);
       if (!task) throw notFoundError('Task not found.');
+      await assertTaskScope(task, actor, await db.getAll('users'));
       if (task.stage === 'closed') return task;
 
       const [allIssues, allCAs, allEsc, allEv] = await Promise.all([
@@ -1520,7 +1536,8 @@ export const taskMock = {
     const actor = await requireActor();
     const db = await getDb();
     const task = await findTaskRef(ref, db);
-    assertTaskScope(task, actor);
+    const scopeUsers = await db.getAll('users');
+    await assertTaskScope(task, actor, scopeUsers);
 
     const [allEv, allIssues, allCAs, allAudit] = await Promise.all([
       db.getAll('evidence'),
@@ -1594,21 +1611,29 @@ export const taskMock = {
     const actor = await requireActor();
     assertRole(actor, ['Admin', 'Officer', 'Supervisor'], 'You do not have access to escalations.');
     const db = await getDb();
-    const [allEsc, tasks, issues] = await Promise.all([
+    const [allEsc, tasks, issues, users, schemes] = await Promise.all([
       db.getAll('escalations'),
       db.getAll('tasks'),
       db.getAll('issues'),
+      db.getAll('users'),
+      db.getAll('schemes'),
     ]);
     const tMap = Object.fromEntries(tasks.map((t) => [t.id, t]));
     const iMap = Object.fromEntries(issues.map((i) => [i.id, i]));
-    let out = allEsc.map((e) => ({
-      ...e,
-      statusLabel: e.status === 'resolved' || e.resolvedAt ? 'Resolved' : 'Open',
-      taskCode: tMap[e.taskId]?.code || iMap[e.issueId]?.taskCode || '',
-      taskTitle: tMap[e.taskId]?.title || iMap[e.issueId]?.taskTitle || '',
-      issueReference: e.issueId ? iMap[e.issueId]?.reference || '' : '',
-      village: tMap[e.taskId]?.village || iMap[e.issueId]?.village || '',
-    }));
+    let out = allEsc.map((e) => {
+      const issue = iMap[e.issueId];
+      const task = tMap[e.taskId] || (issue?.taskId ? tMap[issue.taskId] : tasks.find((item) => item.code === issue?.taskCode)) || null;
+      return {
+        ...e,
+        statusLabel: e.status === 'resolved' || e.resolvedAt ? 'Resolved' : 'Open',
+        taskCode: task?.code || issue?.taskCode || '',
+        taskTitle: task?.title || issue?.taskTitle || '',
+        issueReference: e.issueId ? issue?.reference || '' : '',
+        village: task?.village || issue?.village || '',
+        scopedTask: task,
+      };
+    }).filter((e) => actor.role === 'Admin' || Boolean(e.scopedTask && canAccessMockTask(e.scopedTask, actor, users, schemes)))
+      .map(({ scopedTask, ...e }) => e);
     if (params.status === 'open') out = out.filter((e) => e.status !== 'resolved');
     if (params.status === 'resolved') out = out.filter((e) => e.status === 'resolved');
     out.sort((a, b) => String(b.escalatedAt || '').localeCompare(String(a.escalatedAt || '')));
@@ -1622,6 +1647,12 @@ export const taskMock = {
     const db = await getDb();
     const esc = await db.get('escalations', id);
     if (!esc) throw notFoundError('Escalation not found.');
+    const issue = esc.issueId ? await db.get('issues', esc.issueId) : null;
+    const task = esc.taskId ? await db.get('tasks', esc.taskId) : (issue?.taskId ? await db.get('tasks', issue.taskId) : null);
+    if (actor.role !== 'Admin') {
+      const [users, schemes] = await Promise.all([db.getAll('users'), db.getAll('schemes')]);
+      if (!task || !canAccessMockTask(task, actor, users, schemes)) throw forbiddenError('This escalation is outside your reporting scope (403).');
+    }
     esc.status = 'resolved';
     esc.resolvedAt = nowIso();
     esc.resolvedByName = actor.name;

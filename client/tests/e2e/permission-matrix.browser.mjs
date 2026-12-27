@@ -19,7 +19,7 @@ if (!testMongoUri || !/_test(?:\?|$)/i.test(new URL(testMongoUri).pathname + new
   throw new Error('Browser integration requires KARMASETU_TEST_MONGO_URI pointing only to an isolated database ending in _test.');
 }
 
-const demoPassword = 'KarmaSetu-Integration-Password!';
+const demoPassword = 'KarmaSetu-Integration-Password-1!';
 const accounts = {
   Admin: { email: 'admin@example.test', password: demoPassword },
   Officer: { email: 'officer.scoped@example.test', password: demoPassword },
@@ -35,6 +35,8 @@ const serverEnv = {
   JWT_SECRET: process.env.JWT_SECRET || 'browser-integration-only-secret-with-32-chars',
   JWT_EXPIRES_IN: '1h',
   RATE_LIMIT_HMAC_SECRET: 'browser-integration-only-rate-limit-key',
+  // This disposable browser database must not inherit the production limiter.
+  API_RATE_LIMIT_MAX: String(process.env.API_RATE_LIMIT_MAX || 100000),
   PORT: '5000',
   CLIENT_ORIGIN: 'http://127.0.0.1:4174',
 };
@@ -590,7 +592,7 @@ try {
   const createdAdminEmail = 'phase1-ui-admin@example.test';
   await adminPage.getByLabel('Full name').fill('Phase One UI Admin');
   await adminPage.getByLabel('Email', { exact: true }).fill(createdAdminEmail);
-  await adminPage.getByLabel('Initial password (12+ characters)').fill('KarmaSetu-UI-Admin-Password!');
+  await adminPage.getByLabel('Initial password (12+ characters)').fill('KarmaSetu-UI-Admin-Password-1!');
   await adminPage.getByLabel('Role').selectOption('Admin');
   await adminPage.getByRole('button', { name: 'Create account' }).click();
   await adminPage.getByRole('status').filter({ hasText: 'User created.' }).waitFor();
@@ -623,7 +625,7 @@ try {
   const createdWorkerEmail = 'phase1-ui-scoped-worker@example.test';
   await adminPage.getByLabel('Full name').fill('Phase One Scoped Worker');
   await adminPage.getByLabel('Email', { exact: true }).fill(createdWorkerEmail);
-  await adminPage.getByLabel('Initial password (12+ characters)').fill('KarmaSetu-Scoped-Worker-Password!');
+  await adminPage.getByLabel('Initial password (12+ characters)').fill('KarmaSetu-Scoped-Worker-Password-1!');
   await adminPage.getByLabel('Role').selectOption('Worker');
   await adminPage.getByLabel('JJM', { exact: true }).check();
   await adminPage.getByLabel('District', { exact: true }).fill('Test District');
@@ -664,7 +666,7 @@ try {
   // Admin user screen: five wrong passwords lock the account and the row shows
   // Locked; Unlock clears it and sign-in works again. Deactivate asks first, can
   // be cancelled, and Activate restores the account. Nothing is deleted.
-  const correctWorkerPassword = 'KarmaSetu-Scoped-Worker-Password!';
+  const correctWorkerPassword = 'KarmaSetu-Scoped-Worker-Password-1!';
   const lockProbe = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const signInStatus = (password) => lockProbe.evaluate(async ({ email, password }) => {
     const response = await fetch('/api/auth/login', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
@@ -700,7 +702,7 @@ try {
   await lockProbe.close();
   assert.equal(editedWorker.body.data.jurisdiction.block, 'South');
 
-  const resetAdminPassword = 'KarmaSetu-UI-Reset-Admin-Password!';
+  const resetAdminPassword = 'KarmaSetu-UI-Reset-Admin-Password-2!';
   await createdAdminRow().getByLabel('New password for Phase One UI Admin Edited').fill(resetAdminPassword);
   await createdAdminRow().getByRole('button', { name: 'Reset' }).click();
   await adminPage.getByRole('status').filter({ hasText: 'Password reset' }).waitFor();
@@ -728,7 +730,7 @@ try {
   // Exercise self-service password change, server session invalidation, re-login,
   // and restore the known synthetic fixture secret before leaving the _test DB.
   const originalAdminPassword = accounts.Admin.password;
-  const changedAdminPassword = 'KarmaSetu-Phase1-Changed-Password!';
+  const changedAdminPassword = 'KarmaSetu-Phase1-Changed-Password-3!';
   await adminPage.getByRole('link', { name: 'Account security' }).click();
   await adminPage.getByLabel('Current password').fill(originalAdminPassword);
   await adminPage.getByLabel('New password', { exact: true }).fill(changedAdminPassword);
@@ -753,6 +755,11 @@ try {
   assert.equal((await authorizedJson(adminPage, '/api/auth/me')).status, 401, 'logout clears the session cookie and the API rejects anonymous access');
 
   console.log('BROWSER E2E PASS: invalid login, invalid cookie session, four-role RBAC, permission matrix CRUD/persistence/audit, scope denials, Admin account create/edit/activate/deactivate, pagination, profile update, password rotation, session invalidation, re-login, and logout.');
+} catch (error) {
+  console.error('[browser failure]', error?.stack || error);
+  console.error('[api output tail]\n', apiOutput.slice(-5000));
+  console.error('[vite output tail]\n', viteOutput.slice(-1500));
+  process.exitCode = 1;
 } finally {
   if (browser) await browser.close();
   if (fixtureConnection?.readyState) await fixtureConnection.close();

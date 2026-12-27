@@ -1,5 +1,6 @@
 const { before, after, test } = require('node:test');
 const assert = require('node:assert/strict');
+const { linkReportingChain } = require('./reportingFixtures');
 
 const mongoUri = process.env.KARMASETU_TEST_MONGO_URI;
 const canRun = Boolean(mongoUri);
@@ -15,6 +16,7 @@ const EMAILS = {
   supervisor2: 'rv.supervisor2@example.test',
   worker: 'rv.worker@example.test',
   worker2: 'rv.worker2@example.test',
+  worker3: 'rv.worker3@example.test',
   admin: 'rv.admin@example.test',
   outside: 'rv.outside@example.test',
 };
@@ -134,10 +136,16 @@ before(async (context) => {
     { name: 'RV Supervisor Two', email: EMAILS.supervisor2, passwordHash, role: 'Supervisor', schemes: granted, jurisdiction },
     { name: 'RV Worker', email: EMAILS.worker, passwordHash, role: 'Worker', schemes: granted, jurisdiction },
     { name: 'RV Worker Two', email: EMAILS.worker2, passwordHash, role: 'Worker', schemes: granted, jurisdiction },
+    { name: 'RV Worker Three', email: EMAILS.worker3, passwordHash, role: 'Worker', schemes: granted, jurisdiction },
     { name: 'RV Admin', email: EMAILS.admin, passwordHash, role: 'Admin' },
     { name: 'RV Outside', email: EMAILS.outside, passwordHash, role: 'Supervisor', schemes: granted, jurisdiction: { district: 'Other District', block: 'East', gramPanchayat: 'GP-9' } },
   ]);
-  [users.officer, users.supervisor, users.supervisor2, users.worker, users.worker2, users.admin, users.outside] = created;
+  [users.officer, users.supervisor, users.supervisor2, users.worker, users.worker2, users.worker3, users.admin, users.outside] = created;
+  await linkReportingChain([
+    [users.officer, users.admin], [users.supervisor, users.officer], [users.supervisor2, users.officer],
+    [users.worker, users.supervisor], [users.worker2, users.supervisor], [users.worker3, users.supervisor2],
+    [users.outside, users.officer],
+  ]);
   // Stage keys match every seeded scheme: evidence, validation, complete.
   workflow = await WorkflowDefinition.create({
     scheme: scheme._id,
@@ -408,7 +416,7 @@ test('correction evidence is refused for other users, without a photo or valid c
 });
 
 /** Drives a task through initial evidence, review rejection and a correction submission, all via the API. */
-async function runToCorrection({ assignee = users.worker, assignToken = tokens.worker, reviewerToken = tokens.supervisor } = {}) {
+async function runToCorrection({ assignee = users.worker3, assignToken = tokens.worker3, reviewerToken = tokens.supervisor2 } = {}) {
   const task = await newTask({ assignedTo: assignee._id, status: 'in_progress', currentStage: { key: 'evidence', label: 'Evidence capture' } });
   const initial = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${assignToken}`)
     .field('phase', 'initial').field('lat', '12.9').field('lng', '77.6').field('remarks', 'First attempt')
@@ -444,18 +452,25 @@ test('the verification view shows the before and after evidence and whether this
   assert.equal(byOfficer.status, 200);
   assert.equal(byOfficer.body.data.canVerify, false, 'officers view but do not verify');
   assert.match(byOfficer.body.data.blockedReason, /Only a supervisor/);
-  const byWorker = await request(app).get(`/api/tasks/${task.code}/verification`).set('Authorization', `Bearer ${tokens.worker}`);
+  const byWorker = await request(app).get(`/api/tasks/${task.code}/verification`).set('Authorization', `Bearer ${tokens.worker3}`);
   assert.equal(byWorker.status, 403);
 });
 
 test('verification is refused for the correction submitter, for missing or false checks, and while another issue is open', { skip: !canRun }, async () => {
-  // The supervisor who submits the correction cannot verify it.
-  const selfRun = await runToCorrection({ assignee: users.supervisor, assignToken: tokens.supervisor, reviewerToken: tokens.supervisor2 });
-  const selfView = await request(app).get(`/api/tasks/${selfRun.task.code}/verification`).set('Authorization', `Bearer ${tokens.supervisor}`);
+  // The Supervisor-only rejection route cannot create a self-correction through
+  // the public journey. Seed that state after a valid correction so this guard
+  // remains covered without broadening review or evidence-submission scope.
+  const selfRun = await runToCorrection();
+  await Evidence.updateOne(
+    { task: selfRun.task._id, purpose: 'corrective' },
+    { $set: { submittedBy: users.supervisor2._id } }
+  );
+  const selfView = await request(app).get(`/api/tasks/${selfRun.task.code}/verification`).set('Authorization', `Bearer ${tokens.supervisor2}`);
+  assert.equal(selfView.status, 200, selfView.text);
   assert.equal(selfView.body.data.isSelf, true);
   assert.equal(selfView.body.data.canVerify, false);
   assert.match(selfView.body.data.blockedReason, /you submitted/i);
-  const selfVerify = await request(app).post(`/api/tasks/${selfRun.task.code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor}`).send({ checks: VERIFY_CHECKS });
+  const selfVerify = await request(app).post(`/api/tasks/${selfRun.task.code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor2}`).send({ checks: VERIFY_CHECKS });
   assert.equal(selfVerify.status, 403);
 
   const { task, issueId } = await runToCorrection();
@@ -512,7 +527,7 @@ test('a rejected verification returns the correction to the assignee, who can su
   const rejectedEvidence = await Evidence.findOne({ task: task._id, purpose: 'corrective' }).sort({ createdAt: 1 }).lean();
   assert.equal(rejectedEvidence.status, 'rejected');
   assert.match(rejectedEvidence.rejectionReason, /still visible/);
-  const again = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.worker}`)
+  const again = await request(app).post(`/api/tasks/${task.code}/evidence`).set('Authorization', `Bearer ${tokens.worker3}`)
     .field('phase', 'correction').field('lat', '12.9002').field('lng', '77.6002').field('remarks', 'Defect removed')
     .attach('photo', JPEG, { filename: 'fix2.jpg', contentType: 'image/jpeg' });
   assert.equal(again.status, 201, 'the assignee can submit a new correction after rework');
@@ -536,7 +551,7 @@ test('the close checklist explains each condition and closing needs every one me
   const awaiting = before.body.data.conditions.find((item) => item.key === 'awaiting_closure');
   assert.equal(awaiting.met, false);
   assert.ok(awaiting.reason, 'an unmet condition carries a reason');
-  const bySupervisor = await request(app).get(`/api/tasks/${task.code}/close-checklist`).set('Authorization', `Bearer ${tokens.supervisor}`);
+  const bySupervisor = await request(app).get(`/api/tasks/${task.code}/close-checklist`).set('Authorization', `Bearer ${tokens.supervisor2}`);
   assert.equal(bySupervisor.status, 403, 'only officers and admins read the checklist');
   const verified = await request(app).post(`/api/tasks/${task.code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor2}`).send({ checks: VERIFY_CHECKS });
   assert.equal(verified.status, 200);
@@ -615,7 +630,7 @@ test('the closure record is returned as JSON, CSV and PDF with the task code, a 
   assert.equal(pdf.status, 200);
   assert.equal(pdf.body.subarray(0, 5).toString(), '%PDF-');
 
-  const byWorker = await request(app).get(`/api/tasks/${task.code}/closure-record`).set('Authorization', `Bearer ${tokens.worker}`);
+  const byWorker = await request(app).get(`/api/tasks/${task.code}/closure-record`).set('Authorization', `Bearer ${tokens.worker3}`);
   assert.equal(byWorker.status, 403, 'workers do not read the closure record');
 });
 

@@ -4,6 +4,7 @@ import { ClipboardCheck, CalendarClock, Image as ImageIcon, MapPin } from 'lucid
 import { publicService } from '../services/publicService';
 import { DEMO_DISCLAIMER } from '../services/shared/constants';
 import { useLang } from '../contexts/LangContext';
+import { txt } from '../i18nPages';
 
 const STATUS_KEYS = {
   assigned: 'statusAssigned',
@@ -96,7 +97,7 @@ export function PublicTaskPage() {
           <div className="flex min-w-0 items-center gap-2">
             <ClipboardCheck size={22} className="shrink-0" />
             <div className="min-w-0">
-              <p className="truncate text-base font-bold leading-tight">KarmaSetu</p>
+              <p className="truncate text-base font-bold leading-tight">{txt('KarmaSetu')}</p>
               <p className="truncate text-[11px] leading-tight text-[#B9D8D5]">{t('workStatus')}</p>
             </div>
           </div>
@@ -105,11 +106,11 @@ export function PublicTaskPage() {
       </header>
 
       <main className="mx-auto w-full max-w-[560px] space-y-4 px-4 py-5">
-        {loading && <div className="rounded-xl bg-white p-5 text-sm font-medium text-muted">Loading…</div>}
+        {loading && <div className="rounded-xl bg-white p-5 text-sm font-medium text-muted">{t('loading')}</div>}
 
         {!loading && notFound && (
           <div className="rounded-xl bg-white p-6 text-center">
-            <p className="text-lg font-bold text-[#16212B]">Work not found</p>
+            <p className="text-lg font-bold text-[#16212B]">{txt('Work not found')}</p>
             <p className="mt-2 text-sm text-muted">
               This link does not match any known work. Please check the QR code or link and try again, or ask the
               supervising office for the correct code.
@@ -119,10 +120,10 @@ export function PublicTaskPage() {
 
         {!loading && failed && (
           <div className="rounded-xl bg-white p-6 text-center">
-            <p className="text-lg font-bold text-[#16212B]">Could not load status</p>
-            <p className="mt-2 text-sm text-muted">Please check your connection and try again.</p>
+            <p className="text-lg font-bold text-[#16212B]">{txt('Could not load status')}</p>
+            <p className="mt-2 text-sm text-muted">{txt('Please check your connection and try again.')}</p>
             <button type="button" className="btn-outline mt-4" onClick={() => window.location.reload()}>
-              Retry
+              {txt('Retry')}
             </button>
           </div>
         )}
@@ -149,7 +150,7 @@ export function PublicTaskPage() {
               <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#EEF1F3] pt-4 text-sm">
                 <div>
                   <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">
-                    <CalendarClock size={14} /> Deadline
+                    <CalendarClock size={14} /> {txt('Deadline')}
                   </p>
                   <p className="mt-1 font-semibold text-[#16212B]">{formatDate(data.deadline)}</p>
                 </div>
@@ -198,7 +199,7 @@ export function PrivacyPage() {
     <div className="min-h-dvh bg-[#ECEFF1]">
       <header className="bg-[#0B3F3C] text-white">
         <div className="mx-auto flex h-16 w-full max-w-[720px] items-center justify-between gap-3 px-4">
-          <p className="text-base font-bold">KarmaSetu</p>
+          <p className="text-base font-bold">{txt('KarmaSetu')}</p>
           <LangButtons light />
         </div>
       </header>
@@ -211,7 +212,7 @@ export function PrivacyPage() {
           <h1 className="text-xl font-bold text-[#16212B]">{t('privacyTitle')}</h1>
           <div className="mt-3 space-y-4 text-sm leading-relaxed text-[#3D4A56]">
             <div>
-              <h2 className="font-bold text-[#16212B]">What we collect</h2>
+              <h2 className="font-bold text-[#16212B]">{txt('What we collect')}</h2>
               <p className="mt-1">
                 KarmaSetu stores account details (name, email, phone, language and role), the works assigned to each
                 person, evidence photos with device-reported location and timestamps, and an audit log of actions
@@ -219,21 +220,21 @@ export function PrivacyPage() {
               </p>
             </div>
             <div>
-              <h2 className="font-bold text-[#16212B]">Why we collect it</h2>
+              <h2 className="font-bold text-[#16212B]">{txt('Why we collect it')}</h2>
               <p className="mt-1">
                 To assign village works, verify completed work with photo evidence, follow up defects, and keep a
                 tamper-evident record of who did what and when.
               </p>
             </div>
             <div>
-              <h2 className="font-bold text-[#16212B]">Who can see it</h2>
+              <h2 className="font-bold text-[#16212B]">{txt('Who can see it')}</h2>
               <p className="mt-1">
                 Access is limited by role and work scope. Public QR status pages show only general progress — no
                 names, remarks or photos. Evidence photos are served only to authorised users.
               </p>
             </div>
             <div>
-              <h2 className="font-bold text-[#16212B]">Your rights</h2>
+              <h2 className="font-bold text-[#16212B]">{txt('Your rights')}</h2>
               <p className="mt-1">
                 You can download everything held about you from <strong>Account → {t('downloadMyData')}</strong>. When
                 you leave the programme, an administrator can anonymise your account so your name, email, phone and
@@ -241,7 +242,7 @@ export function PrivacyPage() {
               </p>
             </div>
             <div>
-              <h2 className="font-bold text-[#16212B]">Retention</h2>
+              <h2 className="font-bold text-[#16212B]">{txt('Retention')}</h2>
               <p className="mt-1">
                 Draft: records are retained as required by the programme authority. Final retention periods will be
                 published here after legal review.
@@ -251,7 +252,7 @@ export function PrivacyPage() {
         </section>
         <p className="px-1 text-center text-[11px] leading-relaxed text-muted">
           <Link to="/login" className="font-semibold text-[#0F5E59] hover:underline">
-            ← Back to sign in
+            {txt('← Back to sign in')}
           </Link>
         </p>
         <p className="px-1 text-center text-[11px] leading-relaxed text-muted">{DEMO_DISCLAIMER}</p>

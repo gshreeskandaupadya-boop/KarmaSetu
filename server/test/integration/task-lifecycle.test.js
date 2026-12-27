@@ -1,5 +1,6 @@
 const { before, after, test } = require('node:test');
 const assert = require('node:assert/strict');
+const { linkReportingChain } = require('./reportingFixtures');
 
 const mongoUri = process.env.KARMASETU_TEST_MONGO_URI;
 const canRun = Boolean(mongoUri);
@@ -7,7 +8,7 @@ process.env.JWT_SECRET ||= 'integration-test-secret-with-more-than-thirty-two-ch
 process.env.JWT_EXPIRES_IN ||= '1h';
 
 const PASSWORD = 'Lifecycle-Test-Password-1!';
-const EMAILS = ['tl.officer@example.test', 'tl.admin@example.test', 'tl.worker@example.test', 'tl.worker2@example.test', 'tl.outside@example.test'];
+const EMAILS = ['tl.officer@example.test', 'tl.admin@example.test', 'tl.worker@example.test', 'tl.worker2@example.test', 'tl.outside@example.test', 'tl.supervisor@example.test'];
 const SCHEME_CODE = 'VBGRAMG';
 let mongoose;
 let request;
@@ -24,6 +25,7 @@ let admin;
 let worker;
 let worker2;
 let outside;
+let supervisor;
 let workflow;
 let officerToken;
 let adminToken;
@@ -89,13 +91,15 @@ before(async (context) => {
   const bcrypt = require('bcrypt');
   const passwordHash = await bcrypt.hash(PASSWORD, 4);
   const jurisdiction = { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' };
-  [officer, admin, worker, worker2, outside] = await User.create([
+  [officer, admin, worker, worker2, outside, supervisor] = await User.create([
     { name: 'TL Officer', email: EMAILS[0], passwordHash, role: 'Officer', schemes: [scheme._id], jurisdiction },
     { name: 'TL Admin', email: EMAILS[1], passwordHash, role: 'Admin' },
     { name: 'TL Worker', email: EMAILS[2], passwordHash, role: 'Worker', schemes: [scheme._id], jurisdiction },
     { name: 'TL Worker Two', email: EMAILS[3], passwordHash, role: 'Worker', schemes: [scheme._id], jurisdiction },
     { name: 'TL Outside', email: EMAILS[4], passwordHash, role: 'Worker', schemes: [scheme._id], jurisdiction: { district: 'Other District', block: 'East', gramPanchayat: 'GP-9' } },
+    { name: 'TL Supervisor', email: EMAILS[5], passwordHash, role: 'Supervisor', schemes: [scheme._id], jurisdiction },
   ]);
+  await linkReportingChain([[officer, admin], [supervisor, officer], [worker, supervisor], [worker2, supervisor], [outside, supervisor]]);
   workflow = await WorkflowDefinition.create({
     scheme: scheme._id,
     name: 'Task lifecycle test workflow',

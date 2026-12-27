@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { translationPlugin } = require('../services/translationService');
 
 const { Schema } = mongoose;
 
@@ -50,5 +51,8 @@ correctiveActionSchema.index({ assignedTo: 1, status: 1 });
 correctiveActionSchema.index({ code: 1 }, { unique: true, sparse: true });
 
 correctiveActionSchema.statics.ACTION_STATUS = ACTION_STATUS;
+
+// Translation middleware adds per-field original/EN/KN/HI metadata.
+correctiveActionSchema.plugin(translationPlugin);
 
 module.exports = mongoose.model('CorrectiveAction', correctiveActionSchema);

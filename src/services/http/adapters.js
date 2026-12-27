@@ -7,6 +7,7 @@ import { ApiError, fromHttpError } from '../errors';
 import { VILLAGES } from '../shared/constants';
 import { buildCsvBlob, buildPdfBlob, downloadBlob } from '../shared/exportBuilders';
 import { checkEvidenceSubmission, normalizeEvidenceRules, evidenceSummaryText } from '../shared/evidenceRules';
+import { localizeRecord } from '../shared/i18nCore';
 
 function unwrap(res) {
   const data = unwrapResponse(res);
@@ -50,7 +51,7 @@ function evidenceFileUrl(id) {
 function normalizeTask(task) {
   if (!task || typeof task !== 'object') return task;
   const stageKey = task.currentStage?.key || task.stage || '';
-  return {
+  return localizeRecord({
     ...task,
     id: task.id || task._id,
     code: task.code || task.referenceNumber || task._id,
@@ -65,7 +66,7 @@ function normalizeTask(task) {
     schemeCode: task.schemeCode || task.scheme?.code || '',
     schemeName: task.schemeName || task.scheme?.name || '',
     dueDate: task.dueDate || task.deadline || null,
-  };
+  }, currentUser()?.language || 'en');
 }
 
 function normalizeIssue(issue) {
@@ -79,7 +80,7 @@ function normalizeIssue(issue) {
       authorId: refId(t.by),
       createdAt: t.at,
     }));
-  return {
+  return localizeRecord({
     ...issue,
     id: issue.id || issue._id,
     reference: issue.reference || issue.referenceNumber || issue._id,
@@ -88,30 +89,30 @@ function normalizeIssue(issue) {
     taskTitle: issue.taskTitle || issue.task?.title || '',
     village: issue.village || issue.task?.worksite?.name || '',
     comments,
-  };
+  }, currentUser()?.language || 'en');
 }
 
 function normalizeCorrectiveAction(ca) {
   if (!ca || typeof ca !== 'object') return ca;
-  return {
+  return localizeRecord({
     ...ca,
     id: ca.id || ca._id,
     code: ca.code || ca._id,
     issueId: ca.issueId || refId(ca.issue),
     workerId: ca.workerId || refId(ca.assignedTo),
     workerName: ca.workerName || ca.assignedTo?.name || '',
-  };
+  }, currentUser()?.language || 'en');
 }
 
 function shapeEvidence(row) {
   const id = row.id || row._id;
-  return {
+  return localizeRecord({
     ...row,
     id,
     photoId: row.photoId || id,
     url: row.url || evidenceFileUrl(id),
     dataUrl: row.dataUrl || row.url || '',
-  };
+  }, currentUser()?.language || 'en');
 }
 
 /** GET /tasks/:id already returns the bundle the UI expects. */
@@ -119,13 +120,13 @@ async function fetchTaskBundle(ref) {
   const res = await httpRequest({ method: 'GET', url: `/tasks/${encodeURIComponent(refId(ref))}` });
   const d = unwrap(res);
   const bundle = d && d.task ? d : { task: d, evidence: [], comments: [], workflow: null };
-  return {
+  return localizeRecord({
     ...bundle,
     task: normalizeTask(bundle.task),
     evidence: (bundle.evidence || []).map(shapeEvidence),
     comments: bundle.comments || [],
     workflow: bundle.workflow || null,
-  };
+  }, currentUser()?.language || 'en');
 }
 
 async function fetchIssuesForTask(taskId) {
@@ -257,6 +258,7 @@ export const authHttp = {
     const body = {
       currentPassword: payload.currentPassword || payload.temporaryPassword || '',
       newPassword: payload.newPassword || '',
+      ...(payload.name || payload.fullName ? { name: payload.name || payload.fullName } : {}),
     };
     const res = await httpRequest({ method: 'POST', url: '/auth/change-password', data: body });
     const data = unwrap(res) || {};
@@ -284,6 +286,16 @@ export const meHttp = {
     const d = unwrap(res);
     return d?.user || d;
   },
+  async uploadProfilePhoto(file) {
+    if (!file) throw new ApiError({ status: 422, message: 'Choose a JPG or PNG profile photo.' });
+    const form = new FormData();
+    form.append('photo', file, file.name || 'profile-photo');
+    const res = await httpClient.post('/me/photo', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    const data = unwrap(res) || {};
+    return data?.user || data;
+  },
   async changeMyPassword(payload = {}) {
     const body = {
       currentPassword: payload.currentPassword || payload.temporaryPassword || '',
@@ -304,7 +316,7 @@ export const userHttp = {
   async listUsers(filters = {}) {
     const res = await httpRequest({ method: 'GET', url: '/users', params: buildParams(filters) });
     const data = unwrap(res);
-    return Array.isArray(data) ? data : data?.users || [];
+    return Array.isArray(data) ? data : data?.items || data?.users || [];
   },
   async getUser(id) {
     const res = await httpRequest({ method: 'GET', url: `/users/${encodeURIComponent(id)}` });
@@ -317,9 +329,12 @@ export const userHttp = {
     const body = {
       name: data.name,
       email,
-      username: data.username || rawUser,
+      username: data.username || data.employeeId || rawUser,
+      employeeId: data.employeeId || data.username || rawUser,
       role: data.role,
+      reportsTo: data.reportsTo || undefined,
       password: data.password || data.temporaryPassword || undefined,
+      temporaryPassword: data.temporaryPassword || undefined,
       schemes: Array.isArray(data.schemes) ? data.schemes : undefined,
       jurisdiction: data.jurisdiction || (data.role !== 'Admin' ? {
         district: data.district || data.scopeLabel || '',

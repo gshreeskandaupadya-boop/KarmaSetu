@@ -14,6 +14,7 @@ const { validateSecurityConfig } = require('../../config/security');
 const { configuredOrigins, isAllowedCorsOrigin } = require('../../config/corsPolicy');
 const { parseTrustProxySetting } = require('../../config/trustProxy');
 const User = require('../../models/User');
+const { reportingLineProblems, normalizeReportingLine, visibleUsers } = require('../../utils/hierarchy');
 
 const baseAudit = {
   sequence: 3,
@@ -193,16 +194,90 @@ test('demo seeder refuses production mode, remote MongoDB hosts, invalid URIs, a
   assert.throws(() => validateSeedConfig('karmasetu_demo', password, 'mongodb://127.0.0.1:27017/other_demo', 'test'), /does not match/);
 });
 
+test('reporting-chain validation is fail-closed and handles username-only references', () => {
+  const users = [
+    { username: 'admin', role: 'Admin', isActive: true },
+    { username: 'officer', role: 'Officer', reportsTo: 'admin', isActive: true },
+    { username: 'supervisor', role: 'Supervisor', reportsTo: 'officer', isActive: true },
+    { username: 'worker', role: 'Worker', reportsTo: 'supervisor', isActive: true },
+  ];
+  assert.deepEqual(reportingLineProblems(users), []);
+  assert.equal(visibleUsers(users[3], users).length, 1);
+  assert.equal(reportingLineProblems([{ username: 'worker', role: 'Worker', reportsTo: 'worker', isActive: true }])[0].reason, 'self-manager');
+  assert.equal(reportingLineProblems([{ username: 'worker', role: 'Worker', reportsTo: 'missing', isActive: true }])[0].reason, 'missing-manager');
+  assert.equal(reportingLineProblems([
+    { username: 'supervisor', role: 'Supervisor', reportsTo: 'officer', isActive: false },
+    { username: 'worker', role: 'Worker', reportsTo: 'supervisor', isActive: true },
+  ])[0].reason, 'inactive-manager');
+  const repaired = normalizeReportingLine({ username: 'worker', role: 'Worker', reportsTo: 'worker', isActive: true }, users);
+  assert.equal(repaired.reportsTo, 'supervisor');
+});
+
+test('reporting-line migration repairs role-invalid and missing links deterministically', async () => {
+  const { migrateReportingLines } = require('../../services/reportingMigration');
+  const users = [
+    { _id: 'admin-1', role: 'Admin', reportsTo: 'old-manager', reportsToName: 'Old', reportsToRole: 'Officer', isActive: true },
+    { _id: 'officer-1', role: 'Officer', reportsTo: null, jurisdiction: { district: 'D1', block: 'B1' }, isActive: true },
+    { _id: 'officer-2', role: 'Officer', reportsTo: 'admin-1', jurisdiction: { district: 'D2', block: 'B2' }, isActive: true },
+    { _id: 'supervisor-1', role: 'Supervisor', reportsTo: 'admin-1', jurisdiction: { district: 'D1', block: 'B1' }, isActive: true },
+    { _id: 'supervisor-2', role: 'Supervisor', reportsTo: 'officer-2', jurisdiction: { district: 'D2', block: 'B2' }, isActive: true },
+    { _id: 'worker-1', role: 'Worker', reportsTo: null, jurisdiction: { district: 'D1', block: 'B1' }, isActive: true },
+    { _id: 'worker-2', role: 'Worker', reportsTo: 'supervisor-1', jurisdiction: { district: 'D1', block: 'B1' }, isActive: true },
+  ];
+  const persisted = new Map();
+  const model = {
+    find() { return { lean: async () => users.map((user) => ({ ...user })) }; },
+    async updateOne(filter, update) { persisted.set(String(filter._id), update.$set); },
+  };
+  const result = await migrateReportingLines(model);
+  assert.equal(result.checked, users.length);
+  assert.equal(result.unresolved.length, 0);
+  assert.deepEqual(persisted.get('admin-1'), { reportsTo: null, reportsToName: '', reportsToRole: '' });
+  assert.equal(persisted.get('officer-1').reportsTo, 'admin-1');
+  assert.equal(persisted.get('supervisor-1').reportsTo, 'officer-1');
+  assert.equal(persisted.get('supervisor-2').reportsTo, 'officer-2', 'a valid manager is retained');
+  assert.equal(persisted.get('worker-1').reportsTo, 'supervisor-1');
+  assert.equal(persisted.get('worker-2').reportsTo, 'supervisor-1', 'a valid manager is retained');
+
+  const missingManager = [{ _id: 'worker-only', role: 'Worker', isActive: true }];
+  const missingResult = await migrateReportingLines({
+    find() { return { lean: async () => missingManager }; },
+    async updateOne() { throw new Error('unresolved links must still be persisted as null'); },
+  }, { dryRun: true });
+  assert.equal(missingResult.unresolved.length, 1);
+  assert.equal(missingResult.updates[0].update.reportsTo, null);
+});
+
+test('request-time reporting backfill never rewrites an existing invalid link', async () => {
+  const { migrateReportingLines } = require('../../services/reportingMigration');
+  const users = [
+    { _id: 'admin-1', role: 'Admin', reportsTo: 'old-manager', isActive: true },
+    { _id: 'officer-1', role: 'Officer', reportsTo: 'wrong-manager', isActive: true },
+  ];
+  let writes = 0;
+  const result = await migrateReportingLines({
+    find() { return { lean: async () => users.map((user) => ({ ...user })) }; },
+    async updateOne() { writes += 1; },
+  }, { missingOnly: true });
+  assert.equal(writes, 0);
+  assert.ok(result.unresolved.length >= 1, 'invalid links remain visible as unresolved');
+});
+
 test('worker and supervisor task access requires assignment, scheme, and matching jurisdiction', () => {
   const jurisdiction = { district: 'D1', block: 'B1', gramPanchayat: 'GP1' };
   const task = { scheme: 's1', assignedTo: 'worker1', jurisdiction };
-  const worker = { _id: 'worker1', role: 'Worker', schemes: ['s1'], jurisdiction };
-  const other = { _id: 'worker2', role: 'Worker', schemes: ['s1'], jurisdiction };
+  const admin = { _id: 'admin1', role: 'Admin', isActive: true };
+  const officer = { _id: 'officer1', role: 'Officer', reportsTo: 'admin1', schemes: ['s1'], jurisdiction, isActive: true };
+  const supervisor = { _id: 'supervisor1', role: 'Supervisor', reportsTo: 'officer1', schemes: ['s1'], jurisdiction, isActive: true };
+  const worker = { _id: 'worker1', role: 'Worker', reportsTo: 'supervisor1', schemes: ['s1'], jurisdiction, isActive: true };
+  const other = { _id: 'worker2', role: 'Worker', reportsTo: 'supervisor1', schemes: ['s1'], jurisdiction, isActive: true };
+  const users = [admin, officer, supervisor, worker, other];
   const assignedElsewhere = { ...worker, jurisdiction: { ...jurisdiction, block: 'B2', gramPanchayat: 'GP2' } };
   const wrongScheme = { ...worker, schemes: ['s2'] };
-  assert.equal(canAccessTask(worker, task), true);
-  assert.equal(canAccessTask(other, task), false);
-  assert.equal(canAccessTask(assignedElsewhere, task), false);
-  assert.equal(canAccessTask(wrongScheme, task), false);
-  assert.deepEqual(taskScopeFilter(worker), { scheme: { $in: ['s1'] }, 'jurisdiction.district': 'D1', 'jurisdiction.block': 'B1', 'jurisdiction.gramPanchayat': 'GP1', assignedTo: 'worker1' });
+  assert.equal(canAccessTask(worker, task, users), true);
+  assert.equal(canAccessTask(other, task, users), false);
+  assert.equal(canAccessTask(assignedElsewhere, task, users), false);
+  assert.equal(canAccessTask(wrongScheme, task, users), false);
+  assert.equal(canAccessTask(worker, task), false, 'a missing reporting snapshot must fail closed');
+  assert.deepEqual(taskScopeFilter(worker, users), { scheme: { $in: ['s1'] }, 'jurisdiction.district': 'D1', 'jurisdiction.block': 'B1', 'jurisdiction.gramPanchayat': 'GP1', assignedTo: 'worker1' });
 });

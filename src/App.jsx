@@ -4,6 +4,7 @@ import { LangProvider } from './contexts/LangContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { DataProvider } from './contexts/DataContext';
+import { useLang } from './contexts/LangContext';
 import { AppShell } from './layouts/AppShell';
 import { WorkerShell } from './layouts/WorkerShell';
 import { ForbiddenView } from './components/ui';
@@ -36,16 +37,18 @@ import {
   ClosureRecordPage,
   NotFoundPage,
 } from './pages/MiscPages';
+import { txt } from './i18nPages';
 
 const NON_WORKER_ROLES = ['Admin', 'Officer', 'Supervisor'];
 const ALL_ROLES = ['Admin', 'Officer', 'Supervisor', 'Worker'];
 
 function FullScreenLoading() {
+  const { t } = useLang();
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-[#F5F7F8] px-4 text-center">
-      <p className="text-xl font-bold text-[#0F5E59]">KarmaSetu</p>
-      <p className="mt-2 text-sm text-muted">Loading your workspace…</p>
-      <p className="mt-10 text-xs text-muted">College project demo · sample data · not a government portal</p>
+      <p className="text-xl font-bold text-[#0F5E59]">{txt('KarmaSetu')}</p>
+      <p className="mt-2 text-sm text-muted">{t('loading')}</p>
+      <p className="mt-10 text-xs text-muted">{t('disclaimer')}</p>
     </div>
   );
 }
@@ -65,7 +68,7 @@ function Guard({ roles, shell = 'app', children }) {
 
   if (loading) return <FullScreenLoading />;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
-  if (user.mustChangePassword) return <Navigate to="/set-password" replace />;
+  if (user.mustChangePassword || !String(user.name || '').trim()) return <Navigate to="/set-password" replace />;
   if (roles && !roles.includes(user.role)) {
     return (
       <ShellFrame mode="auto">
@@ -80,14 +83,14 @@ function HomeRedirect() {
   const { user, loading } = useAuth();
   if (loading) return <FullScreenLoading />;
   if (!user) return <Navigate to="/login" replace />;
-  if (user.mustChangePassword) return <Navigate to="/set-password" replace />;
+  if (user.mustChangePassword || !String(user.name || '').trim()) return <Navigate to="/set-password" replace />;
   return <Navigate to={LANDING_BY_ROLE[user.role] || '/officer'} replace />;
 }
 
 function LoginRoute() {
   const { user, loading } = useAuth();
   if (loading) return <FullScreenLoading />;
-  if (user && user.mustChangePassword) return <Navigate to="/set-password" replace />;
+  if (user && (user.mustChangePassword || !String(user.name || '').trim())) return <Navigate to="/set-password" replace />;
   if (user) return <Navigate to={LANDING_BY_ROLE[user.role] || '/officer'} replace />;
   return <LoginPage />;
 }
@@ -132,6 +135,7 @@ function AppRoutes() {
       {/* Supervisor */}
       <Route path="/supervisor" element={<Guard roles={['Supervisor']}><SupervisorQueuePage /></Guard>} />
       <Route path="/field-team" element={<Guard roles={['Supervisor']}><FieldTeamPage /></Guard>} />
+      <Route path="/my-team" element={<Guard roles={['Admin', 'Officer', 'Supervisor']}><FieldTeamPage /></Guard>} />
       <Route path="/supervisor/review/:taskId" element={<Guard roles={['Supervisor']} shell="app"><ReviewPage /></Guard>} />
       <Route path="/review/:taskId" element={<Guard roles={['Supervisor']} shell="app"><ReviewPage /></Guard>} />
 
@@ -182,16 +186,16 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <LangProvider>
-      <ToastProvider>
-        <AuthProvider>
+    <AuthProvider>
+      <LangProvider>
+        <ToastProvider>
           <DataProvider>
             <BrowserRouter>
               <AppRoutes />
             </BrowserRouter>
           </DataProvider>
-        </AuthProvider>
-      </ToastProvider>
-    </LangProvider>
+        </ToastProvider>
+      </LangProvider>
+    </AuthProvider>
   );
 }

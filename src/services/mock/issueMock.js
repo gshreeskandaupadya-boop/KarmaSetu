@@ -9,10 +9,12 @@ import {
   withMutex,
 } from './db';
 import { requireActor } from './session';
-import { findIssueRef, findTaskRef, pushHistory, sendNotifications } from './engine';
+import { findIssueRef, findTaskRef, pushHistory, sendNotifications, canAccessMockTask, assertTaskScope } from './engine';
 import { ApiError, conflictError, forbiddenError, notFoundError, validationError } from '../errors';
 import { GRIEVANCE_CATEGORIES, ISSUE_CATEGORIES, SEVERITIES, VILLAGES } from '../shared/constants';
 import { formatDateNoYear, formatDateTime, formatSla } from '../shared/format';
+import { canAssignUser, visibleUsers, sameRef } from '../shared/hierarchy';
+import { localizeRecord } from '../shared/i18nCore';
 
 async function nextReference(db, kind) {
   const rec = (await db.get('meta', 'counters')) || {};
@@ -87,25 +89,34 @@ function decorateIssue(issue, taskById, caByIssue) {
   };
 }
 
-function canAccessIssueRecord(issue, task, actor) {
+function canAccessIssueRecord(issue, task, actor, users = []) {
   if (!issue || !actor) return false;
-  if (actor.role === 'Admin' || actor.role === 'Officer') return true;
-  if (issue.raisedById === actor.id || issue.assigneeId === actor.id) return true;
-  if (issue.workerId && issue.workerId === actor.id) return true;
+  if (actor.role === 'Admin') return true;
+  const personId = actor.id || actor._id;
+  const visible = visibleUsers(actor, users);
+  const involved = [issue.raisedById, issue.assigneeId, issue.workerId].filter(Boolean);
+  if (issue.taskId && !task) return false;
+  if (issue.village && !(actor.villages || []).includes(issue.village)
+    && ![actor.jurisdiction?.district, actor.jurisdiction?.block, actor.jurisdiction?.gramPanchayat].filter(Boolean).map(String).includes(String(issue.village))) return false;
   if (task) {
-    if (task.workerId === actor.id || task.supervisorId === actor.id) return true;
-    if (actor.role === 'Supervisor' && (actor.villages || []).includes(task.village)) return true;
+    // An issue inherits its task's chain. Being mentioned on an outside-team
+    // issue must not make it visible through a creator/assignee metadata match.
+    if (!canAccessMockTask(task, actor, users)) return false;
+    if (actor.role === 'Worker') return involved.some((id) => sameRef(id, personId)) || sameRef(task.workerId, personId);
+    return true;
   }
-  if (actor.role === 'Supervisor' && task && (actor.villages || []).includes(task.village)) return true;
-  return false;
+  if (actor.role === 'Worker') return involved.some((id) => sameRef(id, personId));
+  // Without a task, visibility is limited to people in the actor's team;
+  // there is no village-wide fallback for Supervisors or Officers.
+  return involved.some((id) => visible.some((user) => sameRef(user.id || user._id, id)));
 }
 
-function canManageIssue(issue, task, actor) {
-  if (actor.role === 'Officer') return true;
+function canManageIssue(issue, task, actor, users = []) {
+  if (!canAccessIssueRecord(issue, task, actor, users)) return false;
+  if (actor.role === 'Officer' || actor.role === 'Admin') return true;
   if (actor.role === 'Supervisor') {
-    if (issue.raisedById === actor.id || issue.assigneeId === actor.id) return true;
-    if (task && (task.supervisorId === actor.id || (actor.villages || []).includes(task.village))) return true;
-    return true; // Supervisor scope on block issues they can see
+    if (sameRef(issue.raisedById, actor.id) || sameRef(issue.assigneeId, actor.id)) return true;
+    return Boolean(task && canAccessMockTask(task, actor, users));
   }
   return false;
 }
@@ -115,10 +126,11 @@ export const issueMock = {
     await mockDelay();
     const actor = await requireActor();
     const db = await getDb();
-    const [rows, tasks, cas] = await Promise.all([
+    const [rows, tasks, cas, users] = await Promise.all([
       db.getAll('issues'),
       db.getAll('tasks'),
       db.getAll('correctiveActions'),
+      db.getAll('users'),
     ]);
     const taskById = Object.fromEntries(tasks.map((t) => [t.id, t]));
     const caByIssue = {};
@@ -133,14 +145,7 @@ export const issueMock = {
       if (typeParam === 'grievance' && issue.type !== 'grievance') continue;
       const task = issue.taskId ? taskById[issue.taskId] : null;
 
-      // Role scope
-      if (actor.role === 'Worker') {
-        if (!canAccessIssueRecord(issue, task, actor)) continue;
-      } else if (actor.role === 'Supervisor') {
-        const linked = canAccessIssueRecord(issue, task, actor);
-        if (!linked && issue.village && !(actor.villages || []).includes(issue.village)) continue;
-        if (!linked && !issue.village) continue;
-      }
+      if (!canAccessIssueRecord(issue, task, actor, users)) continue;
 
       const enriched = decorateIssue(issue, taskById, caByIssue);
       if (params.status && params.status !== 'all') {
@@ -178,7 +183,7 @@ export const issueMock = {
       if ((a.status === 'resolved') !== (b.status === 'resolved')) return a.status === 'resolved' ? 1 : -1;
       return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
     });
-    return out;
+    return out.map((issue) => localizeRecord(issue, actor.language || 'en'));
   },
 
   async getIssue(ref) {
@@ -188,7 +193,8 @@ export const issueMock = {
     const issue = await findIssueRef(ref, db);
     if (!issue) throw notFoundError('Issue not found.');
     const task = issue.taskId ? await db.get('tasks', issue.taskId) : null;
-    if (!canAccessIssueRecord(issue, task, actor)) {
+    const users = await db.getAll('users');
+    if (!canAccessIssueRecord(issue, task, actor, users)) {
       throw forbiddenError('You do not have permission to view this issue.');
     }
     const allCAs = (await db.getAll('correctiveActions')).filter((c) => c.issueId === issue.id);
@@ -218,7 +224,7 @@ export const issueMock = {
     const caByIssue = cas[0] ? { [cas[0].issueId]: cas[0] } : {};
     const enriched = decorateIssue(issue, taskById, caByIssue);
 
-    return {
+    return localizeRecord({
       issue: enriched,
       task: task
         ? {
@@ -237,8 +243,8 @@ export const issueMock = {
       beforeEvidence,
       afterEvidence,
       comments: Array.isArray(issue.comments) ? [...issue.comments].reverse() : [],
-      canManage: canManageIssue(issue, task, actor),
-    };
+      canManage: canManageIssue(issue, task, actor, users),
+    }, actor.language || 'en');
   },
 
   async createIssue(data = {}) {
@@ -259,19 +265,23 @@ export const issueMock = {
       if (data.taskId || data.taskCode || data.taskRef) {
         task = await findTaskRef(data.taskId || data.taskCode || data.taskRef, db);
         if (!task) throw notFoundError('Linked task not found.');
-        if (actor.role === 'Worker' && task.workerId !== actor.id) {
-          throw forbiddenError('You can only report a problem on your own tasks.');
-        }
+        await assertTaskScope(task, actor);
       }
 
       const category = ISSUE_CATEGORIES.includes(data.category) ? data.category : data.category ? String(data.category) : 'Other';
       const severity = SEVERITIES.includes(data.severity) ? data.severity : 'Medium';
-      const village = data.village || task?.village || VILLAGES[0];
+      const village = task?.village || data.village || VILLAGES[0];
 
-      // Assign to task's supervisor (or specified supervisor/officer).
+      // Assign to a user who can access the same task and scheme/village scope.
       const users = await db.getAll('users');
-      let assigneeId = data.assigneeId || (actor.role === 'Worker' ? task?.supervisorId : null) || 'u_officer';
-      let assignee = users.find((u) => u.id === assigneeId) || users.find((u) => u.id === 'u_officer');
+      let assigneeId = data.assigneeId || task?.supervisorId || actor.id || 'u_officer';
+      let assignee = users.find((u) => u.id === assigneeId);
+      if (!assignee || assignee.isActive === false) throw validationError('Choose an active issue assignee.');
+      if (task && !canAccessMockTask(task, assignee, users)) throw forbiddenError('The selected issue assignee is outside the task reporting chain (403).');
+      if (!task && actor.role !== 'Admin' && !visibleUsers(actor, users).some((user) => sameRef(user.id, assignee.id))) {
+        throw forbiddenError('The selected issue assignee is outside your reporting chain (403).');
+      }
+      if (!task && actor.role !== 'Admin' && !(actor.villages || []).includes(village)) throw forbiddenError('You are not assigned to this village (403).');
       assigneeId = assignee.id;
 
       const reference = await nextReference(db, 'issue');
@@ -360,18 +370,22 @@ export const issueMock = {
       if (data.taskId || data.taskCode) {
         task = await findTaskRef(data.taskId || data.taskCode, db);
         if (!task) throw notFoundError('Linked task not found.');
-        if (actor.role === 'Worker' && task.workerId !== actor.id) {
-          throw forbiddenError('You can only link a grievance to your own task.');
-        }
+        await assertTaskScope(task, actor);
       }
-      const village = data.village || task?.village || '';
+      const village = task?.village || data.village || '';
       if (!task && !village) {
         throw validationError('Choose a village or task.', { village: 'Village is required' });
       }
       const category = GRIEVANCE_CATEGORIES.includes(data.category) ? data.category : data.category ? String(data.category) : 'Other';
       const reference = await nextReference(db, 'grievance');
       const users = await db.getAll('users');
-      const officer = users.find((u) => u.id === (data.assigneeId || 'u_officer')) || users.find((u) => u.role === 'Officer' && u.isActive !== false);
+      const officer = users.find((u) => u.id === (data.assigneeId || task?.supervisorId || actor.id));
+      if (!officer || officer.isActive === false) throw validationError('Choose an active grievance assignee.');
+      if (task && !canAccessMockTask(task, officer, users)) throw forbiddenError('The selected grievance assignee is outside the task reporting chain (403).');
+      if (!task && actor.role !== 'Admin') {
+        if (!(actor.villages || []).includes(village)) throw forbiddenError('You are not assigned to this village (403).');
+        if (!visibleUsers(actor, users).some((user) => sameRef(user.id, officer.id))) throw forbiddenError('The selected grievance assignee is outside your reporting chain (403).');
+      }
       const at = nowIso();
       const dueIso = new Date(nowMs() + 48 * 3600000).toISOString();
 
@@ -445,20 +459,24 @@ export const issueMock = {
     await mockDelay();
     return withMutex(async () => {
       const actor = await requireActor();
-      if (!['Officer', 'Supervisor'].includes(actor.role)) {
-        throw forbiddenError('Only Officer or Supervisor roles can assign corrective actions.');
+      if (!['Officer', 'Supervisor', 'Admin'].includes(actor.role)) {
+        throw forbiddenError('Only Officer, Supervisor or Admin roles can assign corrective actions.');
       }
       const db = await getDb();
       const issue = await findIssueRef(issueRef, db);
       if (!issue) throw notFoundError('Issue not found.');
       const task = issue.taskId ? await db.get('tasks', issue.taskId) : null;
-      if (!canManageIssue(issue, task, actor)) throw forbiddenError('You cannot manage this issue.');
-
       const users = await db.getAll('users');
+      if (!canManageIssue(issue, task, actor, users)) throw forbiddenError('You cannot manage this issue.');
       const assigneeId = data.assigneeId || issue.assigneeId || task?.workerId;
       const assignee = users.find((u) => u.id === assigneeId);
       if (!assignee || !assignee.isActive) {
         throw validationError('Choose an active user to assign.', { assigneeId: 'Select a valid assignee' });
+      }
+      if (task && !canAccessMockTask(task, assignee, users)) throw forbiddenError('The selected corrective-action assignee is outside the task reporting chain (403).');
+      if (!task && actor.role !== 'Admin' && !visibleUsers(actor, users).some((user) => sameRef(user.id, assignee.id))) throw forbiddenError('The selected corrective-action assignee is outside your reporting chain (403).');
+      if (task && task.stage === 'correction' && assignee.role === 'Worker' && task.workerId !== assignee.id && !canAssignUser(actor, assignee, users)) {
+        throw forbiddenError('The selected worker cannot be assigned to this task (403).');
       }
 
       const hrs = Number(data.hours || data.timeLimitHours || issue.correctionHours || 72) || 72;
@@ -571,15 +589,27 @@ export const issueMock = {
     await mockDelay();
     const actor = await requireActor();
     const db = await getDb();
-    const [cas, issues, tasks] = await Promise.all([
+    const [cas, issues, tasks, users] = await Promise.all([
       db.getAll('correctiveActions'),
       db.getAll('issues'),
       db.getAll('tasks'),
+      db.getAll('users'),
     ]);
     const issueMap = Object.fromEntries(issues.map((i) => [i.id, i]));
     const taskMap = Object.fromEntries(tasks.map((t) => [t.id, t]));
 
-    let list = cas.map((ca) => {
+    let list = cas.filter((ca) => {
+      const iss = issueMap[ca.issueId] || {};
+      const taskId = ca.taskId || iss.taskId || '';
+      const task = taskMap[taskId] || null;
+      const scopedIssue = {
+        ...iss,
+        taskId,
+        assigneeId: ca.assigneeId || iss.assigneeId,
+        workerId: ca.workerId || iss.workerId,
+      };
+      return canAccessIssueRecord(scopedIssue, task, actor, users);
+    }).map((ca) => {
       const iss = issueMap[ca.issueId] || {};
       const t = taskMap[ca.taskId] || {};
       const sla = formatSla(ca.deadlineAt ? new Date(ca.deadlineAt).getTime() : null, nowMs(), ca.status === 'verified');
@@ -598,17 +628,6 @@ export const issueMock = {
       };
     });
 
-    // Role scoping
-    list = list.filter((ca) => {
-      if (actor.role === 'Admin' || actor.role === 'Officer') return true;
-      if (actor.role === 'Worker') return ca.assigneeId === actor.id || (tWorker(taskMap[ca.taskId], actor));
-      if (actor.role === 'Supervisor') {
-        const t = taskMap[ca.taskId];
-        return !t || t.supervisorId === actor.id || (actor.villages || []).includes(t.village);
-      }
-      return false;
-    });
-
     if (params.status && params.status !== 'all') list = list.filter((c) => c.status === params.status);
     if (params.taskId) list = list.filter((c) => c.taskId === params.taskId);
     if (params.issueId) list = list.filter((c) => c.issueId === params.issueId);
@@ -623,11 +642,13 @@ export const issueMock = {
     const all = await db.getAll('correctiveActions');
     const ca = all.find((c) => c.id === ref || String(c.code).toLowerCase() === String(ref).toLowerCase());
     if (!ca) throw notFoundError('Corrective action not found.');
-    const issue = await db.get('issues', ca.issueId);
-    const task = ca.taskId ? await db.get('tasks', ca.taskId) : null;
-    if (actor.role === 'Worker' && ca.assigneeId !== actor.id && task?.workerId !== actor.id) {
-      throw forbiddenError('You do not have access to this corrective action.');
-    }
+    const [issue, task, users] = await Promise.all([
+      db.get('issues', ca.issueId),
+      ca.taskId ? db.get('tasks', ca.taskId) : Promise.resolve(null),
+      db.getAll('users'),
+    ]);
+    const scopedIssue = issue || { taskId: ca.taskId, assigneeId: ca.assigneeId, workerId: ca.workerId, village: ca.village };
+    if (!canAccessIssueRecord(scopedIssue, task, actor, users)) throw forbiddenError('You do not have access to this corrective action.');
     return { correctiveAction: ca, issue, task };
   },
 
@@ -635,8 +656,8 @@ export const issueMock = {
     await mockDelay();
     return withMutex(async () => {
       const actor = await requireActor();
-      if (!['Officer', 'Supervisor'].includes(actor.role)) {
-        throw forbiddenError('Only Officer or Supervisor roles can reassign issues.');
+      if (!['Officer', 'Supervisor', 'Admin'].includes(actor.role)) {
+        throw forbiddenError('Only Officer, Supervisor or Admin roles can reassign issues.');
       }
       const db = await getDb();
       const issue = await findIssueRef(issueRef, db);
@@ -646,10 +667,16 @@ export const issueMock = {
       if (!assigneeId) {
         throw validationError('Choose a user to reassign to.', { assigneeId: 'Select a person to reassign to' });
       }
-      const users = await db.getAll('users');
+      const [users, task] = await Promise.all([db.getAll('users'), issue.taskId ? db.get('tasks', issue.taskId) : Promise.resolve(null)]);
       const assignee = users.find((u) => u.id === assigneeId);
       if (!assignee || assignee.isActive === false) {
         throw validationError('Selected user is unavailable.', { assigneeId: 'Choose an active user' });
+      }
+      if (!canManageIssue(issue, task, actor, users)) throw forbiddenError('You cannot reassign this issue (403).');
+      if (task && !canAccessMockTask(task, assignee, users)) throw forbiddenError('The selected reassignment recipient is outside the task reporting chain (403).');
+      if (!task && actor.role !== 'Admin' && !visibleUsers(actor, users).some((user) => sameRef(user.id, assignee.id))) throw forbiddenError('The selected reassignment recipient is outside your reporting chain (403).');
+      if (task && assignee.role === 'Worker' && task.workerId !== assignee.id && !canAssignUser(actor, assignee, users)) {
+        throw forbiddenError('The selected worker cannot be assigned to this task (403).');
       }
 
       // Compute new deadline (explicit ISO or hours from now).
@@ -664,7 +691,6 @@ export const issueMock = {
       }
       const deadlineIso = new Date(deadlineMs).toISOString();
       const at = nowIso();
-      const task = issue.taskId ? await db.get('tasks', issue.taskId) : null;
 
       issue.assigneeId = assignee.id;
       issue.assigneeName = assignee.name;
@@ -760,7 +786,8 @@ export const issueMock = {
       const issue = await findIssueRef(issueRef, db);
       if (!issue) throw notFoundError('Issue not found.');
       const task = issue.taskId ? await db.get('tasks', issue.taskId) : null;
-      if (!canAccessIssueRecord(issue, task, actor)) {
+      const users = await db.getAll('users');
+      if (!canAccessIssueRecord(issue, task, actor, users)) {
         throw forbiddenError('You cannot comment on this issue.');
       }
       const text = String(typeof textOrObj === 'string' ? textOrObj : textOrObj?.text || textOrObj?.body || textOrObj?.comment || '').trim();
@@ -817,12 +844,17 @@ export const issueMock = {
     await mockDelay();
     return withMutex(async () => {
       const actor = await requireActor();
-      if (!['Officer', 'Supervisor'].includes(actor.role)) {
-        throw forbiddenError('Only Officer or Supervisor can mark an issue resolved.');
+      if (!['Officer', 'Supervisor', 'Admin'].includes(actor.role)) {
+        throw forbiddenError('Only Officer, Supervisor or Admin can mark an issue resolved.');
       }
       const db = await getDb();
       const issue = await findIssueRef(issueRef, db);
       if (!issue) throw notFoundError('Issue not found.');
+      const [task, users] = await Promise.all([
+        issue.taskId ? db.get('tasks', issue.taskId) : Promise.resolve(null),
+        db.getAll('users'),
+      ]);
+      if (!canManageIssue(issue, task, actor, users)) throw forbiddenError('You cannot resolve this issue (403).');
 
       if (issue.type !== 'grievance') {
         const cas = (await db.getAll('correctiveActions')).filter((c) => c.issueId === issue.id);

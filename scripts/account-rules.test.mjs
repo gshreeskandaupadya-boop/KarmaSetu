@@ -9,6 +9,7 @@ import {
   normalizePhone,
   validateAccountPatch,
   validatePasswordChange,
+  hasValidProfilePhotoDataUrl,
 } from '../src/services/shared/accountRules.js';
 
 test('normalizePhone canonicalises Indian mobiles', () => {
@@ -29,14 +30,14 @@ test('normalizePhone rejects invalid numbers and clears blanks', () => {
 });
 
 test('validateAccountPatch accepts self-service fields (name, email, phone, photo, language)', () => {
-  assert.deepEqual(validateAccountPatch({ name: 'Meena Devi', email: 'meena@example.com', phone: '9876543210', language: 'hi', photo: 'data:image/jpeg;base64,123' }), {
+  assert.deepEqual(validateAccountPatch({ name: 'Meena Devi', email: 'meena@example.com', phone: '9876543210', language: 'hi', photo: 'data:image/jpeg;base64,/9j/4A==' }), {
     clean: {
       name: 'Meena Devi',
       email: 'meena@example.com',
       phone: '+919876543210',
       language: 'hi',
-      photo: 'data:image/jpeg;base64,123',
-      avatarUrl: 'data:image/jpeg;base64,123',
+      photo: 'data:image/jpeg;base64,/9j/4A==',
+      avatarUrl: 'data:image/jpeg;base64,/9j/4A==',
     },
     fieldErrors: {},
     privileged: [],
@@ -47,6 +48,16 @@ test('validateAccountPatch accepts self-service fields (name, email, phone, phot
   assert.ok(validateAccountPatch({ name: 'a' }).fieldErrors.name);
   assert.ok(validateAccountPatch({ email: 'bad-email' }).fieldErrors.email);
   assert.ok(validateAccountPatch({ nickname: 'x' }).fieldErrors.nickname);
+});
+
+test('profile photo data URLs must contain the declared image signature', () => {
+  const jpeg = 'data:image/jpeg;base64,/9j/4A==';
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  assert.equal(hasValidProfilePhotoDataUrl(jpeg), true);
+  assert.equal(hasValidProfilePhotoDataUrl(png), true);
+  assert.equal(hasValidProfilePhotoDataUrl('data:image/jpeg;base64,123'), false);
+  assert.equal(hasValidProfilePhotoDataUrl('data:image/png;base64,/9j/4A=='), false);
+  assert.equal(validateAccountPatch({ photo: 'data:image/jpeg;base64,123' }).fieldErrors.photo, 'Profile photo content does not match a supported JPG or PNG image.');
 });
 
 test('validateAccountPatch flags role/scope/identity/status/hierarchy attempts as privileged (403)', () => {

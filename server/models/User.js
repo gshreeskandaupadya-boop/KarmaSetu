@@ -21,7 +21,9 @@ const jurisdictionSchema = new Schema(
 
 const userSchema = new Schema(
   {
-    name: { type: String, required: true, trim: true, minlength: 1, maxlength: 120 },
+    // Empty names are allowed only for legacy accounts until first sign-in;
+    // Admin creation and the first-sign-in endpoint enforce a full name.
+    name: { type: String, trim: true, maxlength: 120, default: '' },
     email: {
       type: String,
       required: true,
@@ -38,8 +40,16 @@ const userSchema = new Schema(
     jurisdiction: { type: jurisdictionSchema, default: () => ({}) },
     // Self-service profile fields (GET/PATCH /api/me). Role and scope
     // (jurisdiction) are Admin-managed and are never writable via /api/me.
-    employeeId: { type: String, trim: true, maxlength: 50, default: '' },
+    employeeId: { type: String, trim: true, maxlength: 50, default: '', index: true },
     phone: { type: String, trim: true, maxlength: 20, default: '' },
+    photo: { type: String, trim: true, default: '' },
+    avatarUrl: { type: String, trim: true, default: '' },
+    photoGridFsId: { type: Schema.Types.ObjectId, default: null },
+    // Reporting chain: Officer -> Admin, Supervisor -> Officer, Worker -> Supervisor.
+    reportsTo: { type: Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+    reportsToName: { type: String, trim: true, default: '' },
+    reportsToRole: { type: String, enum: ['Admin', 'Officer', 'Supervisor', ''], default: '' },
+    villages: [{ type: String, trim: true }],
     language: { type: String, enum: ['en', 'kn', 'hi'], default: 'en' },
     isActive: { type: Boolean, default: true },
     mustChangePassword: { type: Boolean, default: false },
@@ -64,6 +74,15 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
     role: this.role,
     schemes: this.schemes,
     jurisdiction: this.jurisdiction,
+    employeeId: this.employeeId || '',
+    phone: this.phone || '',
+    photo: this.photo || this.avatarUrl || (this.photoGridFsId ? `/api/me/photo/${this.photoGridFsId}` : ''),
+    avatarUrl: this.avatarUrl || this.photo || '',
+    language: this.language || 'en',
+    reportsTo: this.reportsTo?._id || this.reportsTo || null,
+    reportsToName: this.reportsToName || '',
+    reportsToRole: this.reportsToRole || '',
+    villages: this.villages || [],
     isActive: this.isActive,
     mustChangePassword: Boolean(this.mustChangePassword),
   };

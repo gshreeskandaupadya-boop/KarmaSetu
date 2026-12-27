@@ -21,6 +21,9 @@ jobs:
     env:
       KARMASETU_TEST_MONGO_URI: mongodb://127.0.0.1:27017/karmasetu_test
       JWT_SECRET: ci-only-test-secret-that-is-not-used-outside-tests
+      # Allow the exhaustive route/role audit to run without triggering the
+      # general per-IP limiter; login throttling remains independently enforced.
+      API_RATE_LIMIT_MAX: 100000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

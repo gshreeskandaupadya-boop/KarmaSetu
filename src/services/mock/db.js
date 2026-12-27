@@ -3,8 +3,8 @@ import { computeChainHash } from './sha256';
 import { wrapPhotoEncryption } from './photoCrypto';
 
 export const DB_NAME = 'karmasetu-mock-db';
-export const DB_VERSION = 1;
-export const SEED_VERSION = 'karmasetu-seed-v1';
+export const DB_VERSION = 2;
+export const SEED_VERSION = 'karmasetu-seed-v2';
 
 export const STORE_NAMES = [
   'users',
@@ -17,6 +17,7 @@ export const STORE_NAMES = [
   'issues',
   'correctiveActions',
   'escalations',
+  'workerRequests',
   'notifications',
   'audit',
   'queue',
@@ -102,6 +103,7 @@ export function getDb() {
           ['taskId', 'taskId'],
           ['issueId', 'issueId'],
         ]);
+        ensureStore('workerRequests', { keyPath: 'id' }, [['officerId', 'officerId'], ['requestedById', 'requestedById']]);
         ensureStore('notifications', { keyPath: 'id' }, [
           ['userId', 'userId'],
           ['dedupeKey', 'dedupeKey'],

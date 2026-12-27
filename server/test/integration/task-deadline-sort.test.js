@@ -1,5 +1,6 @@
 const { before, after, test } = require('node:test');
 const assert = require('node:assert/strict');
+const { linkReportingChain } = require('./reportingFixtures');
 
 const mongoUri = process.env.KARMASETU_TEST_MONGO_URI;
 const canRun = Boolean(mongoUri);
@@ -11,6 +12,8 @@ process.env.JWT_EXPIRES_IN ||= '1h';
 const PASSWORD = 'Deadline-Test-Password-1!';
 const OFFICER_EMAIL = 'dl.officer@example.test';
 const WORKER_EMAIL = 'dl.worker@example.test';
+const ADMIN_EMAIL = 'dl.admin@example.test';
+const SUPERVISOR_EMAIL = 'dl.supervisor@example.test';
 const SCHEME_CODE = 'JJM';
 const TITLE_PREFIX = 'Deadline order fixture';
 const jurisdiction = { district: 'Deadline District', block: 'West', gramPanchayat: 'GP-D1' };
@@ -26,15 +29,17 @@ let LoginAttemptBucket;
 let PermissionMatrix;
 let savedMatrix;
 let scheme;
+let admin;
 let officer;
+let supervisor;
 let worker;
 let token;
 
 async function cleanup() {
-  const users = await User.find({ email: { $in: [OFFICER_EMAIL, WORKER_EMAIL] } }).select('_id').lean();
+  const users = await User.find({ email: { $in: [OFFICER_EMAIL, WORKER_EMAIL, ADMIN_EMAIL, SUPERVISOR_EMAIL] } }).select('_id').lean();
   const userIds = users.map((u) => u._id);
   await Task.deleteMany({ title: new RegExp(`^${TITLE_PREFIX}`) });
-  await User.deleteMany({ email: { $in: [OFFICER_EMAIL, WORKER_EMAIL] } });
+  await User.deleteMany({ email: { $in: [OFFICER_EMAIL, WORKER_EMAIL, ADMIN_EMAIL, SUPERVISOR_EMAIL] } });
   await WorkflowDefinition.deleteMany({ name: 'Deadline order workflow', scheme: { $exists: true } });
   return userIds;
 }
@@ -72,10 +77,13 @@ before(async (context) => {
   scheme = await Scheme.findOneAndUpdate({ code: SCHEME_CODE }, { $setOnInsert: { name: 'Jal Jeevan Mission (deadline tests)' } }, { upsert: true, new: true });
   const bcrypt = require('bcrypt');
   const passwordHash = await bcrypt.hash(PASSWORD, 4);
-  [officer, worker] = await User.create([
+  [admin, officer, supervisor, worker] = await User.create([
+    { name: 'DL Admin', email: ADMIN_EMAIL, passwordHash, role: 'Admin' },
     { name: 'DL Officer', email: OFFICER_EMAIL, passwordHash, role: 'Officer', schemes: [scheme._id], jurisdiction },
+    { name: 'DL Supervisor', email: SUPERVISOR_EMAIL, passwordHash, role: 'Supervisor', schemes: [scheme._id], jurisdiction },
     { name: 'DL Worker', email: WORKER_EMAIL, passwordHash, role: 'Worker', schemes: [scheme._id], jurisdiction },
   ]);
+  await linkReportingChain([[officer, admin], [supervisor, officer], [worker, supervisor]]);
   const workflow = await WorkflowDefinition.create({
     scheme: scheme._id,
     name: 'Deadline order workflow',

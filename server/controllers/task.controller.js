@@ -11,6 +11,7 @@ const TaskComment = require('../models/TaskComment');
 const { ok, created, fail, asyncHandler } = require('../utils/response');
 const { logAudit } = require('../utils/audit');
 const { taskScopeFilter, canAccessTask, sameJurisdiction, schemeIds } = require('../middleware/scope');
+const { canAssignUser, visibleUsers } = require('../utils/hierarchy');
 const { startTaskWork, assignTask, findTaskByRef } = require('../services/taskLifecycle');
 const { resolveTransition } = require('../services/workflowEngine');
 const { notifyUser } = require('../services/notificationService');
@@ -21,7 +22,7 @@ const PRIORITIES = Task.PRIORITIES;
 const populateTask = (query) =>
   query
     .populate('scheme', 'code name')
-    .populate('assignedTo', 'name role jurisdiction')
+    .populate('assignedTo', 'name role jurisdiction reportsTo reportsToName reportsToRole')
     .populate('assignedBy', 'name role')
     .populate('assignmentHistory.assignedTo', 'name role')
     .populate('assignmentHistory.assignedBy', 'name role');
@@ -87,8 +88,12 @@ const createTask = asyncHandler(async (req, res) => {
   if (!['Supervisor', 'Worker'].includes(assignee.role)) {
     return fail(res, 422, 'Tasks may only be assigned to a Supervisor or Worker');
   }
+  const allUsers = await User.find({}).select('name role reportsTo reportsToName reportsToRole employeeId schemes jurisdiction isActive').lean();
+  if (!canAssignUser(req.user, assignee, allUsers)) {
+    return fail(res, 403, 'That assignee is outside your reporting team');
+  }
   if (req.user.role !== 'Admin' && !sameJurisdiction(req.user, assignee.jurisdiction || {})) {
-    return fail(res, 403, 'That supervisor is outside your jurisdiction');
+    return fail(res, 403, 'That assignee is outside your jurisdiction');
   }
 
   // Stage 1 of the scheme's configured workflow becomes currentStage.
@@ -215,9 +220,7 @@ async function findTasksByDeadline(filter, direction, page, limit) {
 /** GET /api/tasks — scoped, searchable and paginated task list. */
 const listTasks = asyncHandler(async (req, res) => {
   const { scheme, status, priority, q, assignedTo, sortBy, sortOrder } = req.query;
-  const filter = req.user.role === 'Supervisor'
-    ? scopeFilter(req.user)
-    : taskScopeFilter(req.user);
+  const filter = taskScopeFilter(req.user);
   if (scheme && !mongoose.isValidObjectId(scheme)) return fail(res, 422, 'Unknown scheme filter');
   if (assignedTo && !mongoose.isValidObjectId(assignedTo)) return fail(res, 422, 'Unknown assignee filter');
   if (scheme) {
@@ -233,7 +236,12 @@ const listTasks = asyncHandler(async (req, res) => {
     if (!PRIORITIES.includes(priority)) return fail(res, 422, 'Unknown priority filter');
     filter.priority = priority;
   }
-  if (assignedTo && ['Admin', 'Officer'].includes(req.user.role)) filter.assignedTo = assignedTo;
+  if (assignedTo && ['Admin', 'Officer'].includes(req.user.role)) {
+    // Never replace the reporting-chain assignee restriction with a query
+    // parameter. Keep both predicates so an outside-team ID cannot widen it.
+    if (filter.assignedTo) filter.$and = [...(filter.$and || []), { assignedTo: filter.assignedTo }];
+    filter.assignedTo = assignedTo;
+  }
   const textFilter = buildTaskTextFilter(q);
   if (textFilter) filter.$and = [...(filter.$and || []), textFilter];
   const page = Math.min(Math.max(Number.parseInt(req.query.page, 10) || 1, 1), 100000);
@@ -357,6 +365,8 @@ const updateTask = asyncHandler(async (req, res) => {
     if (!recipient || !recipient.isActive || !['Supervisor', 'Worker'].includes(recipient.role)) return fail(res, 422, 'Assignee must be an active Supervisor or Worker');
     if (!recipient.schemes?.some((id) => String(id) === String(task.scheme))) return fail(res, 422, 'Assignee is not enabled for this task scheme');
     if (!sameJurisdiction(recipient, task.jurisdiction || {})) return fail(res, 422, 'Assignee must cover the task jurisdiction');
+    const allUsers = await User.find({}).select('name role reportsTo reportsToName reportsToRole employeeId schemes jurisdiction isActive').lean();
+    if (!canAssignUser(req.user, recipient, allUsers)) return fail(res, 403, 'That assignee is outside your reporting team');
     const oldAssignee = task.assignedTo;
     previousRecipient = oldAssignee;
     const assignmentNote = String(body.assignmentNote || '').trim().slice(0, 500);
@@ -479,29 +489,30 @@ const getFormOptions = asyncHandler(async (req, res) => {
   const visibleSchemeIds = req.user.role === 'Admin' ? null : schemeIds(req.user).map(String);
   if (visibleSchemeIds) schemeFilter._id = { $in: visibleSchemeIds };
 
-  const userFilter = { isActive: true, role: { $in: ['Supervisor', 'Worker'] } };
-  if (visibleSchemeIds) {
-    userFilter.schemes = { $in: visibleSchemeIds };
-    const own = req.user.jurisdiction || {};
-    if (own.district) userFilter['jurisdiction.district'] = own.district;
-    if (own.block) userFilter['jurisdiction.block'] = own.block;
-    if (own.gramPanchayat) userFilter['jurisdiction.gramPanchayat'] = own.gramPanchayat;
-  }
-
-  const [schemes, supervisors] = await Promise.all([
+  const [schemes, allUsers] = await Promise.all([
     Scheme.find(schemeFilter).select('code name').sort({ code: 1 }).lean(),
-    User.find(userFilter).select('name role jurisdiction schemes').sort({ name: 1 }).lean(),
+    // Include managers as well as assignable workers: validating a Supervisor's
+    // Officer (or an Officer's Admin) requires the complete reporting snapshot.
+    User.find({ isActive: true })
+      .select('name role reportsTo reportsToName reportsToRole jurisdiction schemes isActive employeeId')
+      .sort({ name: 1 }).lean(),
   ]);
+  const assignable = allUsers.filter((user) => ['Supervisor', 'Worker'].includes(user.role)
+    && canAssignUser(req.user, user, allUsers)
+    && (!visibleSchemeIds || (user.schemes || []).some((id) => visibleSchemeIds.includes(String(id)))));
 
   return ok(
     res,
     {
       schemes: schemes.map((s) => ({ id: s._id, code: s.code, name: s.name })),
-      supervisors: supervisors.map((u) => ({
+      supervisors: assignable.map((u) => ({
         id: u._id,
         name: u.name,
         role: u.role,
         jurisdiction: u.jurisdiction || {},
+        reportsTo: u.reportsTo || null,
+        reportsToName: u.reportsToName || '',
+        reportsToRole: u.reportsToRole || '',
         schemeIds: (u.schemes || []).map(String).filter((id) => !visibleSchemeIds || visibleSchemeIds.includes(id)),
       })),
     },

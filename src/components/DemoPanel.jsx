@@ -6,6 +6,7 @@ import { taskService } from '../services/taskService';
 import { useAppData } from '../contexts/DataContext';
 import { useToast } from '../contexts/ToastContext';
 import { ConfirmDialog } from './ui';
+import { txt } from '../i18nPages';
 
 export function DemoPanel() {
   const [expanded, setExpanded] = useState(false);
@@ -47,7 +48,7 @@ export function DemoPanel() {
     setBusy('fail');
     try {
       await taskService.setFailNextUpload(true);
-      toastApi.toast('Next upload will fail once with "Network lost".', 'info');
+      toastApi.toast(txt("Next upload will fail once with \"Network lost\"."), 'info');
       refresh();
     } catch (err) {
       toastApi.toast(err?.message || 'Could not set upload failure.', 'error');
@@ -61,7 +62,7 @@ export function DemoPanel() {
     try {
       await taskService.resetDemoData();
       setConfirmReset(false);
-      toastApi.toast('Demo data reset to original seed.', 'success');
+      toastApi.toast(txt('Demo data reset to original seed.'), 'success');
       refresh();
     } catch (err) {
       toastApi.toast(err?.message || 'Could not reset demo data.', 'error');
@@ -78,12 +79,12 @@ export function DemoPanel() {
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-xs font-bold text-[#16212B]">
                 <FlaskConical size={15} className="text-[#0F5E59]" />
-                Demo controls
+                {txt('Demo controls')}
                 <span className="rounded bg-[#EEF1F3] px-1.5 py-0.5 text-[10px] font-medium text-muted">{isOffline ? 'Offline' : 'Online'}</span>
               </span>
               <button
                 type="button"
-                aria-label="Collapse demo panel"
+                aria-label={txt('Collapse demo panel')}
                 onClick={() => setExpanded(false)}
                 className="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-[#F5F7F8]"
               >
@@ -110,7 +111,7 @@ export function DemoPanel() {
               </button>
               <button type="button" className="btn-danger-outline btn w-full text-xs" onClick={() => setConfirmReset(true)} disabled={Boolean(busy)}>
                 <RotateCcw size={15} />
-                Reset demo data
+                {txt('Reset demo data')}
               </button>
             </div>
           </div>
@@ -121,7 +122,7 @@ export function DemoPanel() {
             className="flex items-center gap-1.5 rounded-full border border-[#B9C7D0] bg-white/95 px-3 py-2 text-xs font-semibold text-[#16212B] shadow-md hover:bg-white"
           >
             <FlaskConical size={14} className="text-[#0F5E59]" />
-            Demo tools
+            {txt('Demo tools')}
             <ChevronUp size={13} className="text-muted" />
           </button>
         )}
@@ -129,7 +130,7 @@ export function DemoPanel() {
 
       <ConfirmDialog
         open={confirmReset}
-        title="Reset demo data?"
+        title={txt('Reset demo data?')}
         message="This reseeds sample users, tasks, evidence and notifications in IndexedDB. Any accounts or tasks you created during this session will be removed."
         confirmText="Reset demo data"
         danger

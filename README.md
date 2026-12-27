@@ -22,11 +22,19 @@ Click **Admin**, **Officer**, **Supervisor** or **Worker** on the login page (mo
 | Quick-login | Username | Role & landing page | Demo identity |
 | --- | --- | --- | --- |
 | Admin | `admin.demo` | Admin → `/admin/overview` | Arjun Deshmukh |
-| Officer | `officer.demo` | Officer → `/officer` | Priya Sharma |
-| Supervisor | `supervisor.demo` | Supervisor → `/supervisor` | Ravi Kumar (3 villages) |
-| Worker | `worker.demo` | Worker → `/worker` | Meena Devi (Rampur) |
+| Officer | `officer1.demo` | Officer → `/officer` | Priya Sharma |
+| Supervisor | `supervisor1.demo` | Supervisor → `/supervisor` | Ravi Kumar (3 villages) |
+| Worker | `worker1.demo` | Worker → `/worker` | Meena Devi (Rampur) |
 
-Also seeded: `worker.suresh` (locked), `worker.anil` (deactivated), `worker.kavita`, `worker.ram` and `supervisor.vikram` (`Demo@12345`).
+Also seeded: `worker2.demo` (locked), `worker3.demo` (deactivated), `worker4.demo`, `worker5.demo` and `supervisor2.demo` (`Demo@12345`).
+
+### Adding a worker (demo flow)
+
+1. **Supervisor** opens *My team* and requests "worker number x" with the worker's name → creates `worker<x>.demo`.
+2. **Officer** above that Supervisor opens *My team* and accepts or rejects the request.
+3. **Admin** opens *Users & roles*, creates the account for an accepted request, and hands the generated temporary password to the Officer. The Officer sees the credentials on the same screen; the Supervisor does not. The worker must change the password at first sign-in.
+
+This flow runs in mock/demo mode. Account creation remains Admin-only.
 
 ## Role overview
 

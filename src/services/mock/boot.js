@@ -1,4 +1,5 @@
-import { configureReadyInitializer, ensureReady, withMutex } from './db';
+import { configureReadyInitializer, ensureReady, withMutex, getDb } from './db';
+import { migrateMockReportingLines } from './reportingMigration';
 import { seedDatabase } from './seed';
 import { runSlaMonitorInternal } from './engine';
 import { attachQueueNetworkListeners } from './submissionEngine';
@@ -10,6 +11,7 @@ if (!configured) {
   configured = true;
   configureReadyInitializer(async () => {
     await seedDatabase();
+    await migrateMockReportingLines(await getDb());
   });
 }
 

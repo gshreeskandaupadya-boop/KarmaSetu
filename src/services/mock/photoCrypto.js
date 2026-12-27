@@ -12,9 +12,12 @@
 // plaintext values (older rows, browsers without WebCrypto) pass through
 // unchanged in both directions, so this is backwards compatible.
 
+import { translateRecordForSave, USER_TEXT_FIELDS } from '../shared/i18nCore.js';
+
 const KEY_STORAGE = 'karmasetu_mock_photo_key_v1';
 const ENC_PREFIX = 'enc:v1:';
 const ENCRYPTED_STORES = new Set(['photos', 'evidence']);
+const TRANSLATED_STORES = new Set(['tasks', 'issues', 'evidence', 'correctiveActions', 'escalations', 'notifications', 'schemes', 'workflows']);
 
 let keyPromise = null;
 
@@ -112,7 +115,17 @@ export function wrapPhotoEncryption(db) {
   const origGetAll = db.getAll.bind(db);
 
   db.put = async (storeName, value, key, tx) => {
-    const next = tx ? value : await mapRecord(storeName, value, encryptPhotoValue);
+    let next = tx ? value : await mapRecord(storeName, value, encryptPhotoValue);
+    if (!tx && TRANSLATED_STORES.has(storeName) && next && typeof next === 'object' && !Array.isArray(next)) {
+      // Keep the original and all three language versions. Existing bundles
+      // are reused when the source has not changed; mock mode uses its small
+      // deterministic dictionary and never needs a provider key.
+      const fields = USER_TEXT_FIELDS.some((field) =>
+        typeof next[field] === 'string' && next[field].trim() &&
+        (!next[`${field}Original`] || next[field] !== next[`${field}Original`])
+      ) || Object.values(next).some((value) => value && typeof value === 'object');
+      if (fields) next = await translateRecordForSave(next, { mock: true });
+    }
     return origPut(storeName, next, key, tx);
   };
   db.get = async (storeName, query, tx) => {

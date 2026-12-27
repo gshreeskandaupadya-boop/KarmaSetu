@@ -12,6 +12,7 @@ const { logAudit } = require('../utils/audit');
 const { notifyUser } = require('./notificationService');
 const { resolveTransition, getPinnedWorkflow, WorkflowTransitionError } = require('./workflowEngine');
 const { sameJurisdiction } = require('../middleware/scope');
+const { canAssignUser } = require('../utils/hierarchy');
 
 const TASK_CODE_RE = /^KS-\d{4,}$/;
 const OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
@@ -54,6 +55,10 @@ async function assignTask(task, actor, workerId, note = '') {
   }
   if (!sameJurisdiction(recipient, task.jurisdiction || {})) {
     throw new TaskLifecycleError('Assignee must cover the task jurisdiction', 422);
+  }
+  const allUsers = await User.find({}).select('name role reportsTo reportsToName reportsToRole employeeId schemes jurisdiction isActive').lean();
+  if (!canAssignUser(actor, recipient, allUsers)) {
+    throw new TaskLifecycleError('Assignee is outside your reporting team', 403);
   }
 
   const previous = task.assignedTo;

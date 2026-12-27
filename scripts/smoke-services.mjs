@@ -89,9 +89,9 @@ const results = await page.evaluate(async () => {
     await authService.logout();
 
     // Officer creates task
-    await authService.login('officer.demo', 'Demo@12345');
+    await authService.login('officer1.demo', 'Demo@12345');
     const workers = await userService.listUsers({ role: 'Worker' });
-    const meena = workers.find((w) => w.username === 'worker.demo');
+    const meena = workers.find((w) => w.username === 'worker1.demo');
     const t1 = await taskService.createTask({
       title: 'E2E Demo Pothole Repair',
       description: 'Demo work order created by Officer Priya',
@@ -109,7 +109,7 @@ const results = await page.evaluate(async () => {
     await authService.logout();
 
     // Worker: KS-1042 and new task
-    await authService.login('worker.demo', 'Demo@12345');
+    await authService.login('worker1.demo', 'Demo@12345');
     const startR = await taskService.startWork(t1.code);
     ok('start work -> in_progress', startR.stage === 'in_progress');
     const ks1042Start = await taskService.startWork('KS-1042');
@@ -141,7 +141,7 @@ const results = await page.evaluate(async () => {
     await authService.logout();
 
     // Supervisor rejects
-    await authService.login('supervisor.demo', 'Demo@12345');
+    await authService.login('supervisor1.demo', 'Demo@12345');
     const queue = await taskService.listTasks({ reviewQueue: true });
     ok('review queue includes t1', queue.some(q => q.code === t1.code), queue.map(q=>q.code).join(','));
     try {
@@ -165,7 +165,7 @@ const results = await page.evaluate(async () => {
     await authService.logout();
 
     // Worker correction offline + failNextUpload + retry
-    await authService.login('worker.demo', 'Demo@12345');
+    await authService.login('worker1.demo', 'Demo@12345');
     await taskService.setSimulatedOffline(true);
     const cPhotos = evidenceService.buildSamplePhotos(2, 'road-clean');
     const cOff = await evidenceService.submitEvidence({
@@ -204,7 +204,7 @@ const results = await page.evaluate(async () => {
     await authService.logout();
 
     // Supervisor verifies
-    await authService.login('supervisor.demo', 'Demo@12345');
+    await authService.login('supervisor1.demo', 'Demo@12345');
     const vb = await taskService.getVerification(t1.code);
     ok('verification bundle before/after & self flag', vb.beforeEvidence.length === 2 && vb.afterEvidence.length === 2 && vb.isSelf === false, `b=${vb.beforeEvidence.length} a=${vb.afterEvidence.length}`);
     const vr = await taskService.verifyCorrection(t1.code, {
@@ -214,7 +214,7 @@ const results = await page.evaluate(async () => {
     await authService.logout();
 
     // Officer closes
-    await authService.login('officer.demo', 'Demo@12345');
+    await authService.login('officer1.demo', 'Demo@12345');
     try {
       await taskService.closeTask('KS-1031', { remark: 'try' });
       ok('close blocked on correction task', false);
@@ -266,7 +266,7 @@ const results = await page.evaluate(async () => {
 
     // Reset demo data
     const rst = await taskService.resetDemoData();
-    ok('reset demo data works and keeps admin/officer session valid', rst.signedInAs === 'officer.demo');
+    ok('reset demo data works and keeps admin/officer session valid', rst.signedInAs === 'officer1.demo');
     await taskService.me; // noop
     const tks = await taskService.listTasks();
     const chainReset = await auditService.verifyChain();

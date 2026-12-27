@@ -145,8 +145,12 @@ test('the full workflow runs end to end over HTTP and every step is audited', { 
 
   // 1. Create users through POST /users (Admin): name, email, password, role, schemes and a district jurisdiction.
   for (const [key, role] of [['officer', 'Officer'], ['supervisor', 'Supervisor'], ['reviewer', 'Supervisor'], ['worker', 'Worker']]) {
+    // The worker initially reports to the reviewer so that Supervisor can reject
+    // the evidence. The journey moves this report before independent verification.
+    const manager = role === 'Officer' ? userIds.admin : role === 'Supervisor' ? userIds.officer : userIds.reviewer;
+    const managerRole = role === 'Officer' ? 'Admin' : role === 'Supervisor' ? 'Officer' : 'Supervisor';
     const created = await request(app).post('/api/users').set('Authorization', `Bearer ${admin}`)
-      .send({ name: `E2E ${key}`, email: EMAILS[key], password: PASSWORD, role, schemes: [String(scheme._id)], jurisdiction });
+      .send({ name: `E2E ${key}`, email: EMAILS[key], password: PASSWORD, role, schemes: [String(scheme._id)], jurisdiction, reportsTo: manager, reportsToRole: managerRole });
     assert.equal(created.status, 201, `create ${key}: ${created.text}`);
     userIds[key] = created.body.data.id;
   }
@@ -244,6 +248,12 @@ test('the full workflow runs end to end over HTTP and every step is audited', { 
   assert.equal((await CorrectiveAction.findById(actionId).lean()).status, 'submitted');
 
   // 10. Verification: a different supervisor checks the correction and the issue closes.
+  // Move the worker to that supervisor's reporting line through the Admin API.
+  // Access changes revoke sessions, so the worker logs in again for later checks.
+  const moved = await request(app).patch(`/api/users/${userIds.worker}`).set('Authorization', `Bearer ${admin}`)
+    .send({ reportsTo: userIds.supervisor });
+  assert.equal(moved.status, 200, moved.text);
+  tokens.worker = await login(EMAILS.worker);
   const verify = await request(app).post(`/api/tasks/${code}/verification/verify`).set('Authorization', `Bearer ${tokens.supervisor}`)
     .send({ checks: VERIFY_CHECKS, note: 'Embankment visible and complete' });
   assert.equal(verify.status, 200, verify.text);

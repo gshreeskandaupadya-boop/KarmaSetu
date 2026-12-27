@@ -1,5 +1,6 @@
 const { before, after, test } = require('node:test');
 const assert = require('node:assert/strict');
+const { linkReportingChain } = require('./reportingFixtures');
 
 const mongoUri = process.env.KARMASETU_TEST_MONGO_URI;
 const canRun = Boolean(mongoUri);
@@ -145,6 +146,11 @@ before(async (context) => {
     { name: 'PH Outside', email: EMAILS.outside, passwordHash, role: 'Supervisor', schemes: granted, jurisdiction: { district: 'Other District', block: 'East', gramPanchayat: 'GP-9' } },
   ]);
   [users.officer, users.supervisor, users.supervisor2, users.worker, users.worker2, users.officer2, users.admin, users.outside] = created;
+  await linkReportingChain([
+    [users.officer, users.admin], [users.officer2, users.admin],
+    [users.supervisor, users.officer], [users.supervisor2, users.officer2],
+    [users.worker, users.supervisor], [users.worker2, users.supervisor2], [users.outside, users.officer],
+  ]);
   // Stage keys match every seeded scheme: evidence, validation, complete.
   workflow = await WorkflowDefinition.create({
     scheme: scheme._id,
@@ -240,26 +246,28 @@ test('grievances are GR- references, need a reason, are resolved by an officer w
 });
 
 test('comments and reassignment work by reference; reassignment needs a future deadline and an eligible officer', { skip: !canRun }, async () => {
-  const task = await openTask();
-  const issue = (await reportIssue(tokens.worker, task)).body.data;
+  // This case intentionally crosses reporting teams. Admin performs the route;
+  // the recipient is in the second Officer's own valid chain.
+  const task = await newTask({ assignedTo: users.worker2._id, assignedBy: users.officer2._id });
+  const issue = (await reportIssue(tokens.worker2, task)).body.data;
   const ref = issue.referenceNumber;
 
-  const comment = await request(app).post(`/api/issues/${ref}/comments`).set('Authorization', `Bearer ${tokens.officer}`).send({ text: 'Visited the site, valve is stuck' });
+  const comment = await request(app).post(`/api/issues/${ref}/comments`).set('Authorization', `Bearer ${tokens.admin}`).send({ text: 'Visited the site, valve is stuck' });
   assert.equal(comment.status, 201, comment.text);
-  const detail = await request(app).get(`/api/issues/${ref}`).set('Authorization', `Bearer ${tokens.officer}`);
+  const detail = await request(app).get(`/api/issues/${ref}`).set('Authorization', `Bearer ${tokens.admin}`);
   assert.ok(detail.body.data.comments.some((item) => item.text === 'Visited the site, valve is stuck'));
 
   const deadline = new Date(Date.now() + 3 * 86400000).toISOString();
-  const workerTry = await request(app).post(`/api/issues/${ref}/reassign`).set('Authorization', `Bearer ${tokens.worker}`).send({ assigneeId: String(users.officer2._id), deadlineAt: deadline });
+  const workerTry = await request(app).post(`/api/issues/${ref}/reassign`).set('Authorization', `Bearer ${tokens.worker2}`).send({ assigneeId: String(users.officer2._id), deadlineAt: deadline });
   assert.equal(workerTry.status, 403);
-  const missingDeadline = await request(app).post(`/api/issues/${ref}/reassign`).set('Authorization', `Bearer ${tokens.officer}`).send({ assigneeId: String(users.officer2._id) });
+  const missingDeadline = await request(app).post(`/api/issues/${ref}/reassign`).set('Authorization', `Bearer ${tokens.admin}`).send({ assigneeId: String(users.officer2._id) });
   assert.equal(missingDeadline.status, 422);
-  const pastDeadline = await request(app).post(`/api/issues/${ref}/reassign`).set('Authorization', `Bearer ${tokens.officer}`).send({ assigneeId: String(users.officer2._id), deadlineAt: '2001-01-01T00:00:00Z' });
+  const pastDeadline = await request(app).post(`/api/issues/${ref}/reassign`).set('Authorization', `Bearer ${tokens.admin}`).send({ assigneeId: String(users.officer2._id), deadlineAt: '2001-01-01T00:00:00Z' });
   assert.equal(pastDeadline.status, 422);
-  const ineligible = await request(app).post(`/api/issues/${ref}/reassign`).set('Authorization', `Bearer ${tokens.officer}`).send({ assigneeId: String(users.outside._id), deadlineAt: deadline });
+  const ineligible = await request(app).post(`/api/issues/${ref}/reassign`).set('Authorization', `Bearer ${tokens.admin}`).send({ assigneeId: String(users.outside._id), deadlineAt: deadline });
   assert.equal(ineligible.status, 422);
 
-  const ok = await request(app).post(`/api/issues/${ref}/reassign`).set('Authorization', `Bearer ${tokens.officer}`).send({ assigneeId: String(users.officer2._id), deadlineAt: deadline, note: 'Second officer covers the ward' });
+  const ok = await request(app).post(`/api/issues/${ref}/reassign`).set('Authorization', `Bearer ${tokens.admin}`).send({ assigneeId: String(users.officer2._id), deadlineAt: deadline, note: 'Second officer covers the ward' });
   assert.equal(ok.status, 200, ok.text);
   const stored = await Issue.findById(issue._id).lean();
   assert.equal(String(stored.routedTo), String(users.officer2._id));

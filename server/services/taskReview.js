@@ -11,10 +11,9 @@
  * These keys exist in every seeded scheme workflow, so the contract routes
  * work with each pinned workflow version without new configuration.
  *
- * Reviewer scope: a reviewer must not be the person who submitted the evidence,
- * and the evidence can only come from the assigned user. So reviewers are
- * matched by scheme and jurisdiction (Supervisor) rather than by assignment.
- * Read scope for other routes is unchanged.
+ * Reviewer scope follows the same reporting chain as task reads. A reviewer
+ * must not be the person who submitted the evidence, and evidence can only
+ * come from the assigned user. Jurisdiction alone never grants review access.
  */
 const Task = require('../models/Task');
 const Evidence = require('../models/Evidence');
@@ -30,7 +29,8 @@ const { normalizeHash, findClosestDuplicate } = require('../utils/perceptualHash
 const { logAudit } = require('../utils/audit');
 const { getPinnedWorkflow } = require('./workflowEngine');
 const { TaskLifecycleError } = require('./taskLifecycle');
-const { canAccessTask, sameJurisdiction, schemeIds } = require('../middleware/scope');
+const { canAccessTask, sameJurisdiction } = require('../middleware/scope');
+const { canAssignUser } = require('../utils/hierarchy');
 const { hasValidImageSignature } = require('../controllers/evidence.controller');
 const { savePhoto, deletePhoto } = require('./photoStore');
 
@@ -41,13 +41,9 @@ const CORRECTION_ASSIGNEE_ROLES = ['Worker', 'Supervisor'];
 
 const STAGES = { evidence: 'evidence', validation: 'validation', complete: 'complete' };
 
-/** Reviewer scope: Admin all; Supervisor by scheme and jurisdiction; others by standard scope. */
+/** Reviewer scope is the reporting-chain scope, never village-wide access. */
 function canReviewTask(user, task) {
-  if (!user || !task) return false;
-  if (user.role === 'Admin') return true;
-  if (user.role !== 'Supervisor') return canAccessTask(user, task);
-  const granted = schemeIds(user).map(String);
-  return granted.includes(String(task.scheme?._id || task.scheme || '')) && sameJurisdiction(user, task.jurisdiction || {});
+  return canAccessTask(user, task);
 }
 
 async function stageFor(task, key) {
@@ -127,7 +123,7 @@ async function approveReview(task, actor, { checks, note = '' } = {}) {
 }
 
 /** Assignee for correction: active Worker or Supervisor in the task scheme and jurisdiction. */
-async function resolveCorrectionAssignee(task, assigneeId) {
+async function resolveCorrectionAssignee(task, assigneeId, actor) {
   if (!assigneeId) {
     const current = await User.findById(task.assignedTo);
     return current || null;
@@ -139,6 +135,10 @@ async function resolveCorrectionAssignee(task, assigneeId) {
   }
   if (!user.schemes?.some((id) => String(id) === String(task.scheme))) throw new TaskLifecycleError('Assignee is not enabled for this task scheme', 422);
   if (!sameJurisdiction(user, task.jurisdiction || {})) throw new TaskLifecycleError('Assignee must cover the task jurisdiction', 422);
+  if (actor && assigneeId) {
+    const allUsers = await User.find({}).select('name role reportsTo reportsToName reportsToRole employeeId schemes jurisdiction isActive').lean();
+    if (!canAssignUser(actor, user, allUsers)) throw new TaskLifecycleError('Correction assignee is outside your reporting team', 403);
+  }
   return user;
 }
 
@@ -166,7 +166,7 @@ async function rejectReview(task, actor, body = {}) {
   const type = body.category ? body.category : 'validation_failed';
   const hours = body.hours === undefined ? CORRECTION_HOURS_DEFAULT : Number(body.hours);
   if (!Number.isFinite(hours) || hours < 1 || hours > CORRECTION_HOURS_MAX) throw new TaskLifecycleError(`hours must be between 1 and ${CORRECTION_HOURS_MAX}`, 422);
-  const assignee = await resolveCorrectionAssignee(task, body.assigneeId);
+  const assignee = await resolveCorrectionAssignee(task, body.assigneeId, actor);
   if (!assignee) throw new TaskLifecycleError('The correction assignee was not found', 422);
 
   const { workflow, stage } = await stageFor(task, STAGES.evidence);
@@ -330,7 +330,7 @@ async function submitCorrection(task, actor, file, body = {}) {
     moveTask(task, { status: 'evidence_submitted', stage, actor, note: 'Correction submitted' });
     await task.save();
     await logAudit('task.correction.submit', 'Task', task._id, { code: task.code, issue: issue.referenceNumber, correctiveAction: String(action._id), evidence: String(evidence._id) }, actor);
-    await notifyRoleInScope({ role: 'Supervisor', schemes: [task.scheme], jurisdiction: task.jurisdiction, notification: { type: 'verification', title: 'Correction ready for verification', message: issue.referenceNumber, entityType: 'Task', entityId: task._id, link: `/tasks/${task._id}`, dedupeKey: `verification:${action._id}:${submittedAt.getTime()}` } });
+    await notifyRoleInScope({ role: 'Supervisor', schemes: [task.scheme], jurisdiction: task.jurisdiction, task, notification: { type: 'verification', title: 'Correction ready for verification', message: issue.referenceNumber, entityType: 'Task', entityId: task._id, link: `/tasks/${task._id}`, dedupeKey: `verification:${action._id}:${submittedAt.getTime()}` } });
     return { evidence, correctiveAction: submitted, issue };
   } catch (err) {
     if (!stored && photoId) await deletePhoto(photoId);

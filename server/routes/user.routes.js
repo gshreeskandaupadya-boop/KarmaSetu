@@ -28,6 +28,6 @@ router.patch('/:id/password', requireRole('Admin'), resetUserPassword);
 router.post('/:id/unlock', requireRole('Admin'), unlockUser);
 // Erasure: irreversibly anonymize a departed user's personal data.
 router.post('/:id/anonymize', requireRole('Admin'), anonymizeUser);
-router.get('/:id', requireRole('Admin', 'Officer'), getUserById);
+router.get('/:id', requireRole('Admin', 'Officer', 'Supervisor', 'Worker'), getUserById);
 
 module.exports = { router, basePath: '/users' };

@@ -31,6 +31,7 @@ import {
   ErrorState,
 } from '../components/ui';
 import { ReportProblemModal, GrievanceModal } from '../components/WorkerModals';
+import { txt } from '../i18nPages';
 
 function workerChipProps(tk) {
   if (tk.stage === 'assigned') return { label: 'New', tone: 'info' };
@@ -104,10 +105,10 @@ export function WorkerHomePage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="sr-only">Worker Home</h1>
+      <h1 className="sr-only">{t('workerHome')}</h1>
       {isOffline && (
         <div className="flex items-center gap-2 rounded-xl bg-[#FEF3DC] px-3 py-2.5 text-xs font-semibold text-[#9A5B00]">
-          <WifiOff size={16} /> No internet. Your work is saved on this phone.
+          <WifiOff size={16} /> {txt('No internet. Your work is saved on this phone.')}
         </div>
       )}
 
@@ -248,7 +249,7 @@ export function WorkerYourTasksPage() {
 
       {isOffline && (
         <div className="flex items-center gap-2 rounded-xl bg-[#FEF3DC] px-3 py-2.5 text-xs font-semibold text-[#9A5B00]">
-          <WifiOff size={16} /> Offline mode.
+          <WifiOff size={16} /> {txt('Offline mode.')}
         </div>
       )}
 
@@ -256,7 +257,7 @@ export function WorkerYourTasksPage() {
       {loading ? (
         <Skeleton lines={3} />
       ) : ongoingTasks.length === 0 ? (
-        <EmptyState icon={ClipboardList} title="No ongoing tasks" description="Tasks currently in progress or requiring correction will appear here." />
+        <EmptyState icon={ClipboardList} title={txt('No ongoing tasks')} description="Tasks currently in progress or requiring correction will appear here." />
       ) : (
         <div className="space-y-3">
           {ongoingTasks.map((tk) => {
@@ -307,7 +308,7 @@ export function WorkerYourTasksPage() {
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read file.'));
+    reader.onerror = () => reject(new Error(txt('Could not read file.')));
     reader.onload = () => resolve(String(reader.result || ''));
     reader.readAsDataURL(file);
   });
@@ -478,7 +479,7 @@ export function EvidenceSubmissionPanel({ task, onSubmitted }) {
         remark,
         location,
       });
-      if (!silent) toastApi.toast('Draft saved on this phone.', 'success');
+      if (!silent) toastApi.toast(txt('Draft saved on this phone.'), 'success');
     } catch (err) {
       if (!silent) toastApi.toast(err?.message || 'Could not save draft.', 'error');
     } finally {
@@ -488,7 +489,7 @@ export function EvidenceSubmissionPanel({ task, onSubmitted }) {
 
   const refreshLocation = () => {
     if (!navigator.geolocation) {
-      setNotice('Using task location (device-reported).');
+      setNotice(txt('Using task location (device-reported).'));
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -576,7 +577,7 @@ export function EvidenceSubmissionPanel({ task, onSubmitted }) {
     <div ref={formSectionRef} className="space-y-3.5" data-testid="evidence-panel">
       {isOffline && (
         <div className="rounded-xl bg-[#FEF3DC] px-4 py-3 text-sm font-semibold text-[#9A5B00]" data-testid="offline-save-banner">
-          No internet. Your work is saved on this phone.
+          {txt('No internet. Your work is saved on this phone.')}
         </div>
       )}
 
@@ -587,11 +588,11 @@ export function EvidenceSubmissionPanel({ task, onSubmitted }) {
             {photos.length} of {rules.minPhotos || 0} photos added
           </span>
         </div>
-        <p className="text-xs text-muted">JPG or PNG only.</p>
+        <p className="text-xs text-muted">{t('jpgPngOnly')}</p>
 
         <div className="grid grid-cols-2 gap-2.5">
           <label htmlFor="evidence-camera-input" className="btn-secondary cursor-pointer border border-[#C7D0D8] bg-white text-[#16212B]">
-            <Camera size={17} /> Take photo
+            <Camera size={17} /> {txt('Take photo')}
           </label>
           <input
             id="evidence-camera-input"
@@ -599,11 +600,11 @@ export function EvidenceSubmissionPanel({ task, onSubmitted }) {
             accept="image/jpeg,image/png,.jpg,.jpeg,.png"
             capture="environment"
             className="sr-only"
-            aria-label="Take photo with camera"
+            aria-label={txt('Take photo with camera')}
             onChange={handleFilesSelected}
           />
           <label htmlFor="evidence-gallery-input" className="btn-secondary cursor-pointer border border-[#C7D0D8] bg-white text-[#16212B]">
-            <ImagePlus size={17} /> Choose photo
+            <ImagePlus size={17} /> {txt('Choose photo')}
           </label>
           <input
             id="evidence-gallery-input"
@@ -611,7 +612,7 @@ export function EvidenceSubmissionPanel({ task, onSubmitted }) {
             accept="image/jpeg,image/png,.jpg,.jpeg,.png"
             multiple
             className="sr-only"
-            aria-label="Choose photos from gallery"
+            aria-label={txt('Choose photos from gallery')}
             onChange={handleFilesSelected}
           />
         </div>
@@ -620,7 +621,7 @@ export function EvidenceSubmissionPanel({ task, onSubmitted }) {
           <Plus size={15} /> {t('addDemoPhoto')}
         </button>
 
-        {processingFiles && <p className="text-xs text-muted">Processing photo…</p>}
+        {processingFiles && <p className="text-xs text-muted">{txt('Processing photo…')}</p>}
         {photoError && (
           <p role="alert" className="rounded-lg bg-[#FBE7E6] px-3 py-2 text-xs font-semibold text-[#B3261E]">
             {photoError}
@@ -646,27 +647,27 @@ export function EvidenceSubmissionPanel({ task, onSubmitted }) {
 
       <div className="card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm font-semibold text-[#16212B]">Location</span>
+          <span className="text-sm font-semibold text-[#16212B]">{t('location')}</span>
           <StatusChip label={t('deviceReported')} tone="warning" />
         </div>
         <p className="mt-2 text-xs font-medium text-[#16212B]">
           {latVal}, {lngVal} · ±{accVal} m · {formatTime(locTime)}
         </p>
         <button type="button" className="btn mt-2 min-h-[40px] bg-transparent px-0 text-xs text-[#0F5E59] hover:bg-transparent hover:underline" onClick={refreshLocation}>
-          <MapPin size={14} /> Update device location
+          <MapPin size={14} /> {txt('Update device location')}
         </button>
         {fieldErrors.location && <p className="field-error">{fieldErrors.location}</p>}
       </div>
 
       <div className="card p-4">
-        <label htmlFor={`remark-${task?.id || 'work'}`} className="label">Remark</label>
+        <label htmlFor={`remark-${task?.id || 'work'}`} className="label">{t('remark')}</label>
         <textarea
           id={`remark-${task?.id || 'work'}`}
           className={`input ${fieldErrors.remark ? 'input-error' : ''}`}
           rows={3}
           value={remark}
           onChange={(e) => setRemark(e.target.value)}
-          placeholder="Describe the work done..."
+          placeholder={txt('Describe the work done...')}
         />
         {fieldErrors.remark && <p className="field-error">{fieldErrors.remark}</p>}
 
@@ -674,8 +675,8 @@ export function EvidenceSubmissionPanel({ task, onSubmitted }) {
           <span className={photos.length >= (rules.minPhotos || 0) ? 'text-[#1F7A4D]' : 'text-muted'}>
             ✓ {rules.minPhotos} photos
           </span>
-          <span className={location?.lat !== undefined ? 'text-[#1F7A4D]' : 'text-muted'}>✓ Location</span>
-          <span className={String(remark).trim() ? 'text-[#1F7A4D]' : 'text-muted'}>✓ Remark</span>
+          <span className={location?.lat !== undefined ? 'text-[#1F7A4D]' : 'text-muted'}>{txt('✓ Location')}</span>
+          <span className={String(remark).trim() ? 'text-[#1F7A4D]' : 'text-muted'}>{txt('✓ Remark')}</span>
         </div>
       </div>
 
@@ -795,14 +796,14 @@ export function WorkerTaskDetailPage({ evidenceOnly = false }) {
                   : `Evidence cannot be submitted at ${task.stageLabel} stage right now.`}
             </p>
             {task.stage === 'verification' && task.verificationPassed && (
-              <p className="mt-1 text-xs text-[#1F7A4D]">Your correction has been verified by the supervisor.</p>
+              <p className="mt-1 text-xs text-[#1F7A4D]">{txt('Your correction has been verified by the supervisor.')}</p>
             )}
-            <Link to={`/worker/tasks/${encodeURIComponent(task.code)}`} className="btn-outline mt-4 w-full">View task</Link>
+            <Link to={`/worker/tasks/${encodeURIComponent(task.code)}`} className="btn-outline mt-4 w-full">{txt('View task')}</Link>
           </div>
         )}
         {(bundle?.evidence || []).length > 0 && (
           <div className="card p-4">
-            <h2 className="mb-3 text-sm font-bold text-[#16212B]">Previously submitted photos</h2>
+            <h2 className="mb-3 text-sm font-bold text-[#16212B]">{txt('Previously submitted photos')}</h2>
             <EvidenceGallery items={bundle.evidence} />
           </div>
         )}
@@ -838,11 +839,11 @@ export function WorkerTaskDetailPage({ evidenceOnly = false }) {
             <EvidenceGallery items={rejectedPhotos.slice(0, 2)} compact captionFor={(ev) => ev.remark || 'Rejected photo'} />
           )}
           <div className="card flex items-center justify-between px-4 py-3">
-            <span className="text-sm font-bold text-[#16212B]">Time left</span>
+            <span className="text-sm font-bold text-[#16212B]">{txt('Time left')}</span>
             <SlaChip task={task} />
           </div>
           <div className="card p-4">
-            <h3 className="text-sm font-bold text-[#16212B]">Do this</h3>
+            <h3 className="text-sm font-bold text-[#16212B]">{txt('Do this')}</h3>
             <p className="mt-1 text-sm text-[#16212B]">
               {activeCA?.instruction || task.lastRejection?.reason || 'Finish the last 20 m and send 2 new photos.'}
             </p>
@@ -861,18 +862,18 @@ export function WorkerTaskDetailPage({ evidenceOnly = false }) {
       {task.stage !== 'correction' && (
         <>
           <div className="card p-4">
-            <h2 className="text-sm font-bold text-[#16212B]">What to submit</h2>
+            <h2 className="text-sm font-bold text-[#16212B]">{txt('What to submit')}</h2>
             <div className="mt-2 space-y-1.5 text-sm text-[#1F7A4D]">
               <p className="font-medium">✓ {rules.minPhotos ?? 2} photos</p>
-              {rules.requireLocation !== false && <p className="font-medium">✓ Location</p>}
-              {rules.requireRemark !== false && <p className="font-medium">✓ Remark</p>}
+              {rules.requireLocation !== false && <p className="font-medium">{txt('✓ Location')}</p>}
+              {rules.requireRemark !== false && <p className="font-medium">{txt('✓ Remark')}</p>}
             </div>
             <p className="mt-3 text-xs text-muted">{task.description}</p>
           </div>
 
           <div className="card p-4">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-bold text-[#16212B]">Progress</span>
+              <span className="text-sm font-bold text-[#16212B]">{t('progress')}</span>
               <span className="text-sm font-bold text-[#0F5E59]">{progress}%</span>
             </div>
             <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#EEF1F3]">
@@ -896,13 +897,13 @@ export function WorkerTaskDetailPage({ evidenceOnly = false }) {
           )}
           {task.stage === 'verification' && task.verificationPassed && (
             <div className="rounded-xl bg-[#E8F5EE] px-4 py-3 text-xs font-semibold text-[#1F7A4D]">
-              ✓ Evidence verified — awaiting officer closure.
+              {txt('✓ Evidence verified — awaiting officer closure.')}
             </div>
           )}
           {task.stage === 'closed' && (
             <div className="rounded-xl bg-[#E8F5EE] p-4">
-              <p className="text-sm font-semibold text-[#1F7A4D]">✓ Task closed — read-only.</p>
-              <Link to={`/tasks/${encodeURIComponent(task.code)}/closure`} className="btn-outline mt-2 w-full">View closure record</Link>
+              <p className="text-sm font-semibold text-[#1F7A4D]">{txt('✓ Task closed — read-only.')}</p>
+              <Link to={`/tasks/${encodeURIComponent(task.code)}/closure`} className="btn-outline mt-2 w-full">{t('viewClosureRecord')}</Link>
             </div>
           )}
         </>
@@ -913,7 +914,7 @@ export function WorkerTaskDetailPage({ evidenceOnly = false }) {
 
       {(bundle?.evidence || []).length > 0 && (
         <div className="card p-4">
-          <h2 className="mb-3 text-sm font-bold text-[#16212B]">Submitted evidence</h2>
+          <h2 className="mb-3 text-sm font-bold text-[#16212B]">{txt('Submitted evidence')}</h2>
           <EvidenceGallery items={bundle.evidence} />
         </div>
       )}
@@ -966,8 +967,8 @@ export function SyncQueuePage() {
     setSyncing(true);
     try {
       const res = await evidenceService.syncNow();
-      if (res?.offline) toastApi.toast('You are offline. Queued items stay on this phone.', 'warning');
-      else if (res?.failed) toastApi.toast('An upload failed. Tap Retry on the failed item.', 'warning');
+      if (res?.offline) toastApi.toast(txt('You are offline. Queued items stay on this phone.'), 'warning');
+      else if (res?.failed) toastApi.toast(txt('An upload failed. Tap Retry on the failed item.'), 'warning');
       else toastApi.toast(res?.synced ? `${res.synced} item(s) synced.` : 'Sync queue checked.', 'success');
       await fetchQueue(false);
       refresh();
@@ -1003,7 +1004,7 @@ export function SyncQueuePage() {
 
       {isOffline && (
         <div className="rounded-xl bg-[#FEF3DC] px-4 py-3 text-xs font-semibold text-[#9A5B00]">
-          Offline · Items will sync automatically when you go online.
+          {txt('Offline · Items will sync automatically when you go online.')}
         </div>
       )}
 
@@ -1011,7 +1012,7 @@ export function SyncQueuePage() {
       {loading ? (
         <Skeleton lines={2} />
       ) : items.length === 0 ? (
-        <EmptyState title="Sync queue is empty" description="Photos and evidence you save offline appear here." />
+        <EmptyState title={txt('Sync queue is empty')} description="Photos and evidence you save offline appear here." />
       ) : (
         <div className="space-y-3">
           {items.map((item) => (
@@ -1043,14 +1044,14 @@ export function SyncQueuePage() {
               )}
 
               {item.status === 'queued' && (
-                <p className="mt-2 text-xs font-medium text-[#9A5B00]">Waiting to upload</p>
+                <p className="mt-2 text-xs font-medium text-[#9A5B00]">{txt('Waiting to upload')}</p>
               )}
             </div>
           ))}
         </div>
       )}
 
-      <p className="pt-2 text-center text-xs text-muted">Do not clear browser data while items are waiting.</p>
+      <p className="pt-2 text-center text-xs text-muted">{txt('Do not clear browser data while items are waiting.')}</p>
       <button
         type="button"
         className="btn-primary w-full text-base"
@@ -1105,7 +1106,7 @@ export function WorkerAlertsPage() {
       {loading ? (
         <Skeleton lines={3} />
       ) : items.length === 0 ? (
-        <EmptyState title="No alerts yet" />
+        <EmptyState title={txt('No alerts yet')} />
       ) : (
         items.map((n) => (
           <button

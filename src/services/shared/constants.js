@@ -74,11 +74,24 @@ export const GRIEVANCE_CATEGORIES = [
   'Other',
 ];
 
+/** Numbered, unique demo usernames: worker1.demo, worker2.demo, ... (Admin is a single account). */
+export function workerUsername(n) {
+  return `worker${Number(n)}.demo`;
+}
+
+export function supervisorUsername(n) {
+  return `supervisor${Number(n)}.demo`;
+}
+
+export function officerUsername(n) {
+  return `officer${Number(n)}.demo`;
+}
+
 export const DEMO_USERNAME_BY_ROLE = {
   Admin: 'admin.demo',
-  Officer: 'officer.demo',
-  Supervisor: 'supervisor.demo',
-  Worker: 'worker.demo',
+  Officer: officerUsername(1),
+  Supervisor: supervisorUsername(1),
+  Worker: workerUsername(1),
 };
 
 export const DEMO_PASSWORD = import.meta.env?.VITE_API_MODE === 'http' ? '' : 'Demo@12345';

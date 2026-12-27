@@ -21,6 +21,7 @@ import {
 } from '../components/ui';
 import { PublicQrCard } from '../components/PublicQrCard';
 import { PRIORITIES, VILLAGES, LANDING_BY_ROLE } from '../services/shared/constants';
+import { LocalizedText } from '../components/LocalizedText';
 
 function officerStageTone(t) {
   if (t.isEscalated) return 'danger';
@@ -399,11 +400,11 @@ export function CreateTaskPage() {
           next.workflowId = schemeDefault?.id || '';
         }
         if (!next.workerId || !activeWorkers.some((u) => u.id === next.workerId)) {
-          const meena = activeWorkers.find((u) => u.username === 'worker.demo') || activeWorkers[0];
+          const meena = activeWorkers.find((u) => u.username === 'worker1.demo') || activeWorkers[0];
           next.workerId = meena?.id || '';
         }
         const sups = usersList.filter((u) => u.role === 'Supervisor' && u.isActive !== false && u.status !== 'locked');
-        const defaultSup = sups.find((u) => u.username === 'supervisor.demo' || u.id === 'u_supervisor') || sups[0];
+        const defaultSup = sups.find((u) => u.username === 'supervisor1.demo' || u.id === 'u_supervisor') || sups[0];
         if (!next.supervisorId || !sups.some((u) => u.id === next.supervisorId)) {
           next.supervisorId = defaultSup?.id || '';
         }
@@ -890,7 +891,7 @@ export function TaskDetailPage({ initialCloseOpen = false }) {
           <p className="text-xs text-muted">
             <Link to="/tasks" className="hover:underline">{t('tasks')}</Link> / {task.code}
           </p>
-          <h1 className="mt-1 text-xl font-bold text-[#16212B] sm:text-2xl">{task.code} · {task.title}</h1>
+          <h1 className="mt-1 text-xl font-bold text-[#16212B] sm:text-2xl">{task.code} · <LocalizedText record={task} field="title" value={task.title} /></h1>
           <p className="mt-1 text-xs text-muted">
             {t('taskWorkflowWorkerLine', {
               village: tVillage(task.village, task.village),
@@ -946,7 +947,7 @@ export function TaskDetailPage({ initialCloseOpen = false }) {
         <div className="space-y-5 lg:col-span-2">
           <div className="card p-5">
             <h2 className="text-base font-bold text-[#16212B]">{t('workDetails')}</h2>
-            <p className="mt-2 text-sm text-[#16212B]">{task.description || '—'}</p>
+            <p className="mt-2 text-sm text-[#16212B]"><LocalizedText record={task} field="description" value={task.description || '—'} /></p>
             <div className="mt-4 grid grid-cols-2 gap-3 text-xs text-muted sm:grid-cols-4">
               <div><p className="text-muted">{t('priority')}</p><p className="mt-0.5 font-semibold text-[#16212B]">{tPriority(task.priority, task.priority)}</p></div>
               <div><p className="text-muted">{t('due')}</p><p className="mt-0.5 font-semibold text-[#16212B]">{tDate(task.dueDate, 'dayMonth')}</p></div>

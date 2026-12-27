@@ -102,7 +102,7 @@ async function processOverdue(now = new Date()) {
         issue.timeline.push({ status: issue.status, at: now, note: 'SLA overdue notification sent' });
         await issue.save();
         const key = `sla-issue:${issue._id}:${issue.slaDueAt?.toISOString() || ''}`;
-        await notifyRoleInScope({ role: issue.routedToRole || 'Officer', schemes: [issue.task.scheme?._id || issue.task.scheme], jurisdiction: issue.task.jurisdiction, notification: { type: 'sla_overdue', title: 'Issue SLA overdue', message: `${issue.referenceNumber}: ${issue.description}`, entityType: 'Issue', entityId: issue._id, dedupeKey: key } });
+        await notifyRoleInScope({ role: issue.routedToRole || 'Officer', schemes: [issue.task.scheme?._id || issue.task.scheme], jurisdiction: issue.task.jurisdiction, task: issue.task, notification: { type: 'sla_overdue', title: 'Issue SLA overdue', message: `${issue.referenceNumber}: ${issue.description}`, entityType: 'Issue', entityId: issue._id, dedupeKey: key } });
         await appendAudit({ action: 'issue.sla.overdue', entityType: 'Issue', entityId: issue._id, actor: null, payload: { referenceNumber: issue.referenceNumber, slaDueAt: issue.slaDueAt, status: issue.status } });
         result.issues += 1;
         updatedInBatch += 1;

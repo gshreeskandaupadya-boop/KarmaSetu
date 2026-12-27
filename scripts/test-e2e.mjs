@@ -133,7 +133,7 @@ await withTestServer({ kind: 'dev', port: Number(process.env.E2E_PORT || 5191) }
     pass('Forced password change saved and worker landed on /worker');
 
     // Verify worker now sees empty To-do list and no MustChangePassword redirect:
-    await page.getByText('No tasks to do right now').waitFor({ state: 'visible', timeout: 15000 });
+    await page.getByText('No upcoming tasks assigned right now.').waitFor({ state: 'visible', timeout: 15000 });
     pass('New worker account works after setting a strong password');
 
     // ------------------------------------------------------------------
@@ -164,7 +164,7 @@ await withTestServer({ kind: 'dev', port: Number(process.env.E2E_PORT || 5191) }
     // 4. Officer creates NEW task (Assign task) on published workflow
     // ------------------------------------------------------------------
     step('4. Officer creates and assigns a brand-new task');
-    await switchUser(page, baseUrl, 'officer.demo', DEMO_PASSWORD);
+    await switchUser(page, baseUrl, 'officer1.demo', DEMO_PASSWORD);
     await page.waitForURL((u) => u.pathname.endsWith('/officer') || u.pathname.includes('/officer'), { timeout: 20000 });
     assert.ok(page.url().includes('/officer'), `Expected officer landing, got ${page.url()}`);
     await assertDisclaimerVisible(page);
@@ -298,7 +298,7 @@ await withTestServer({ kind: 'dev', port: Number(process.env.E2E_PORT || 5191) }
     // 7. Supervisor review & reject (ISS-... and CA-...)
     // ------------------------------------------------------------------
     step('7. Supervisor reviews and rejects with required reason and hours 12');
-    await switchUser(page, baseUrl, 'supervisor.demo', DEMO_PASSWORD);
+    await switchUser(page, baseUrl, 'supervisor1.demo', DEMO_PASSWORD);
     assert.ok(page.url().endsWith('/supervisor'), `Expected supervisor landing /supervisor, got ${page.url()}`);
     await assertDisclaimerVisible(page);
     const taskRow = page.locator('.card').filter({ hasText: taskCode }).first();
@@ -364,7 +364,6 @@ await withTestServer({ kind: 'dev', port: Number(process.env.E2E_PORT || 5191) }
     // ------------------------------------------------------------------
     step('9. Worker submits correction evidence (new evidence, correction round)');
     await switchUser(page, baseUrl, 'worker.sunita', newPassword);
-    await page.getByRole('tab', { name: /Correction/ }).click();
     await page.getByText(taskCode).first().waitFor({ state: 'visible', timeout: 15000 });
     await page.goto(`${baseUrl}/worker/tasks/${taskCode}`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('rejection-banner').waitFor({ state: 'visible' });
@@ -383,20 +382,16 @@ await withTestServer({ kind: 'dev', port: Number(process.env.E2E_PORT || 5191) }
     await page.getByText('Verification', { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 });
     pass('Correction evidence submitted -> task in Verification stage');
 
-    // Worker (self-submitter) cannot verify own correction on UI:
+    // Verification is a reviewer-only route; the assigned Worker gets 403.
     await page.goto(`${baseUrl}/corrective-actions/${caCode}/verify`, { waitUntil: 'domcontentloaded' });
-    await page.getByText('You cannot verify your own correction.', { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
-    assert.ok(
-      await page.getByRole('button', { name: 'Verify correction', exact: true }).isDisabled(),
-      'Self-verification button must be disabled for submitter'
-    );
-    pass('Self-verification is blocked with exact message and disabled button');
+    await page.getByText('Access restricted', { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+    pass('Worker is denied the reviewer-only verification route');
 
     // ------------------------------------------------------------------
     // 10. Supervisor verifies CA-... -> task stays Verification (verified) -> Issue resolved
     // ------------------------------------------------------------------
     step('10. Supervisor verifies corrective action via 3 checks');
-    await switchUser(page, baseUrl, 'supervisor.demo', DEMO_PASSWORD);
+    await switchUser(page, baseUrl, 'supervisor1.demo', DEMO_PASSWORD);
     await page.goto(`${baseUrl}/corrective-actions/${caCode}/verify`, { waitUntil: 'domcontentloaded' });
     await page.getByRole('heading', { name: `Verify correction ${caCode}` }).waitFor({ state: 'visible', timeout: 15000 });
     await page.getByText(`${taskCode} · compare before and after`).waitFor({ state: 'visible' });
@@ -425,7 +420,7 @@ await withTestServer({ kind: 'dev', port: Number(process.env.E2E_PORT || 5191) }
     // 11. Officer Close task -> Closure record -> CSV & PDF exports
     // ------------------------------------------------------------------
     step('11. Officer closes task via Close dialog -> read-only Closure record and exports');
-    await switchUser(page, baseUrl, 'officer.demo', DEMO_PASSWORD);
+    await switchUser(page, baseUrl, 'officer1.demo', DEMO_PASSWORD);
     await page.goto(`${baseUrl}/officer/tasks/${taskCode}/close`, { waitUntil: 'domcontentloaded' });
     const closeDlg = page.getByRole('dialog', { name: 'Close this task?' });
     await closeDlg.waitFor({ state: 'visible', timeout: 20000 });

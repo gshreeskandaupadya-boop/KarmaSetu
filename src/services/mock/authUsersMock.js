@@ -6,8 +6,23 @@ import { ApiError, conflictError, forbiddenError, notFoundError, validationError
 import { ROLES, VILLAGES } from '../shared/constants';
 import { passwordRules } from '../shared/evidenceRules';
 import { validateAccountPatch, validatePasswordChange, normalizePhone } from '../shared/accountRules';
+import { visibleUsers, canViewUser, findUser, managerFor, sameRef, reportingLineProblems } from '../shared/hierarchy';
 
 const MAX_ATTEMPTS = 5;
+
+function mockUserId(user) {
+  return user?.id || user?._id || user?.username || user?.employeeId || '';
+}
+
+function mockChangeProblems(users, target) {
+  const targetId = mockUserId(target);
+  const snapshot = users.map((item) => sameRef(mockUserId(item), targetId) ? { ...item, ...target } : item);
+  const affected = new Set([String(targetId)]);
+  for (const item of users) if (sameRef(item.reportsTo, targetId)) affected.add(String(mockUserId(item)));
+  return reportingLineProblems(snapshot).filter((problem) => affected.has(problem.id));
+}
+
+
 const LOCK_DURATION_MS = 60 * 1000; // 60-second timed lock
 
 function normalizeLoginInput(input, passwordArg) {
@@ -185,6 +200,8 @@ export const authMock = {
     return withMutex(async () => {
       const actor = await requireActor({ allowPasswordChange: true });
       const fieldErrors = {};
+      const requestedName = String(payload.name || payload.fullName || actor.name || '').trim();
+      if (!requestedName || requestedName.length < 2) fieldErrors.name = 'Full name is required';
       if (actor.passwordHash !== passwordHash(actor.username, String(oldPass))) {
         fieldErrors.temporaryPassword = 'Temporary password is incorrect';
       }
@@ -204,6 +221,7 @@ export const authMock = {
       }
 
       const db = await getDb();
+      actor.name = requestedName;
       actor.passwordHash = passwordHash(actor.username, String(newPass));
       actor.mustChangePassword = false;
       actor.failedAttempts = 0;
@@ -273,7 +291,7 @@ export const accountMock = {
         status: 403,
         code: 'ADMIN_ONLY_FIELD',
         message:
-          'Only an Admin can change your role or scope. Your role, village/block scope, name, employee ID and account status cannot be changed here.',
+          'Only an Admin can change your role, scope, employee ID, reporting line or account status. Your name, email, phone, photo and language can be changed here.',
       });
     }
     if (Object.keys(fieldErrors).length) {
@@ -283,6 +301,12 @@ export const accountMock = {
       const db = await getDb();
       const user = await db.get('users', actor.id);
       if (!user) throw notFoundError('Account not found.');
+      if (clean.email && clean.email !== user.email) {
+        const users = await db.getAll('users');
+        if (users.some((candidate) => candidate.id !== user.id && String(candidate.email || '').toLowerCase() === clean.email)) {
+          throw conflictError('Email address is already in use', 'EMAIL_IN_USE', { field: 'email' });
+        }
+      }
       const changedFields = [];
       if ('name' in clean && clean.name !== user.name) {
         user.name = clean.name;
@@ -293,9 +317,32 @@ export const accountMock = {
         changedFields.push('email');
       }
       if ('photo' in clean || 'avatarUrl' in clean) {
-        user.photo = clean.photo || clean.avatarUrl || '';
-        user.avatarUrl = clean.avatarUrl || clean.photo || '';
-        changedFields.push('photo');
+        const photoValue = clean.photo || clean.avatarUrl || '';
+        if (photoValue !== (user.photo || user.avatarUrl || '')) {
+          if (photoValue.startsWith('data:image/')) {
+            const match = photoValue.match(/^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=\s]+)$/i);
+            if (match) {
+              const photoId = uid('profile_photo');
+              await db.put('photos', {
+                id: photoId,
+                name: `profile-${user.id}.${match[1] === 'image/png' ? 'png' : 'jpg'}`,
+                type: match[1].toLowerCase(),
+                size: Math.floor(match[2].replace(/\s/g, '').length * 3 / 4),
+                dataUrl: photoValue,
+                ownerUserId: user.id,
+                isProfile: true,
+                createdAt: nowIso(),
+              });
+              user.profilePhotoId = photoId;
+            }
+          }
+          // Mock photos remain available as data URLs for offline display.
+          // Never delete the previous photo/queue record during account or
+          // session changes; this also protects unsynced evidence uploads.
+          user.photo = photoValue;
+          user.avatarUrl = photoValue;
+          changedFields.push('photo');
+        }
       }
       if ('phone' in clean && clean.phone !== user.phone) {
         user.phone = clean.phone;
@@ -336,7 +383,12 @@ export const accountMock = {
           currentPassword: 'Current password is incorrect',
         });
       }
+      const requestedName = String(payload.name || payload.fullName || actor.name || '').trim();
+      if (requestedName.length < 2 || requestedName.length > 120) {
+        throw validationError('Full name is required', { name: 'Full name must contain 2–120 characters' });
+      }
       const db = await getDb();
+      actor.name = requestedName;
       actor.passwordHash = passwordHash(actor.username, newPassword);
       actor.mustChangePassword = false;
       actor.failedAttempts = 0;
@@ -368,22 +420,10 @@ export const userMock = {
     const q = String(filters.q || filters.search || '').trim().toLowerCase();
     let list = users.map((u) => publicUser(u, openCountForWorker(tasks, u.id)));
 
-    // Team scoping:
-    // Admin sees all users.
-    // Officer sees their supervisors and those supervisors' workers (+ themselves).
-    // Supervisor sees only their own workers (+ themselves).
-    if (actor.role === 'Supervisor' && !filters.all) {
-      list = list.filter((u) => u.id === actor.id || u.reportsTo === actor.id || u.reportsTo === actor.username);
-    } else if (actor.role === 'Officer' && !filters.all) {
-      const mySupervisors = users.filter((u) => u.role === 'Supervisor' && (u.reportsTo === actor.id || u.reportsTo === actor.username));
-      const mySupervisorIds = new Set(mySupervisors.map((s) => s.id).concat(mySupervisors.map((s) => s.username)));
-      list = list.filter(
-        (u) =>
-          u.id === actor.id ||
-          mySupervisorIds.has(u.id) ||
-          mySupervisorIds.has(u.reportsTo)
-      );
-    }
+    // Visibility is based on the reporting chain, never just village membership.
+    const visible = visibleUsers(actor, users);
+    const visibleIds = new Set(visible.map((u) => u.id));
+    list = list.filter((u) => visibleIds.has(u.id));
 
     if (filters.assignable) {
       list = list.filter((u) => u.isActive && u.status !== 'locked');
@@ -427,17 +467,8 @@ export const userMock = {
     const u = await db.get('users', id);
     if (!u) throw notFoundError('User not found.');
 
-    if (actor.role === 'Supervisor' && id !== actor.id) {
-      if (u.reportsTo !== actor.id && u.reportsTo !== actor.username) {
-        throw forbiddenError('User is outside your team hierarchy (403).');
-      }
-    } else if (actor.role === 'Officer' && id !== actor.id) {
-      const supervisors = (await db.getAll('users')).filter((x) => x.role === 'Supervisor' && (x.reportsTo === actor.id || x.reportsTo === actor.username));
-      const supIds = new Set(supervisors.map((s) => s.id).concat(supervisors.map((s) => s.username)));
-      if (!supIds.has(u.id) && !supIds.has(u.reportsTo)) {
-        throw forbiddenError('User is outside your team hierarchy (403).');
-      }
-    }
+    const allUsers = await db.getAll('users');
+    if (!canViewUser(actor, u, allUsers)) throw forbiddenError('User is outside your team hierarchy (403).');
 
     const tasks = await db.getAll('tasks');
     return publicUser(u, openCountForWorker(tasks, u.id));
@@ -490,39 +521,25 @@ export const userMock = {
         throw conflictError('An account with this Employee ID already exists.', 'DUPLICATE_USERNAME', { fieldErrors });
       }
 
-      let reportsTo = data.reportsTo || null;
+      let reportsTo = null;
       let reportsToName = null;
       let reportsToRole = null;
-      if (role === 'Officer') {
-        const admins = existing.filter((u) => u.role === 'Admin');
-        const targetAdmin = (reportsTo && admins.find((a) => a.id === reportsTo || a.username === reportsTo)) || admins[0];
-        if (targetAdmin) {
-          reportsTo = targetAdmin.id;
-          reportsToName = targetAdmin.name;
-          reportsToRole = 'Admin';
+      if (role !== 'Admin') {
+        const expectedRole = managerFor(role);
+        const requestedManager = data.reportsTo ? findUser(existing, data.reportsTo) : null;
+        if (data.reportsTo && (!requestedManager || requestedManager.role !== expectedRole || requestedManager.isActive === false)) {
+          fieldErrors.reportsTo = `Reports to must be an active ${expectedRole}`;
         }
-      } else if (role === 'Supervisor') {
-        const officers = existing.filter((u) => u.role === 'Officer');
-        const targetOfficer = (reportsTo && officers.find((o) => o.id === reportsTo || o.username === reportsTo)) || officers[0];
-        if (!targetOfficer) {
-          fieldErrors.reportsTo = 'Choose an Officer to report to';
-        } else {
-          reportsTo = targetOfficer.id;
-          reportsToName = targetOfficer.name;
-          reportsToRole = 'Officer';
-        }
-      } else if (role === 'Worker') {
-        const supervisors = existing.filter((u) => u.role === 'Supervisor');
-        const targetSup = (reportsTo && supervisors.find((s) => s.id === reportsTo || s.username === reportsTo)) || supervisors[0];
-        if (!targetSup) {
-          fieldErrors.reportsTo = 'Choose a Supervisor to report to';
-        } else {
-          reportsTo = targetSup.id;
-          reportsToName = targetSup.name;
-          reportsToRole = 'Supervisor';
+        const manager = !fieldErrors.reportsTo && requestedManager
+          ? requestedManager
+          : (!data.reportsTo ? existing.find((candidate) => candidate.role === expectedRole && candidate.isActive !== false) : null);
+        if (!manager) fieldErrors.reportsTo = `Choose an active ${expectedRole}`;
+        else {
+          reportsTo = manager.id;
+          reportsToName = manager.name;
+          reportsToRole = manager.role;
         }
       }
-
       if (Object.keys(fieldErrors).length) {
         throw validationError('Please correct the highlighted fields.', fieldErrors);
       }
@@ -566,6 +583,10 @@ export const userMock = {
         lastLoginAt: null,
         seedUser: false,
       };
+      const createProblems = reportingLineProblems([...existing, user]).filter((problem) => sameRef(problem.id, user.id));
+      if (createProblems.length) {
+        throw validationError('The new account has an invalid reporting line.', { reportsTo: createProblems[0].reason });
+      }
       await db.put('users', user);
       await appendAuditInternal({
         action: 'user.created',
@@ -591,6 +612,8 @@ export const userMock = {
       const db = await getDb();
       const u = await db.get('users', id);
       if (!u) throw notFoundError('User not found.');
+      const allU = await db.getAll('users');
+      const originalRole = u.role;
 
       const fieldErrors = {};
       if (patch.name !== undefined) {
@@ -633,23 +656,29 @@ export const userMock = {
         }
       }
 
-      if (patch.reportsTo !== undefined) {
-        if (!patch.reportsTo) {
-          u.reportsTo = null;
-          u.reportsToName = null;
-          u.reportsToRole = null;
+      if (patch.reportsTo !== undefined || u.role !== originalRole) {
+        if (u.role === 'Admin') {
+          u.reportsTo = null; u.reportsToName = null; u.reportsToRole = null;
         } else {
-          const allU = await db.getAll('users');
-          const target = allU.find((x) => x.id === patch.reportsTo || x.username === patch.reportsTo);
-          if (target) {
-            u.reportsTo = target.id;
-            u.reportsToName = target.name;
-            u.reportsToRole = target.role;
+          const expectedRole = managerFor(u.role);
+          const requested = patch.reportsTo ? findUser(allU, patch.reportsTo) : findUser(allU, u.reportsTo);
+          const requestedIsValid = requested && requested.role === expectedRole && requested.isActive !== false && !sameRef(requested, u);
+          if (patch.reportsTo && !requestedIsValid) fieldErrors.reportsTo = `Choose an active ${expectedRole}`;
+          const target = !fieldErrors.reportsTo && requestedIsValid
+            ? requested
+            : (!patch.reportsTo ? allU.find((candidate) => candidate.role === expectedRole && candidate.isActive !== false && !sameRef(candidate, u)) : null);
+          if (!target) fieldErrors.reportsTo = `No active ${expectedRole} is available`;
+          else {
+            u.reportsTo = target.id; u.reportsToName = target.name; u.reportsToRole = target.role;
           }
         }
       }
 
       if (Object.keys(fieldErrors).length) throw validationError('Please correct the highlighted fields.', fieldErrors);
+      const changeProblems = mockChangeProblems(allU, u);
+      if (changeProblems.length) {
+        throw validationError('This change would invalidate the reporting chain; reassign active reports first.', { reportsTo: changeProblems[0].reason });
+      }
       await db.put('users', u);
       await appendAuditInternal({
         action: 'user.updated',
@@ -722,7 +751,12 @@ export const userMock = {
           throw validationError('The last active Admin cannot be deactivated.', { status: 'Last active Admin' });
         }
       }
+      const allUsers = await db.getAll('users');
       u.isActive = isActive;
+      const changeProblems = mockChangeProblems(allUsers, u);
+      if (changeProblems.length) {
+        throw validationError('This status change would invalidate the reporting chain; reassign active reports first.', { status: changeProblems[0].reason });
+      }
       if (isActive) {
         u.lockUntil = 0;
         u.failedAttempts = 0;
@@ -774,6 +808,7 @@ export const userMock = {
         }
       }
       const previousRole = u.role;
+      const allUsers = await db.getAll('users');
       u.name = 'Anonymized user';
       u.email = `anonymized-${u.id}@invalid.local`;
       u.phone = '';
@@ -782,6 +817,10 @@ export const userMock = {
       u.villages = [];
       u.isActive = false;
       // Unusable credential so the erased account can never sign in again.
+      const changeProblems = mockChangeProblems(allUsers, u);
+      if (changeProblems.length) {
+        throw validationError('This account has active reports; reassign them before anonymizing.', { status: changeProblems[0].reason });
+      }
       u.passwordHash = 'anonymized-no-login';
       u.lockUntil = 0;
       u.failedAttempts = 0;

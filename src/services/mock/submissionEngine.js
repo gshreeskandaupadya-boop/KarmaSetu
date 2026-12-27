@@ -20,6 +20,8 @@ import { requireActor } from './session';
 import { computePerceptualHash, findClosestDuplicate } from '../shared/perceptualHash';
 import {
   assertRole,
+  assertTaskScope,
+  canAccessMockTask,
   enrichTask,
   getAllMaps,
   openCountForWorker,
@@ -153,6 +155,7 @@ async function assertWorkerCanSubmit(db, taskRef, phaseHint, actor) {
     task = all.find((t) => t.code?.toLowerCase() === lower) || null;
   }
   if (!task) throw notFoundError(`Task ${refStr} was not found.`);
+  await assertTaskScope(task, actor);
 
   const phase =
     phaseHint === 'correction' || (!phaseHint && task.stage === 'correction') ? 'correction' : 'initial';
@@ -231,6 +234,7 @@ export async function applySubmissionInternal({
   location,
   idempotencyKey,
 }) {
+  await assertTaskScope(task, actor);
   // Idempotency check: already applied?
   const metaKey = `processedSubmissions`;
   const metaRec = (await db.get('meta', metaKey)) || { key: metaKey, map: {} };
@@ -700,12 +704,16 @@ async function hydrateQueueItem(db, item) {
 export async function listQueueCore(params = {}) {
   const actor = await requireActor();
   const db = await getDb();
-  const all = await db.getAll('queue');
+  const [all, users, schemes] = await Promise.all([db.getAll('queue'), db.getAll('users'), db.getAll('schemes')]);
   const rank = { uploading: 0, failed: 1, queued: 2, synced: 3 };
   const out = [];
   for (const row of all) {
     const mine = params.all ? actor.role === 'Admin' || actor.role === 'Officer' : row.ownerUserId === actor.id;
     if (!mine) continue;
+    if (actor.role !== 'Admin') {
+      const task = await db.get('tasks', row.taskId);
+      if (!task || !canAccessMockTask(task, actor, users, schemes)) continue;
+    }
     if (params.status && row.status !== params.status) continue;
     out.push(await hydrateQueueItem(db, row));
   }
@@ -728,12 +736,17 @@ export function runSyncQueueCore(options = {}) {
     }
 
     const db = await getDb();
-    const all = await db.getAll('queue');
-    let candidates = all.filter(
-      (q) =>
-        (options.all ? actor.role === 'Admin' || actor.role === 'Officer' : q.ownerUserId === actor.id) &&
-        (q.status === 'queued' || q.status === 'failed')
-    );
+    const [all, users, schemes] = await Promise.all([db.getAll('queue'), db.getAll('users'), db.getAll('schemes')]);
+    const scopedCandidates = [];
+    for (const q of all) {
+      if (!(options.all ? actor.role === 'Admin' || actor.role === 'Officer' : q.ownerUserId === actor.id)) continue;
+      if (actor.role !== 'Admin') {
+        const task = await db.get('tasks', q.taskId);
+        if (!task || !canAccessMockTask(task, actor, users, schemes)) continue;
+      }
+      scopedCandidates.push(q);
+    }
+    let candidates = scopedCandidates.filter((q) => q.status === 'queued' || q.status === 'failed');
     if (Array.isArray(options.ids) && options.ids.length) {
       const idSet = new Set(options.ids);
       candidates = candidates.filter((q) => idSet.has(q.id));
@@ -853,6 +866,10 @@ export async function retryQueueItemCore(idOrKey) {
   if (!row) throw notFoundError('Queued item not found.');
   if (row.ownerUserId !== actor.id && actor.role !== 'Admin') {
     throw forbiddenError('You can only retry your own queued items.');
+  }
+  if (actor.role !== 'Admin') {
+    const task = await db.get('tasks', row.taskId);
+    await assertTaskScope(task, actor);
   }
   if (isOfflineSync()) {
     throw new ApiError({

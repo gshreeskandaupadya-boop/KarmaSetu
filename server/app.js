@@ -28,6 +28,8 @@ app.use(
 
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
+// Translation persistence is handled by the Mongoose translation plugin on
+// user-authored models; request bodies must remain free of storage metadata.
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   const headers = {

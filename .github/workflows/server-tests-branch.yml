@@ -18,6 +18,10 @@ jobs:
       # A disposable CI-only database. The name must end in _test; the test
       # suite refuses to run destructive setup against any other name.
       KARMASETU_TEST_MONGO_URI: mongodb://127.0.0.1:27017/karmasetu_ci_test?replicaSet=rs0&directConnection=true
+      # The route-permission audit intentionally exercises every route/role
+      # combination. Keep the production limiter unchanged in this disposable
+      # test environment so those requests are not cut off at 300/minute.
+      API_RATE_LIMIT_MAX: 100000
     steps:
       - uses: actions/checkout@v4
 
@@ -90,25 +94,17 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
 
-      - name: Publish failure details as annotations
+      - name: Publish failure details 1-10
         if: failure()
-        run: |
-          node <<'NODE'
-          const fs = require('node:fs');
-          const log = fs.readFileSync('server-test.log', 'utf8');
-          const lines = log.split(/\r?\n/);
-          const escape = (v) => v.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
-          const failures = [];
-          for (let i = 0; i < lines.length; i += 1) {
-            if (!/^\s*not ok \d+ - /.test(lines[i])) continue;
-            const detail = lines.slice(i, Math.min(i + 25, lines.length)).join('\n');
-            failures.push(detail);
-          }
-          if (!failures.length) failures.push(log.slice(-4000));
-          for (const [index, text] of failures.entries()) {
-            console.log('::error title=Server test failure ' + (index + 1) + '::' + escape(text.slice(0, 3500)));
-          }
-          NODE
+        run: node scripts/publish-test-failures.js 0 10
+
+      - name: Publish failure details 11-20
+        if: failure()
+        run: node scripts/publish-test-failures.js 10 10
+
+      - name: Publish failure details 21-30
+        if: failure()
+        run: node scripts/publish-test-failures.js 20 10
       - name: Publish test totals as a notice
         if: always()
         run: |

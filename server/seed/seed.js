@@ -212,6 +212,25 @@ async function seed() {
   const supBel = byEmail['supervisor.belagavi@karmasetu.dev'];
   const demoWorker = byEmail['worker.demo@karmasetu.dev'];
 
+  // Every non-admin seed account has an explicit, role-valid reporting line.
+  // Belagavi's supervisor uses the available Officer as its demo manager;
+  // production installations should choose the manager through Admin UI.
+  const seedManagers = {
+    'officer.ramanagar@karmasetu.dev': admin,
+    'officer.mysuru@karmasetu.dev': admin,
+    'supervisor.ramanagar@karmasetu.dev': officerRam,
+    'supervisor.mysuru@karmasetu.dev': officerMys,
+    'supervisor.belagavi@karmasetu.dev': officerRam,
+    'worker.demo@karmasetu.dev': supRam,
+  };
+  for (const doc of userDocs) {
+    const manager = seedManagers[doc.email] || null;
+    doc.reportsTo = manager?._id || null;
+    doc.reportsToName = manager?.name || '';
+    doc.reportsToRole = manager?.role || '';
+    await doc.save();
+  }
+
   /* ------------------------------------------------------------------ */
   /* Tasks                                                               */
   /* ------------------------------------------------------------------ */
@@ -224,8 +243,8 @@ async function seed() {
       code: 'SBMG',
       worksite: { name: 'Ward 4 community soak pit, Chikkaballi', lat: 12.728812, lng: 77.264318 },
       jurisdiction: { district: 'Ramanagara', block: 'Ramanagara', gramPanchayat: 'Chikkaballi' },
-      assignedTo: supRam._id,
-      assignedBy: officerRam._id,
+      assignedTo: demoWorker._id,
+      assignedBy: supRam._id,
       priority: 'high',
       status: 'assigned',
       stageKey: 'assignment',

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { translationPlugin } = require('../services/translationService');
 
 const { Schema } = mongoose;
 
@@ -72,9 +73,15 @@ evidenceSchema.index({ task: 1, purpose: 1 }, { unique: true, partialFilterExpre
 evidenceSchema.index({ issue: 1 });
 evidenceSchema.index(
   { task: 1, submittedBy: 1, idempotencyKey: 1 },
-  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string', $ne: '' } } }
+  // MongoDB partial indexes do not support $ne. A string greater than the
+  // empty string preserves the idempotency contract while excluding missing
+  // and blank keys from this unique index.
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string', $gt: '' } } }
 );
 
 evidenceSchema.statics.EVIDENCE_STATUS = EVIDENCE_STATUS;
+
+
+evidenceSchema.plugin(translationPlugin);
 
 module.exports = mongoose.model('Evidence', evidenceSchema);

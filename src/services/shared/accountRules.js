@@ -25,6 +25,44 @@ export const SELF_SERVICE_FIELDS = ['name', 'email', 'phone', 'photo', 'avatarUr
  * through PATCH /me). Presence of any of these in a self-service patch is a
  * permission error (403), even when the value is unchanged.
  */
+export const PROFILE_PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+export const PROFILE_PHOTO_TYPES = ['image/jpeg', 'image/png'];
+
+/**
+ * Check the signature encoded at the start of a profile-photo data URL.
+ * Base64 prefixes are sufficient here: /9j/ encodes FF D8 FF (JPEG), and
+ * iVBORw0KGgo encodes the eight-byte PNG signature. Full image decoding is
+ * deliberately left to the browser/server, not attempted in this pure rule.
+ */
+export function hasValidProfilePhotoDataUrl(photo) {
+  const match = String(photo || '').match(/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) return false;
+  const data = match[2].replace(/\s/g, '');
+  const type = match[1].toLowerCase();
+  return type === 'jpeg' ? data.startsWith('/9j/') : data.startsWith('iVBORw0KGgo');
+}
+
+/** Validate a browser File or a data URL before it reaches either adapter. */
+export function validateProfilePhoto(photo) {
+  if (!photo) return { ok: true, value: '' };
+  if (typeof photo === 'object' && 'size' in photo && 'type' in photo) {
+    if (!PROFILE_PHOTO_TYPES.includes(photo.type)) return { ok: false, error: 'Choose a JPG or PNG image.' };
+    if (Number(photo.size) > PROFILE_PHOTO_MAX_BYTES) return { ok: false, error: 'Profile photo must be 2 MB or smaller.' };
+    return { ok: true, value: photo };
+  }
+  const value = String(photo || '').trim();
+  if (!value) return { ok: true, value: '' };
+  // Server photo URLs are safe references; data URLs are validated by type
+  // and approximate decoded size. The small test fixture remains accepted.
+  if (value.startsWith('/api/') || value.startsWith('/')) return { ok: true, value };
+  const match = value.match(/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) return { ok: false, error: 'Profile photo must be a JPG or PNG data URL.' };
+  if (!hasValidProfilePhotoDataUrl(value)) return { ok: false, error: 'Profile photo content does not match a supported JPG or PNG image.' };
+  const approximateBytes = Math.floor((match[2].replace(/\s/g, '').length * 3) / 4);
+  if (approximateBytes > PROFILE_PHOTO_MAX_BYTES) return { ok: false, error: 'Profile photo must be 2 MB or smaller.' };
+  return { ok: true, value };
+}
+
 export const ADMIN_ONLY_FIELDS = [
   'role',
   'villages',
@@ -76,15 +114,15 @@ export function validateAccountPatch(patch = {}) {
 
   if ('name' in input) {
     const val = String(input.name || '').trim();
-    if (val.length < 2) {
-      fieldErrors.name = 'Full name must be at least 2 characters';
+    if (val.length < 2 || val.length > 120) {
+      fieldErrors.name = 'Full name must contain 2–120 characters';
     } else {
       clean.name = val;
     }
   }
   if ('email' in input) {
     const val = String(input.email || '').trim().toLowerCase();
-    if (val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+    if (!val || val.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
       fieldErrors.email = 'Enter a valid email address';
     } else {
       clean.email = val;
@@ -99,9 +137,12 @@ export function validateAccountPatch(patch = {}) {
     }
   }
   if ('photo' in input || 'avatarUrl' in input) {
-    const photoVal = String(input.photo || input.avatarUrl || '').trim();
-    clean.photo = photoVal;
-    clean.avatarUrl = photoVal;
+    const photoCheck = validateProfilePhoto(input.photo || input.avatarUrl || '');
+    if (!photoCheck.ok) fieldErrors.photo = photoCheck.error;
+    else {
+      clean.photo = photoCheck.value;
+      clean.avatarUrl = photoCheck.value;
+    }
   }
   if ('language' in input) {
     if (!ACCOUNT_LANGUAGES.includes(input.language)) {

@@ -24,7 +24,7 @@ const ok = (name, cond, extra = '') => {
 };
 
 await withTestServer({ kind: 'dev', port: 5193 }, async (baseUrl) => {
-  await switchUser(page, baseUrl, 'worker.demo');
+  await switchUser(page, baseUrl, 'worker1.demo');
 
   // Service-level checks run in the page against the real mock adapter.
   const svc = await page.evaluate(async () => {
@@ -49,9 +49,9 @@ await withTestServer({ kind: 'dev', port: 5193 }, async (baseUrl) => {
 
     // GET /me — Worker profile shape
     const me = await accountService.getMe();
-    check('GET /me returns worker profile', me.username === 'worker.demo' && me.role === 'Worker', JSON.stringify(me));
+    check('GET /me returns worker profile', me.username === 'worker1.demo' && me.role === 'Worker', JSON.stringify(me));
     check('GET /me shows village scope and Active status', me.villages.join(',') === 'Rampur' && me.scopeLabel === 'Rampur' && me.status === 'active' && me.statusLabel === 'Active');
-    check('GET /me includes phone + language defaults', me.phone === '+919876543212' && me.language === 'en');
+    check('GET /me includes phone + language defaults', me.phone === '+919876543214' && me.language === 'en');
 
     // PATCH /me — Admin-only fields are 403, never silently dropped
     await expectError('PATCH /me role rejected 403', () => accountService.updateMe({ role: 'Admin' }), 403);
@@ -72,7 +72,7 @@ await withTestServer({ kind: 'dev', port: 5193 }, async (baseUrl) => {
     check('PATCH /me updates name, phone and language', updated.name === 'Meena Worker' && updated.phone === '+919876543211' && updated.language === 'hi');
     const reread = await accountService.getMe();
     check('PATCH /me persists', reread.name === 'Meena Worker' && reread.phone === '+919876543211' && reread.language === 'hi');
-    await accountService.updateMe({ name: 'Meena Devi', phone: '+919876543212', language: 'en' }); // restore seed values
+    await accountService.updateMe({ name: 'Meena Devi', phone: '+919876543214', language: 'en' }); // restore seed values
 
     // POST /me/password — rules
     await expectError('wrong current password 422', () => accountService.changeMyPassword({ currentPassword: 'Nope#12345', newPassword: 'College#2026New' }), 422);
@@ -83,8 +83,8 @@ await withTestServer({ kind: 'dev', port: 5193 }, async (baseUrl) => {
     check('strong password change succeeds', pw.ok === true && pw.user.mustChangePassword === false);
     await authService.logout();
     await expectError('GET /me unauthenticated 401', () => accountService.getMe(), 401);
-    await authService.login('worker.demo', 'College#2026New');
-    check('new password logs in', (await accountService.getMe()).username === 'worker.demo');
+    await authService.login('worker1.demo', 'College#2026New');
+    check('new password logs in', (await accountService.getMe()).username === 'worker1.demo');
     await accountService.changeMyPassword({ currentPassword: 'College#2026New', newPassword: 'Demo@12345' }); // restore
 
     // Admin cannot self-promote/demote via /me either
@@ -92,7 +92,7 @@ await withTestServer({ kind: 'dev', port: 5193 }, async (baseUrl) => {
     await authService.login('admin.demo', 'Demo@12345');
     await expectError('Admin PATCH /me role rejected 403', () => accountService.updateMe({ role: 'Worker' }), 403);
     await authService.logout();
-    await authService.login('worker.demo', 'Demo@12345');
+    await authService.login('worker1.demo', 'Demo@12345');
 
     // Queue an offline upload, then check the Account page warns on logout
     await taskService.startWork('KS-1042').catch(() => {});
@@ -113,11 +113,11 @@ await withTestServer({ kind: 'dev', port: 5193 }, async (baseUrl) => {
   await page.waitForTimeout(600);
   const bodyText = await page.locator('body').innerText();
   ok('Account page heading', /My account/.test(bodyText));
-  ok('Read-only employee ID shown', bodyText.includes('worker.demo'));
+  ok('Read-only employee ID shown', bodyText.includes('worker1.demo'));
   ok('Read-only role shown', bodyText.includes('Worker'));
   ok('Read-only Rampur scope shown', bodyText.includes('Rampur'));
   ok('Read-only Active status shown', bodyText.includes('Active'));
-  ok('Phone field prefilled', (await page.locator('[data-testid="account-phone"]').inputValue()) === '+919876543212');
+  ok('Phone field prefilled', (await page.locator('[data-testid="account-phone"]').inputValue()) === '+919876543214');
   const pendingText = await page.locator('[data-testid="pending-uploads"]').innerText();
   ok('Pending upload shown on Account page', /Queued|not synced/i.test(pendingText), pendingText.replace(/\s+/g, ' ').slice(0, 120));
   ok('No horizontal overflow at 390px', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
@@ -133,10 +133,10 @@ await withTestServer({ kind: 'dev', port: 5193 }, async (baseUrl) => {
 
   // Confirming logs out but must NOT delete the queued upload
   await page.locator('[data-testid="logout-button"]').click();
-  await page.getByRole('button', { name: 'Log out anyway', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign out', exact: true }).click();
   await page.waitForURL((u) => u.pathname === '/login', { timeout: 15000 });
   ok('Confirmed logout lands on /login', true);
-  await switchUser(page, baseUrl, 'worker.demo');
+  await switchUser(page, baseUrl, 'worker1.demo');
   const queueAfter = await page.evaluate(async (queuedId) => {
     const evidenceService = (await import('/src/services/evidenceService.js')).default;
     const items = await evidenceService.getQueue();
@@ -146,8 +146,9 @@ await withTestServer({ kind: 'dev', port: 5193 }, async (baseUrl) => {
 
   // Desktop: avatar opens /account
   await page.setViewportSize({ width: 1280, height: 800 });
-  await switchUser(page, baseUrl, 'officer.demo');
-  await page.getByRole('link', { name: 'My account', exact: true }).first().click();
+  await switchUser(page, baseUrl, 'officer1.demo');
+  await page.locator('[data-testid="avatar-menu-button"]:visible').click();
+  await page.locator('[data-testid="avatar-profile-link"]:visible').click();
   await page.waitForURL((u) => u.pathname === '/account', { timeout: 15000 });
   ok('Desktop avatar opens /account', true);
   await page.waitForTimeout(1000);

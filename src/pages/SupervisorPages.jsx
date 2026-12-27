@@ -20,6 +20,8 @@ import {
   ErrorState,
   Modal,
 } from '../components/ui';
+import { WorkerRequestPanel } from '../components/WorkerRequestPanel';
+import { txt } from '../i18nPages';
 
 export function SupervisorQueuePage() {
   const { t } = useLang();
@@ -67,25 +69,25 @@ export function SupervisorQueuePage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-[#16212B] sm:text-2xl">{t('myQueue')}</h1>
-          <p className="mt-0.5 text-xs text-muted sm:text-sm">Evidence review and correction verification for your villages</p>
+          <p className="mt-0.5 text-xs text-muted sm:text-sm">{txt('Evidence review and correction verification for your villages')}</p>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <button type="button" onClick={() => setTab('review')} className={`card p-4 text-left ${tab === 'review' ? 'ring-2 ring-[#0F5E59]/30 border-[#0F5E59]' : ''}`}>
-          <p className="text-xs font-medium text-muted">To review</p>
+          <p className="text-xs font-medium text-muted">{txt('To review')}</p>
           <p className="mt-1 text-2xl font-extrabold text-[#9A5B00]">{reviewTasks.length}</p>
         </button>
         <button type="button" onClick={() => setTab('verification')} className={`card p-4 text-left ${tab === 'verification' ? 'ring-2 ring-[#0F5E59]/30 border-[#0F5E59]' : ''}`}>
-          <p className="text-xs font-medium text-muted">Corrections to verify</p>
+          <p className="text-xs font-medium text-muted">{txt('Corrections to verify')}</p>
           <p className="mt-1 text-2xl font-extrabold text-[#1F5FA8]">{Math.max(cas.length, verificationTasks.length)}</p>
         </button>
         <div className="card p-4">
-          <p className="text-xs font-medium text-muted">In progress</p>
+          <p className="text-xs font-medium text-muted">{t('statusInProgress')}</p>
           <p className="mt-1 text-2xl font-extrabold text-[#0F5E59]">{allTasks.filter((tk) => tk.stage === 'in_progress').length}</p>
         </div>
         <div className="card p-4">
-          <p className="text-xs font-medium text-muted">Open escalations</p>
+          <p className="text-xs font-medium text-muted">{txt('Open escalations')}</p>
           <p className="mt-1 text-2xl font-extrabold text-[#B3261E]">{escalations.length}</p>
         </div>
       </div>
@@ -97,7 +99,7 @@ export function SupervisorQueuePage() {
       ) : tab === 'review' ? (
         <div className="space-y-3">
           {reviewTasks.length === 0 ? (
-            <EmptyState icon={ClipboardCheck} title="Review queue is clear" description="Tasks in Submitted or Review stage will appear here." />
+            <EmptyState icon={ClipboardCheck} title={txt('Review queue is clear')} description="Tasks in Submitted or Review stage will appear here." />
           ) : (
             reviewTasks.map((tk) => (
               <div key={tk.id} className="card flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
@@ -115,7 +117,7 @@ export function SupervisorQueuePage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <SlaChip task={tk} />
                   <Link to={`/supervisor/review/${encodeURIComponent(tk.code)}`} className="btn-primary text-xs">
-                    Review
+                    {txt('Review')}
                   </Link>
                 </div>
               </div>
@@ -125,7 +127,7 @@ export function SupervisorQueuePage() {
       ) : (
         <div className="space-y-3">
           {verificationTasks.length === 0 ? (
-            <EmptyState icon={Wrench} title="No corrections waiting for verification" description="Corrections submitted by workers appear here." />
+            <EmptyState icon={Wrench} title={txt('No corrections waiting for verification')} description="Corrections submitted by workers appear here." />
           ) : (
             verificationTasks.map((tk) => (
               <div key={tk.id} className="card flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
@@ -134,7 +136,7 @@ export function SupervisorQueuePage() {
                   <p className="mt-0.5 text-xs text-muted">{tk.village} · Worker: {tk.workerName} · Stage: {tk.stageLabel}</p>
                 </div>
                 <Link to={`/supervisor/verify/${encodeURIComponent(tk.code)}`} className="btn-primary text-xs">
-                  Verify correction
+                  {txt('Verify correction')}
                 </Link>
               </div>
             ))
@@ -256,16 +258,16 @@ export function ReviewPage() {
 
       <div className="grid items-start gap-5 lg:grid-cols-3">
         <div className="card space-y-3 p-4 sm:p-5 lg:col-span-2">
-          <h2 className="text-base font-bold text-[#16212B]">Submitted evidence</h2>
+          <h2 className="text-base font-bold text-[#16212B]">{txt('Submitted evidence')}</h2>
           <EvidenceGallery
             items={displayEvidence}
             columns={2}
             captionFor={(ev) => ev.caption || ev.remark || undefined}
             emptyText="No submitted photos for this round yet."
           />
-          <p className="text-xs text-muted">Click a photo to zoom. Location is device-reported, not independently verified.</p>
+          <p className="text-xs text-muted">{txt('Click a photo to zoom. Location is device-reported, not independently verified.')}</p>
           <div className="rounded-xl border border-[#EEF1F3] bg-[#FAFBFC] p-3.5">
-            <p className="text-sm font-bold text-[#16212B]">Worker remark</p>
+            <p className="text-sm font-bold text-[#16212B]">{txt('Worker remark')}</p>
             <p className="mt-1 text-sm text-[#16212B]">{workerRemarkText || latestEv?.remark || '—'}</p>
           </div>
           {(bundle.issues || []).length > 0 && (
@@ -276,7 +278,7 @@ export function ReviewPage() {
         </div>
 
         <div className="card p-4 sm:p-5">
-          <h2 className="mb-3 text-base font-bold text-[#16212B]">Checklist</h2>
+          <h2 className="mb-3 text-base font-bold text-[#16212B]">{txt('Checklist')}</h2>
           <div className="space-y-2.5">
             {checklistItems.map((label, i) => (
               <label key={i} className="flex min-h-[40px] cursor-pointer items-start gap-2.5 text-sm text-[#16212B]">
@@ -293,12 +295,12 @@ export function ReviewPage() {
           </div>
 
           <div className="mt-4">
-            <label htmlFor="review-note" className="label">Review note</label>
+            <label htmlFor="review-note" className="label">{txt('Review note')}</label>
             <input
               id="review-note"
               type="text"
               className="input"
-              placeholder="Add a note..."
+              placeholder={txt('Add a note...')}
               value={reviewNote}
               onChange={(e) => setReviewNote(e.target.value)}
             />
@@ -319,10 +321,10 @@ export function ReviewPage() {
               disabled={!canReviewNow || busy}
               onClick={() => setRejectOpen(true)}
             >
-              Reject and raise issue
+              {txt('Reject and raise issue')}
             </button>
           </div>
-          <p className="mt-3 text-xs text-muted">Approve unlocks when every item is ticked.</p>
+          <p className="mt-3 text-xs text-muted">{txt('Approve unlocks when every item is ticked.')}</p>
         </div>
       </div>
 
@@ -410,20 +412,20 @@ export function RejectIssueDialog({ open, onClose, task, workers = [], onRejecte
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Reject and raise issue"
+        aria-label={txt('Reject and raise issue')}
         className="max-h-[92dvh] w-full max-w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:p-8 md:max-w-[640px] md:rounded-2xl"
       >
-        <h3 className="text-xl font-bold text-[#16212B]">Reject and raise issue</h3>
+        <h3 className="text-xl font-bold text-[#16212B]">{txt('Reject and raise issue')}</h3>
 
         <form onSubmit={submit} className="mt-4 space-y-4" noValidate>
           <div>
-            <label htmlFor="reject-reason" className="label">Reason (required)</label>
+            <label htmlFor="reject-reason" className="label">{txt('Reason (required)')}</label>
             <input
               id="reject-reason"
               name="reason"
               type="text"
               className={`input ${errors.reason ? 'input-error' : ''}`}
-              placeholder="20 m near the culvert is unfinished."
+              placeholder={txt('20 m near the culvert is unfinished.')}
               value={reason}
               onChange={(e) => {
                 setReason(e.target.value);
@@ -437,13 +439,13 @@ export function RejectIssueDialog({ open, onClose, task, workers = [], onRejecte
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="reject-category" className="label">Category</label>
+              <label htmlFor="reject-category" className="label">{t('category')}</label>
               <select id="reject-category" className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
                 {ISSUE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
             <div>
-              <label htmlFor="reject-severity" className="label">Severity</label>
+              <label htmlFor="reject-severity" className="label">{t('severity')}</label>
               <select id="reject-severity" className="input" value={severity} onChange={(e) => setSeverity(e.target.value)}>
                 {SEVERITIES.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
@@ -451,7 +453,7 @@ export function RejectIssueDialog({ open, onClose, task, workers = [], onRejecte
           </div>
 
           <div>
-            <label htmlFor="reject-assignee" className="label">Assign correction to</label>
+            <label htmlFor="reject-assignee" className="label">{txt('Assign correction to')}</label>
             <select id="reject-assignee" className="input" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
               {assigneeOptions.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </select>
@@ -459,7 +461,7 @@ export function RejectIssueDialog({ open, onClose, task, workers = [], onRejecte
           </div>
 
           <div>
-            <label htmlFor="reject-hours" className="label">Correct within</label>
+            <label htmlFor="reject-hours" className="label">{txt('Correct within')}</label>
             <div className="relative">
               <input
                 id="reject-hours"
@@ -472,7 +474,7 @@ export function RejectIssueDialog({ open, onClose, task, workers = [], onRejecte
                 value={hours}
                 onChange={(e) => setHours(e.target.value)}
               />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted">hours</span>
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted">{txt('hours')}</span>
             </div>
           </div>
 
@@ -496,7 +498,8 @@ export function RejectIssueDialog({ open, onClose, task, workers = [], onRejecte
 
 export function FieldTeamPage() {
   const { dataTick } = useAppData();
-  const { t } = useLang();
+  const { user: currentUser } = useAuth();
+  const { t, tFixed } = useLang();
   const [users, setUsers] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -507,10 +510,10 @@ export function FieldTeamPage() {
     try {
       setError('');
       const [us, ts] = await Promise.all([
-        userService.listUsers({ role: 'Worker' }),
+        userService.listUsers({}),
         taskService.listTasks({}),
       ]);
-      setUsers((Array.isArray(us) ? us : []).filter((u) => u.role === 'Worker'));
+      setUsers(Array.isArray(us) ? us : []);
       setTasks(Array.isArray(ts) ? ts : []);
     } catch (err) {
       setError(err?.message || 'Could not load field team.');
@@ -523,36 +526,38 @@ export function FieldTeamPage() {
     load();
   }, [load, dataTick]);
 
-  const filteredWorkers = users.filter((u) => village === 'all' || (u.villages || []).includes(village));
+  const filteredTeam = users.filter((u) => village === 'all' || (u.villages || []).includes(village));
 
   return (
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-xl font-bold text-[#16212B] sm:text-2xl">{t('fieldTeam')}</h1>
-          <p className="mt-1 text-xs text-muted sm:text-sm">Workers across Rampur, Sitapur and Devpur with their current open workload</p>
+          <h1 className="text-xl font-bold text-[#16212B] sm:text-2xl">{t('myTeam')}</h1>
+          <p className="mt-1 text-xs text-muted sm:text-sm">{txt('Your supervisors and workers in the reporting chain')}</p>
         </div>
-        <select aria-label="Filter by village" className="input sm:w-52" value={village} onChange={(e) => setVillage(e.target.value)}>
-          <option value="all">All villages</option>
-          <option value="Rampur">Rampur</option>
-          <option value="Sitapur">Sitapur</option>
-          <option value="Devpur">Devpur</option>
+        <select aria-label={txt('Filter by village')} className="input sm:w-52" value={village} onChange={(e) => setVillage(e.target.value)}>
+          <option value="all">{t('allVillages')}</option>
+          <option value="Rampur">{txt('Rampur')}</option>
+          <option value="Sitapur">{txt('Sitapur')}</option>
+          <option value="Devpur">{txt('Devpur')}</option>
         </select>
       </div>
+
+      {(currentUser?.role === 'Supervisor' || currentUser?.role === 'Officer') && <WorkerRequestPanel role={currentUser.role} />}
 
       {error && <ErrorState message={error} onRetry={load} />}
       {loading ? (
         <Skeleton lines={4} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filteredWorkers.map((w) => {
+          {filteredTeam.map((w) => {
             const wTasks = tasks.filter((tk) => tk.workerId === w.id && tk.stage !== 'closed');
             return (
               <div key={w.id} className="card p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-bold text-[#16212B]">{w.name}</p>
-                    <p className="text-xs text-muted">{w.username} · {(w.villages || []).join(', ') || w.scopeLabel}</p>
+                    <p className="text-xs text-muted">{w.username} · {tFixed(w.role, w.role)}{w.reportsToName ? ` · ${t('reportsTo')}: ${w.reportsToName}` : ''}</p>
                   </div>
                   <StatusChip label={w.statusLabel} tone={w.status === 'locked' ? 'danger' : w.isActive ? 'success' : 'muted'} />
                 </div>

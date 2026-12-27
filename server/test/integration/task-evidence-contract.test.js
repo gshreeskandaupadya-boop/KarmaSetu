@@ -1,5 +1,6 @@
 const { before, after, test } = require('node:test');
 const assert = require('node:assert/strict');
+const { linkReportingChain } = require('./reportingFixtures');
 
 const mongoUri = process.env.KARMASETU_TEST_MONGO_URI;
 const canRun = Boolean(mongoUri);
@@ -12,6 +13,8 @@ process.env.JWT_EXPIRES_IN ||= '1h';
 const PASSWORD = 'Evidence-Contract-Password-1!';
 const WORKER_EMAIL = 'ec.worker@example.test';
 const OFFICER_EMAIL = 'ec.officer@example.test';
+const ADMIN_EMAIL = 'ec.admin@example.test';
+const SUPERVISOR_EMAIL = 'ec.supervisor@example.test';
 const SCHEME_CODE = 'JJM';
 const WORKFLOW_NAME = 'Evidence contract workflow';
 const TITLE = 'Evidence contract task';
@@ -29,8 +32,10 @@ let WorkflowDefinition;
 let LoginAttemptBucket;
 let setDemoState;
 let scheme;
+let admin;
 let worker;
 let officer;
+let supervisor;
 let workflow;
 let workerToken;
 const createdTaskIds = [];
@@ -75,7 +80,7 @@ async function cleanup() {
     .filter((key) => mongoose.isValidObjectId(key)).map((key) => deletePhoto(key)));
   await Evidence.deleteMany({ task: { $in: ids } });
   await Task.deleteMany({ _id: { $in: ids } });
-  await User.deleteMany({ email: { $in: [WORKER_EMAIL, OFFICER_EMAIL] } });
+  await User.deleteMany({ email: { $in: [WORKER_EMAIL, OFFICER_EMAIL, ADMIN_EMAIL, SUPERVISOR_EMAIL] } });
   await WorkflowDefinition.deleteMany({ name: WORKFLOW_NAME });
 }
 
@@ -103,10 +108,13 @@ before(async (context) => {
   scheme = await Scheme.findOneAndUpdate({ code: SCHEME_CODE }, { $setOnInsert: { name: 'Jal Jeevan Mission (evidence tests)' } }, { upsert: true, new: true });
   const bcrypt = require('bcrypt');
   const passwordHash = await bcrypt.hash(PASSWORD, 4);
-  [worker, officer] = await User.create([
-    { name: 'EC Worker', email: WORKER_EMAIL, passwordHash, role: 'Worker', schemes: [scheme._id], jurisdiction },
+  [admin, officer, supervisor, worker] = await User.create([
+    { name: 'EC Admin', email: ADMIN_EMAIL, passwordHash, role: 'Admin' },
     { name: 'EC Officer', email: OFFICER_EMAIL, passwordHash, role: 'Officer', schemes: [scheme._id], jurisdiction },
+    { name: 'EC Supervisor', email: SUPERVISOR_EMAIL, passwordHash, role: 'Supervisor', schemes: [scheme._id], jurisdiction },
+    { name: 'EC Worker', email: WORKER_EMAIL, passwordHash, role: 'Worker', schemes: [scheme._id], jurisdiction },
   ]);
+  await linkReportingChain([[officer, admin], [supervisor, officer], [worker, supervisor]]);
   // Stage keys match every seeded scheme: evidence, validation, complete.
   workflow = await WorkflowDefinition.create({
     scheme: scheme._id,

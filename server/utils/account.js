@@ -1,6 +1,7 @@
 'use strict';
 
 const { isLocked } = require('../config/lockout');
+const { hasValidImageSignature } = require('./imageSignature');
 
 /**
  * Self-service account (`/api/me`) rules for the Express backend.
@@ -11,7 +12,28 @@ const { isLocked } = require('../config/lockout');
  */
 
 const ACCOUNT_LANGUAGES = ['en', 'kn', 'hi'];
+const PROFILE_PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+const PROFILE_PHOTO_TYPES = ['image/jpeg', 'image/png'];
 const SELF_SERVICE_FIELDS = ['name', 'email', 'phone', 'photo', 'avatarUrl', 'language'];
+
+function validateProfilePhoto(photo) {
+  if (!photo) return { ok: true, value: '' };
+  if (typeof photo === 'object' && 'size' in photo && 'type' in photo) {
+    if (!PROFILE_PHOTO_TYPES.includes(photo.type)) return { ok: false, error: 'Choose a JPG or PNG image.' };
+    if (Number(photo.size) > PROFILE_PHOTO_MAX_BYTES) return { ok: false, error: 'Profile photo must be 2 MB or smaller.' };
+    return { ok: true, value: photo };
+  }
+  const value = String(photo || '').trim();
+  if (!value) return { ok: true, value: '' };
+  if (value.startsWith('/api/') || value.startsWith('/')) return { ok: true, value };
+  const match = value.match(/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) return { ok: false, error: 'Profile photo must be a JPG or PNG data URL.' };
+  if (Math.floor((match[2].replace(/\s/g, '').length * 3) / 4) > PROFILE_PHOTO_MAX_BYTES) return { ok: false, error: 'Profile photo must be 2 MB or smaller.' };
+  const buffer = Buffer.from(match[2].replace(/\s/g, ''), 'base64');
+  const mimetype = match[1].toLowerCase() === 'png' ? 'image/png' : 'image/jpeg';
+  if (!hasValidImageSignature({ buffer, mimetype })) return { ok: false, error: 'Profile photo content does not match a supported JPG or PNG image.' };
+  return { ok: true, value };
+}
 const ADMIN_ONLY_FIELDS = [
   'role', 'villages', 'scope', 'scopeLabel', 'username', 'employeeId',
   'isActive', 'status', 'statusLabel', 'mustChangePassword',
@@ -37,15 +59,15 @@ function validateAccountPatch(patch = {}) {
 
   if ('name' in input) {
     const val = String(input.name || '').trim();
-    if (val.length < 2) {
-      fieldErrors.name = 'Full name must be at least 2 characters';
+    if (val.length < 2 || val.length > 120) {
+      fieldErrors.name = 'Full name must contain 2–120 characters';
     } else {
       clean.name = val;
     }
   }
   if ('email' in input) {
     const val = String(input.email || '').trim().toLowerCase();
-    if (val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+    if (!val || val.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
       fieldErrors.email = 'Enter a valid email address';
     } else {
       clean.email = val;
@@ -60,9 +82,12 @@ function validateAccountPatch(patch = {}) {
     }
   }
   if ('photo' in input || 'avatarUrl' in input) {
-    const photoVal = String(input.photo || input.avatarUrl || '').trim();
-    clean.photo = photoVal;
-    clean.avatarUrl = photoVal;
+    const photoCheck = validateProfilePhoto(input.photo || input.avatarUrl || '');
+    if (!photoCheck.ok) fieldErrors.photo = photoCheck.error;
+    else {
+      clean.photo = photoCheck.value;
+      clean.avatarUrl = photoCheck.value;
+    }
   }
   if ('language' in input) {
     if (!ACCOUNT_LANGUAGES.includes(input.language)) {
@@ -136,13 +161,13 @@ function accountShape(user = {}) {
     username: user.employeeId || user.email,
     employeeId: user.employeeId || '',
     email: user.email || '',
-    photo: user.photo || user.avatarUrl || '',
-    avatarUrl: user.avatarUrl || user.photo || '',
+    photo: user.photo || user.avatarUrl || (user.photoGridFsId ? `/api/me/photo/${user.photoGridFsId}` : ''),
+    avatarUrl: user.avatarUrl || user.photo || (user.photoGridFsId ? `/api/me/photo/${user.photoGridFsId}` : ''),
     role: user.role,
     villages: Array.isArray(user.villages) ? [...user.villages] : [],
     scopeLabel: scopeLabelFor(user),
     jurisdiction: user.jurisdiction || {},
-    reportsTo: user.reportsTo || '',
+    reportsTo: String(user.reportsTo?._id || user.reportsTo || ''),
     reportsToName: user.reportsToName || '',
     reportsToRole: user.reportsToRole || '',
     phone: user.phone || '',
@@ -163,6 +188,9 @@ module.exports = {
   ADMIN_ONLY_FIELDS,
   normalizePhone,
   validateAccountPatch,
+  validateProfilePhoto,
+  PROFILE_PHOTO_MAX_BYTES,
+  PROFILE_PHOTO_TYPES,
   validatePasswordChange,
   scopeLabelFor,
   accountStatus,

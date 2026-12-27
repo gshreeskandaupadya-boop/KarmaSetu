@@ -159,14 +159,14 @@ export async function seedDatabase() {
   // Hierarchy: Officer -> Admin, Supervisor -> Officer, Worker -> Supervisor
   const userDefs = [
     ['u_admin', 'Arjun Deshmukh', 'admin.demo', 'Admin', [], 'All schemes', 10, true, true, null, null, null, 'admin@karmasetu.gov.in'],
-    ['u_officer', 'Priya Sharma', 'officer.demo', 'Officer', ['Rampur', 'Sitapur', 'Devpur'], 'Block A', 20, true, true, 'u_admin', 'Arjun Deshmukh', 'Admin', 'officer.demo@karmasetu.gov.in'],
-    ['u_supervisor', 'Ravi Kumar', 'supervisor.demo', 'Supervisor', ['Rampur', 'Sitapur', 'Devpur'], '3 villages', 30, true, true, 'u_officer', 'Priya Sharma', 'Officer', 'supervisor.demo@karmasetu.gov.in'],
-    ['u_vikram', 'Vikram Rao', 'supervisor.vikram', 'Supervisor', ['Devpur'], 'Devpur', 40, true, false, 'u_officer', 'Priya Sharma', 'Officer', 'vikram.rao@karmasetu.gov.in'],
-    ['u_meena', 'Meena Devi', 'worker.demo', 'Worker', ['Rampur'], 'Rampur', 50, true, true, 'u_supervisor', 'Ravi Kumar', 'Supervisor', 'worker.demo@karmasetu.gov.in'],
-    ['u_suresh', 'Suresh Lal', 'worker.suresh', 'Worker', ['Rampur'], 'Rampur', 60, true, false, 'u_supervisor', 'Ravi Kumar', 'Supervisor', 'suresh.lal@karmasetu.gov.in'],
-    ['u_anil', 'Anil Verma', 'worker.anil', 'Worker', ['Sitapur'], 'Sitapur', 70, false, false, 'u_supervisor', 'Ravi Kumar', 'Supervisor', 'anil.verma@karmasetu.gov.in'],
-    ['u_kavita', 'Kavita Singh', 'worker.kavita', 'Worker', ['Devpur'], 'Devpur', 80, true, false, 'u_vikram', 'Vikram Rao', 'Supervisor', 'kavita.singh@karmasetu.gov.in'],
-    ['u_ram', 'Ram Prakash', 'worker.ram', 'Worker', ['Sitapur'], 'Sitapur', 90, true, false, 'u_vikram', 'Vikram Rao', 'Supervisor', 'ram.prakash@karmasetu.gov.in'],
+    ['u_officer', 'Priya Sharma', 'officer1.demo', 'Officer', ['Rampur', 'Sitapur', 'Devpur'], 'Block A', 20, true, true, 'u_admin', 'Arjun Deshmukh', 'Admin', 'officer1.demo@karmasetu.gov.in'],
+    ['u_supervisor', 'Ravi Kumar', 'supervisor1.demo', 'Supervisor', ['Rampur', 'Sitapur', 'Devpur'], '3 villages', 30, true, true, 'u_officer', 'Priya Sharma', 'Officer', 'supervisor1.demo@karmasetu.gov.in'],
+    ['u_vikram', 'Vikram Rao', 'supervisor2.demo', 'Supervisor', ['Devpur'], 'Devpur', 40, true, false, 'u_officer', 'Priya Sharma', 'Officer', 'vikram.rao@karmasetu.gov.in'],
+    ['u_meena', 'Meena Devi', 'worker1.demo', 'Worker', ['Rampur'], 'Rampur', 50, true, true, 'u_supervisor', 'Ravi Kumar', 'Supervisor', 'worker1.demo@karmasetu.gov.in'],
+    ['u_suresh', 'Suresh Lal', 'worker2.demo', 'Worker', ['Rampur'], 'Rampur', 60, true, false, 'u_supervisor', 'Ravi Kumar', 'Supervisor', 'suresh.lal@karmasetu.gov.in'],
+    ['u_anil', 'Anil Verma', 'worker3.demo', 'Worker', ['Sitapur'], 'Sitapur', 70, false, false, 'u_supervisor', 'Ravi Kumar', 'Supervisor', 'anil.verma@karmasetu.gov.in'],
+    ['u_kavita', 'Kavita Singh', 'worker4.demo', 'Worker', ['Devpur'], 'Devpur', 80, true, false, 'u_vikram', 'Vikram Rao', 'Supervisor', 'kavita.singh@karmasetu.gov.in'],
+    ['u_ram', 'Ram Prakash', 'worker5.demo', 'Worker', ['Sitapur'], 'Sitapur', 90, true, false, 'u_supervisor', 'Ravi Kumar', 'Supervisor', 'ram.prakash@karmasetu.gov.in'],
   ];
 
   const users = userDefs.map(([id, name, username, role, villages, scopeLabel, sortOrder, isActive, isDemo, reportsTo, reportsToName, reportsToRole, email], idx) => ({
@@ -309,7 +309,10 @@ export async function seedDatabase() {
     refKind = 'road-before',
   }) => {
     const scheme = schemes.find((s) => s.id === schemeId);
-    const workerName = users.find((u) => u.id === workerId)?.name || null;
+    const workerRecord = users.find((u) => u.id === workerId);
+    const workerName = workerRecord?.name || null;
+    const chainSupervisor = users.find((u) => u.id === workerRecord?.reportsTo || u.username === workerRecord?.reportsTo);
+    const resolvedSupervisorId = chainSupervisor?.id || supervisorId;
     const created = createdAt || isoAt(-8 * HOUR);
     const t = {
       id,
@@ -331,9 +334,9 @@ export async function seedDatabase() {
       status: stage,
       stageLabel: stage === 'in_progress' ? 'In progress' : stage === 'submitted' ? 'Submitted' : stage[0].toUpperCase() + stage.slice(1),
       workerId,
-      supervisorId,
-      officerId: 'u_officer',
-      createdById: 'u_officer',
+      supervisorId: resolvedSupervisorId,
+      officerId: chainSupervisor?.reportsTo || 'u_officer',
+      createdById: chainSupervisor?.reportsTo || 'u_officer',
       createdByName: 'Priya Sharma',
       village,
       priority,
@@ -557,7 +560,7 @@ export async function seedDatabase() {
     wf: wfVbV3,
     stage: 'review',
     village: 'Sitapur',
-    workerId: 'u_anil',
+    workerId: 'u_ram',
     priority: 'Medium',
     dueDate: isoAt(6 * HOUR),
     progress: 100,
@@ -567,8 +570,8 @@ export async function seedDatabase() {
   ks1043.submittedAt = isoAt(-2 * HOUR);
   ks1043.stageDueAt = isoAt(6 * HOUR);
   ks1043.stageEnteredAt = isoAt(-2 * HOUR);
-  ks1043.lastSubmittedById = 'u_anil';
-  ks1043.lastSubmittedByName = 'Anil Verma';
+  ks1043.lastSubmittedById = 'u_ram';
+  ks1043.lastSubmittedByName = 'Ram Prakash';
   addEvidenceRecord(ks1043, {
     kind: 'drain-clean',
     count: 2,
@@ -576,14 +579,14 @@ export async function seedDatabase() {
     round: 'initial',
     remark: 'Drain cleared and compacted.',
     at: isoAt(-2 * HOUR),
-    byId: 'u_anil',
-    byName: 'Anil Verma',
+    byId: 'u_ram',
+    byName: 'Ram Prakash',
   });
   addTaskAudit(ks1043, {
     action: 'task.submitted',
     label: 'Submitted evidence',
-    actorId: 'u_anil',
-    actorName: 'Anil Verma',
+    actorId: 'u_ram',
+    actorName: 'Ram Prakash',
     at: isoAt(-2 * HOUR),
   });
 
@@ -859,7 +862,7 @@ export async function seedDatabase() {
     wf: wfJjm,
     stage: 'assigned',
     village: 'Rampur',
-    workerId: 'u_ram',
+    workerId: 'u_meena',
     priority: 'Medium',
     dueDate: isoAt(8 * DAY),
     progress: 0,
@@ -1108,8 +1111,8 @@ export async function seedDatabase() {
     taskCode: ks1057.code,
     taskTitle: ks1057.title,
     village: ks1057.village,
-    raisedById: 'u_kavita',
-    raisedByName: 'Kavita Singh',
+    raisedById: 'u_meena',
+    raisedByName: 'Meena Devi',
     assigneeId: 'u_officer',
     assigneeName: 'Priya Sharma',
     slaDueAt: isoAt(96 * HOUR),
@@ -1144,7 +1147,7 @@ export async function seedDatabase() {
   });
   auditSpecs.push({
     action: 'user.activated',
-    label: 'User worker.ram activated',
+    label: 'User worker5.demo activated',
     entityType: 'User',
     entityId: 'u_ram',
     actorId: 'u_admin',
@@ -1190,7 +1193,7 @@ export async function seedDatabase() {
     ['u_officer', 'KS-1029 closed', 'Soak pit closed after verified evidence', 'Task', 'KS-1029', '', 'task.closed', 26],
     // Admin — 3 unread
     ['u_admin', 'Workflow v3 published', 'Village road v3 is now live for new tasks', 'Workflow', '', '', 'workflow', 2],
-    ['u_admin', 'User worker.ram activated', 'Account worker.ram is active', 'User', '', '', 'user', 3],
+    ['u_admin', 'User worker5.demo activated', 'Account worker5.demo is active', 'User', '', '', 'user', 3],
     ['u_admin', 'KS-1038 escalated', 'Culvert work missed its SLA', 'Task', 'KS-1038', '', 'sla.escalated', 1],
     // Supervisor Ravi — 3 unread
     ['u_supervisor', 'KS-1043 submitted for review', 'Drain cleaning · submitted evidence ready', 'Task', 'KS-1043', '', 'review', 2],

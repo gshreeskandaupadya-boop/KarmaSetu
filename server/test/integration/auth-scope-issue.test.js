@@ -129,15 +129,15 @@ before(async (context) => {
   const bcrypt = require('bcrypt');
   const generatedHash = await bcrypt.hash('KarmaSetu-Integration-Password!', 4);
 
-  [worker, otherWorker] = await User.create([
-    { name: 'Worker One', email: 'worker.one@example.test', passwordHash: generatedHash, role: 'Worker', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' } },
-    { name: 'Worker Two', email: 'worker.two@example.test', passwordHash: generatedHash, role: 'Worker', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'South', gramPanchayat: 'GP-2' } },
-  ]);
   admin = await User.create({ name: 'Test Admin', email: 'admin@example.test', passwordHash: generatedHash, role: 'Admin', schemes: [] });
-  [officer, foreignOfficer, supervisor] = await User.create([
-    { name: 'Scoped Officer', email: 'officer.scoped@example.test', passwordHash: generatedHash, role: 'Officer', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' } },
-    { name: 'Foreign Officer', email: 'officer.foreign@example.test', passwordHash: generatedHash, role: 'Officer', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'South', gramPanchayat: 'GP-2' } },
-    { name: 'Scoped Supervisor', email: 'supervisor.scoped@example.test', passwordHash: generatedHash, role: 'Supervisor', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' } },
+  [officer, foreignOfficer] = await User.create([
+    { name: 'Scoped Officer', email: 'officer.scoped@example.test', passwordHash: generatedHash, role: 'Officer', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' }, reportsTo: admin._id, reportsToName: admin.name, reportsToRole: 'Admin' },
+    { name: 'Foreign Officer', email: 'officer.foreign@example.test', passwordHash: generatedHash, role: 'Officer', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'South', gramPanchayat: 'GP-2' }, reportsTo: admin._id, reportsToName: admin.name, reportsToRole: 'Admin' },
+  ]);
+  supervisor = await User.create({ name: 'Scoped Supervisor', email: 'supervisor.scoped@example.test', passwordHash: generatedHash, role: 'Supervisor', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' }, reportsTo: officer._id, reportsToName: officer.name, reportsToRole: 'Officer' });
+  [worker, otherWorker] = await User.create([
+    { name: 'Worker One', email: 'worker.one@example.test', passwordHash: generatedHash, role: 'Worker', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' }, reportsTo: supervisor._id, reportsToName: supervisor.name, reportsToRole: 'Supervisor' },
+    { name: 'Worker Two', email: 'worker.two@example.test', passwordHash: generatedHash, role: 'Worker', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'South', gramPanchayat: 'GP-2' }, reportsTo: supervisor._id, reportsToName: supervisor.name, reportsToRole: 'Supervisor' },
   ]);
   const workflow = await WorkflowDefinition.create({
     scheme: scheme._id,
@@ -225,10 +225,12 @@ test('API requires authentication and rejects invalid bearer tokens', { skip: !c
 test('every mounted protected endpoint enforces authentication, route roles, and its persisted resource permission', { skip: !canRun }, async () => {
   const PermissionMatrix = require('../../models/PermissionMatrix');
   const routes = inventoryRoutes().filter((route) => !(route.method === 'POST' && route.routePath === '/api/auth/login'));
-  // 119 protected method-route pairs (120 mounted, minus the public login route). Module 9 added GET /demo/state, POST /demo/offline, POST /demo/advance-time, POST /demo/fail-next-upload and POST /demo/reset (Admin only; 404 when demo tools are disabled). Module 8 added PUT /drafts/:key, GET /drafts/:key, POST /drafts/:key/discard, GET /sync/queue, POST /sync/queue, POST /sync/queue/:id/retry and POST /sync/queue/sync. Module 7 added GET /workflows/builder, POST /workflows/drafts, PUT /workflows/draft, POST /workflows/validate and POST /workflows/publish. Module 3 added GET /corrective-actions, GET /corrective-actions/:ref, POST /grievances and POST /issues/:ref/reassign; module 4 added GET /escalations and POST /escalations/:id/resolve; module 6 added GET /audit/verify, GET /tasks/:id/audit, GET /reports/summary, GET /reports/admin-overview, GET /reports/export.csv, GET /reports/export.pdf, POST /notifications/:id/read and POST /notifications/read-all.
-  // Includes POST /api/tasks/:id/assign, /start, /review/*, /verification/*, /evidence, /evidence/validate, /evidence-rules, /close, /closure-record*, and GET /api/photos/:photoId.
+  // 125 protected method-route pairs (126 mounted, minus the public login route).
+  // The inventory includes the audit chain/anchor, account export/photo, issue
+  // corrective-action, notification compatibility, workflow version, and demo
+  // routes as well as the task, report, sync, and draft workflows.
   // Update this count and the authorization report when mounted endpoints change.
-  assert.equal(routes.length, 119, 'update the authorization report and this executable inventory when mounted endpoints change');
+  assert.equal(routes.length, 125, 'update the authorization report and this executable inventory when mounted endpoints change');
   const previous = await PermissionMatrix.findById(PermissionMatrix.GLOBAL_ID).lean();
   const tokens = { Admin: adminToken, Officer: officerToken, Supervisor: supervisorToken, Worker: token };
   const allowAll = defaultMatrix();
@@ -323,6 +325,7 @@ test('login preserves provider-significant dots and plus-addressing in account e
   await User.create({
     name: 'Email Normalization Fixture', email, passwordHash: worker.passwordHash,
     role: 'Worker', schemes: [scheme._id], jurisdiction: worker.jurisdiction,
+    reportsTo: supervisor._id, reportsToName: supervisor.name, reportsToRole: 'Supervisor',
   });
   const response = await request(app).post('/api/auth/login').send({
     email: '  JANE.DOE+FIELD@GMAIL.COM  ', password: 'KarmaSetu-Integration-Password!',
@@ -400,7 +403,7 @@ test('dashboard summaries use the live role and task scope for all four roles', 
   const cases = [
     { role: 'Admin', token: adminToken, expectedTasks: 3 },
     { role: 'Officer', token: officerToken, expectedTasks: 1 },
-    { role: 'Supervisor', token: supervisorToken, expectedTasks: 0 },
+    { role: 'Supervisor', token: supervisorToken, expectedTasks: 1 },
     { role: 'Worker', token, expectedTasks: 1 },
   ];
   for (const item of cases) {
@@ -436,8 +439,10 @@ test('task detail and list scope distinguish Admin, Officer, Supervisor, and Wor
     assert.equal(list.body.data.items.some((row) => String(row._id) === String(supervisorTask._id)), item.visible, `${item.role} task-list scope`);
   }
 
-  const supervisorCannotReadWorkerTask = await request(app).get(`/api/tasks/${task._id}`).set('Authorization', `Bearer ${supervisorToken}`);
-  assert.equal(supervisorCannotReadWorkerTask.status, 403, 'Supervisor access is bound to own assignment, not just jurisdiction/scheme');
+  const supervisorCanReadDirectWorkerTask = await request(app).get(`/api/tasks/${task._id}`).set('Authorization', `Bearer ${supervisorToken}`);
+  assert.equal(supervisorCanReadDirectWorkerTask.status, 200, 'Supervisor access includes tasks assigned to direct reports');
+  const supervisorList = await request(app).get('/api/tasks').set('Authorization', `Bearer ${supervisorToken}`);
+  assert.ok(supervisorList.body.data.items.some((row) => String(row._id) === String(task._id)), 'direct worker task appears in supervisor list');
 });
 
 test('task creation derives scheme, jurisdiction, workflow, and assignment metadata from authorized records', { skip: !canRun }, async () => {
@@ -478,10 +483,12 @@ test('scheme-scoped lookups do not disclose unassigned evidence rules, users, or
   const foreignOnlyWorker = await User.create({
     name: 'Foreign-only scheme worker', email: 'foreign.only.worker@example.test', passwordHash: worker.passwordHash,
     role: 'Worker', schemes: [foreignSchemeTask.scheme], jurisdiction: worker.jurisdiction,
+    reportsTo: supervisor._id, reportsToName: supervisor.name, reportsToRole: 'Supervisor',
   });
   const multiSchemeWorker = await User.create({
     name: 'Multi-scheme visible worker', email: 'multi.scheme.worker@example.test', passwordHash: worker.passwordHash,
     role: 'Worker', schemes: [scheme._id, foreignSchemeTask.scheme], jurisdiction: worker.jurisdiction,
+    reportsTo: supervisor._id, reportsToName: supervisor.name, reportsToRole: 'Supervisor',
   });
 
   const authorizedRequirements = await request(app).get(`/api/evidence/requirements/${scheme.code}`).set('Authorization', `Bearer ${supervisorToken}`);
@@ -1140,7 +1147,7 @@ test('permission matrix persists Admin changes and denies all non-admin roles wi
 });
 
 test('Admin can create a system-wide Admin without a scheme assignment; scoped roles require one', { skip: !canRun }, async () => {
-  const password = 'KarmaSetu-New-Admin-Password!';
+  const password = 'KarmaSetu-New-Admin-Password-1!';
   let createdUserId;
   try {
     const created = await request(app).post('/api/users').set('Authorization', `Bearer ${adminToken}`).send({
@@ -1186,7 +1193,7 @@ test('Admin activation and deactivation update persisted state and revoke old se
   const selfDeactivation = await request(app).patch(`/api/users/${admin._id}/status`).set('Authorization', `Bearer ${adminToken}`).send({ isActive: false });
   assert.equal(selfDeactivation.status, 409);
 
-  const password = 'KarmaSetu-Activation-Password!';
+  const password = 'KarmaSetu-Activation-Password-1!';
   const created = await request(app).post('/api/users').set('Authorization', `Bearer ${adminToken}`).send({
     name: 'Activation Fixture', email: 'activation.fixture@example.test', password, role: 'Worker',
     schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' },
@@ -1218,8 +1225,8 @@ test('Admin activation and deactivation update persisted state and revoke old se
 });
 
 test('Admin password reset revokes sessions, audits the change, and requires the new credential', { skip: !canRun }, async () => {
-  const initialPassword = 'KarmaSetu-Reset-Initial-Password!';
-  const replacementPassword = 'KarmaSetu-Reset-Replacement-Password!';
+  const initialPassword = 'KarmaSetu-Reset-Initial-Password-1!';
+  const replacementPassword = 'KarmaSetu-Reset-Replacement-Password-2!';
   const created = await request(app).post('/api/users').set('Authorization', `Bearer ${adminToken}`).send({
     name: 'Password Reset Fixture', email: 'password.reset.fixture@example.test', password: initialPassword,
     role: 'Worker', schemes: [scheme._id], jurisdiction: { district: 'Test District', block: 'North', gramPanchayat: 'GP-1' },
@@ -1281,6 +1288,9 @@ test('valid task edits and reassignment enforce the task jurisdiction and preser
     role: 'Worker',
     schemes: [scheme._id],
     jurisdiction: worker.jurisdiction,
+    reportsTo: supervisor._id,
+    reportsToName: supervisor.name,
+    reportsToRole: 'Supervisor',
   });
   const editableTask = await Task.create({
     title: 'Editable task authorization fixture',

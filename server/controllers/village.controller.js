@@ -8,6 +8,9 @@ const { ALLOWED_VILLAGES } = require('../config/villages');
 
 /** GET /api/villages — returns DB-managed active villages (falls back to config list if collection is empty). */
 const listVillages = asyncHandler(async (req, res) => {
+  // The fixed contract list is also the safe offline/demo fallback. Avoid
+  // buffering a Mongoose query when no database connection exists.
+  if (mongoose.connection.readyState !== 1) return ok(res, [...ALLOWED_VILLAGES], 'Villages');
   const rows = await Village.find({ isActive: true }).sort({ name: 1 }).lean();
   if (rows.length > 0) {
     if (req.query.detailed === 'true') return ok(res, rows, 'Villages');

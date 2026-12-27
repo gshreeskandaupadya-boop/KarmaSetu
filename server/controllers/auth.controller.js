@@ -66,9 +66,8 @@ const login = asyncHandler(async (req, res) => {
     await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
     return fail(res, 401, 'Invalid email or password');
   }
-  if (isLocked(user, now)) return fail(res, 423, LOCKED_MESSAGE);
-
   const now = new Date();
+  if (isLocked(user, now)) return fail(res, 423, LOCKED_MESSAGE);
   // An expired lock starts a fresh count of failed attempts.
   if (user.lockedUntil && new Date(user.lockedUntil).getTime() <= now.getTime()) {
     await User.updateOne({ _id: user._id, lockedUntil: { $lte: now } }, { $set: { failedLoginCount: 0, lockedUntil: null } });
@@ -124,6 +123,7 @@ const logout = asyncHandler(async (req, res) => {
 const changePasswordRules = [
   body('currentPassword').isString().notEmpty(),
   body('newPassword').isString().isLength({ min: 12, max: 128 }).withMessage('New password must be 12–128 characters'),
+  body('name').optional({ values: 'falsy' }).isString().isLength({ max: 120 }),
 ];
 
 const changePassword = asyncHandler(async (req, res) => {
@@ -132,14 +132,29 @@ const changePassword = asyncHandler(async (req, res) => {
   const user = await User.findById(req.user._id).select('+passwordHash');
   if (!user || !(await bcrypt.compare(req.body.currentPassword, user.passwordHash))) return fail(res, 401, 'Current password is incorrect');
   if (req.body.currentPassword === req.body.newPassword) return fail(res, 422, 'New password must differ from the current password');
+  if (!/[\d]/.test(req.body.newPassword) || !/[^A-Za-z0-9]/.test(req.body.newPassword)) {
+    return fail(res, 422, 'New password must include a number and a symbol', [{ field: 'newPassword', message: 'Include a number and a symbol' }]);
+  }
+  const requestedName = String(req.body.name || user.name || '').trim();
+  if (requestedName.length < 2 || requestedName.length > 120) return fail(res, 422, 'Full name is required', [{ field: 'name', message: 'Full name must contain 2–120 characters' }]);
+  const firstSignIn = user.mustChangePassword === true;
+  user.name = requestedName;
   user.passwordHash = await bcrypt.hash(req.body.newPassword, 12);
   user.mustChangePassword = false;
   await user.save();
-  await Session.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  if (firstSignIn) {
+    // The first-sign-in form must be able to continue into the app. Revoke
+    // other sessions, but preserve the session that completed this flow.
+    await Session.updateMany({ user: user._id, revokedAt: null, tokenId: { $ne: req.tokenId } }, { $set: { revokedAt: new Date() } });
+  } else {
+    // Ordinary password changes invalidate every session, including the one
+    // used for the change, so a stolen or shared session cannot survive.
+    await Session.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+    if (req.authViaCookie) res.setHeader('Set-Cookie', clearedSessionCookie());
+  }
   res.setHeader('Cache-Control', 'no-store');
-  if (req.authViaCookie) res.setHeader('Set-Cookie', clearedSessionCookie());
-  await logAudit('auth.password.change', 'User', user._id, {}, req.user);
-  return ok(res, null, 'Password changed. Please log in again.');
+  await logAudit('auth.password.change', 'User', user._id, { nameChanged: Boolean(req.body.name), firstSignIn }, req.user);
+  return ok(res, { user: user.toSafeJSON() }, 'Password changed');
 });
 
 module.exports = { login, me, logout, changePassword, loginRules, changePasswordRules, normalizeLoginEmail };

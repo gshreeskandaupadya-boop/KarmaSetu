@@ -11,18 +11,10 @@ const { canAccessTask, schemeIds } = require('../middleware/scope');
 const { notifyUser } = require('../services/notificationService');
 const { normalizeHash, findClosestDuplicate } = require('../utils/perceptualHash');
 const { savePhoto, deletePhoto, loadPhoto } = require('../services/photoStore');
+const { hasValidImageSignature } = require('../utils/imageSignature');
 
 // Only used to read evidence written before photos moved to GridFS.
 const LEGACY_UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
-
-/** True when the buffer starts with the JPEG or PNG signature that matches the declared type. */
-async function hasValidImageSignature(file) {
-  const buffer = file?.buffer ? file.buffer.subarray(0, 8) : null;
-  if (!buffer) return false;
-  const jpg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
-  const png = buffer.length >= 8 && buffer.equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-  return (file.mimetype === 'image/jpeg' && jpg) || (file.mimetype === 'image/png' && png);
-}
 
 /** Pinned workflow for a task, or the active one when the task predates pinning. */
 async function workflowForTask(task) {

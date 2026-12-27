@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { translationPlugin } = require('../services/translationService');
 
 const { Schema } = mongoose;
 
@@ -69,5 +70,8 @@ issueSchema.index({ slaDueAt: 1 });
 issueSchema.statics.ISSUE_TYPES = ISSUE_TYPES;
 issueSchema.statics.ISSUE_SEVERITIES = ISSUE_SEVERITIES;
 issueSchema.statics.ISSUE_STATUS = ISSUE_STATUS;
+
+
+issueSchema.plugin(translationPlugin);
 
 module.exports = mongoose.model('Issue', issueSchema);

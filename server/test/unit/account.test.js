@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {
   normalizePhone,
   validateAccountPatch,
+  validateProfilePhoto,
   validatePasswordChange,
   scopeLabelFor,
   accountStatus,
@@ -20,16 +21,26 @@ test('account phone normalisation matches the client rules', () => {
   assert.equal(normalizePhone('98765'), null);
 });
 
-test('PATCH /me accepts only phone/language and flags Admin-only fields', () => {
-  assert.deepEqual(validateAccountPatch({ phone: '9876543210', language: 'hi' }).clean, {
+test('PATCH /me accepts profile fields and flags Admin-only fields', () => {
+  assert.deepEqual(validateAccountPatch({ name: 'Meena Devi', email: 'meena@example.com', phone: '9876543210', language: 'hi' }).clean, {
+    name: 'Meena Devi',
+    email: 'meena@example.com',
     phone: '+919876543210',
     language: 'hi',
   });
-  for (const patch of [{ role: 'Admin' }, { villages: ['Devpur'] }, { scopeLabel: 'Devpur' }, { name: 'X' }, { employeeId: 'x' }, { isActive: false }]) {
+  for (const patch of [{ role: 'Admin' }, { villages: ['Devpur'] }, { scopeLabel: 'Devpur' }, { employeeId: 'x' }, { isActive: false }, { reportsTo: 'admin-1' }]) {
     assert.equal(validateAccountPatch(patch).privileged.length, 1, JSON.stringify(patch));
   }
   assert.ok(validateAccountPatch({ language: 'de' }).fieldErrors.language);
   assert.ok(validateAccountPatch({}).fieldErrors.form);
+});
+
+test('profile photo data URLs require a matching JPEG or PNG signature', () => {
+  assert.equal(validateProfilePhoto('data:image/jpeg;base64,/9j/4A==').ok, true);
+  assert.equal(validateProfilePhoto('data:image/png;base64,iVBORw0KGgo=').ok, true);
+  assert.equal(validateProfilePhoto('data:image/jpeg;base64,123').ok, false);
+  assert.equal(validateProfilePhoto('data:image/png;base64,/9j/4A==').ok, false);
+  assert.match(validateAccountPatch({ photo: 'data:image/jpeg;base64,123' }).fieldErrors.photo, /content does not match/);
 });
 
 test('POST /me/password enforces the app-wide password rules', () => {

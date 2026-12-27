@@ -25,16 +25,18 @@ import { useLang } from '../contexts/LangContext';
 import { useAppData } from '../contexts/DataContext';
 import { notificationService } from '../services/notificationService';
 import { notificationTargetPath } from '../services/shared/notificationLink';
-import { SAMPLE_DATA_LABEL } from '../config';
-import { DEMO_DISCLAIMER, LANDING_BY_ROLE } from '../services/shared/constants';
+import { LANDING_BY_ROLE } from '../services/shared/constants';
 import { initials } from '../services/shared/format';
 import { Modal } from '../components/ui';
 import { DemoPanel } from '../components/DemoPanel';
+import { AvatarMenu, useSignOut } from '../components/AccountMenu';
+import { txt } from '../i18nPages';
 
 export const ROLE_NAV = {
   Admin: [
     { labelKey: 'overview', label: 'Overview', path: '/admin/overview', icon: LayoutDashboard },
     { labelKey: 'usersAndRoles', label: 'Users & roles', path: '/admin/users', icon: Users },
+    { labelKey: 'myTeam', label: 'My team', path: '/my-team', icon: Users },
     { labelKey: 'schemes', label: 'Schemes', path: '/schemes', icon: Layers },
     { labelKey: 'workflows', label: 'Workflows', path: '/workflows', icon: GitBranch },
     { labelKey: 'auditLog', label: 'Audit log', path: '/audit', icon: ShieldCheck },
@@ -186,7 +188,7 @@ export function NotificationBell({ light = false }) {
           <div className="fixed inset-0 z-[85] cursor-default" onClick={() => setOpen(false)} aria-hidden="true" />
           <div
             role="dialog"
-            aria-label="Notifications"
+            aria-label={t('notifications')}
             className="fixed left-4 right-4 top-[68px] z-[95] overflow-hidden rounded-xl border border-[#E1E6EA] bg-white shadow-2xl md:left-auto md:right-8 md:w-[360px]"
           >
             <div className="border-b border-[#EEF1F3] px-4 py-3">
@@ -194,7 +196,7 @@ export function NotificationBell({ light = false }) {
             </div>
             <div className="max-h-[60vh] overflow-y-auto px-4 py-2">
               {loading && !items.length ? (
-                <p className="py-6 text-center text-xs text-muted">Loading notifications…</p>
+                <p className="py-6 text-center text-xs text-muted">{txt('Loading notifications…')}</p>
               ) : items.length ? (
                 <ul className="divide-y divide-[#F1F4F6]">
                   {items.slice(0, 8).map((n) => {
@@ -220,7 +222,7 @@ export function NotificationBell({ light = false }) {
                   })}
                 </ul>
               ) : (
-                <p className="py-6 text-center text-xs text-muted">No notifications yet.</p>
+                <p className="py-6 text-center text-xs text-muted">{txt('No notifications yet.')}</p>
               )}
             </div>
             <div className="flex items-center justify-between border-t border-[#EEF1F3] px-4 py-2">
@@ -236,7 +238,7 @@ export function NotificationBell({ light = false }) {
                 onClick={() => setOpen(false)}
                 className="flex min-h-[40px] items-center text-xs font-semibold text-muted hover:text-[#0F5E59]"
               >
-                View all
+                {txt('View all')}
               </Link>
             </div>
           </div>
@@ -253,6 +255,7 @@ export function AppShell({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const signOut = useSignOut();
   const [searchInput, setSearchInput] = useState('');
   const currentSearchRef = useRef('');
 
@@ -330,7 +333,7 @@ export function AppShell({ children }) {
         <Link to={LANDING_BY_ROLE[role] || '/'} className="flex h-16 shrink-0 items-center px-6 text-[22px] font-bold tracking-tight text-white">
           KarmaSetu
         </Link>
-        <nav className="mt-2 flex-1 space-y-1 overflow-y-auto px-3" aria-label="Primary">
+        <nav className="mt-2 flex-1 space-y-1 overflow-y-auto px-3" aria-label={t('primary')}>
           {navItems.map((item) => {
             const active = isItemActive(item.path);
             return (
@@ -360,7 +363,7 @@ export function AppShell({ children }) {
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder={t('searchPlaceholder')}
-                aria-label="Search tasks"
+                aria-label={t('searchTasks')}
                 className="h-10 w-full rounded-lg border border-[#D4DCE2] bg-[#F8FAFB] pl-9 pr-3 text-xs text-[#16212B] placeholder:text-[#5F6B76] focus:border-[#0F5E59] focus:bg-white"
               />
             </form>
@@ -368,36 +371,16 @@ export function AppShell({ children }) {
               {isOffline && (
                 <span className="rounded-full bg-[#FEF3DC] px-2.5 py-1 text-xs font-semibold text-[#9A5B00]">{t('offline')}</span>
               )}
-              <span className="inline-flex rounded-full bg-[#EEF1F3] px-2.5 py-1 text-[11px] font-medium text-[#4A5560]">{t('sampleData')}</span>
+              <span className="hidden rounded-full bg-[#EEF1F3] px-2.5 py-1 text-[11px] font-medium text-[#4A5560] xl:inline-flex">{t('sampleData')}</span>
               <div className="flex items-center rounded-md border border-[#E1E6EA] px-1 py-0.5 text-xs font-semibold">
-                <button type="button" onClick={() => setLang('en')} className={`rounded px-1.5 py-1 ${lang === 'en' ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'text-muted'}`}>EN</button>
+                <button type="button" onClick={() => setLang('en')} className={`rounded px-1.5 py-1 ${lang === 'en' ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'text-muted'}`}>{txt('EN')}</button>
                 <span className="text-[#D4DCE2]">|</span>
-                <button type="button" onClick={() => setLang('kn')} className={`rounded px-1.5 py-1 ${lang === 'kn' ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'text-muted'}`}>KN</button>
+                <button type="button" onClick={() => setLang('kn')} className={`rounded px-1.5 py-1 ${lang === 'kn' ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'text-muted'}`}>{txt('KN')}</button>
                 <span className="text-[#D4DCE2]">|</span>
-                <button type="button" onClick={() => setLang('hi')} className={`rounded px-1.5 py-1 ${lang === 'hi' ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'text-muted'}`}>HI</button>
+                <button type="button" onClick={() => setLang('hi')} className={`rounded px-1.5 py-1 ${lang === 'hi' ? 'bg-[#E8F4F3] text-[#0F5E59]' : 'text-muted'}`}>{txt('HI')}</button>
               </div>
               <NotificationBell />
-              <Link
-                to="/account"
-                aria-label={t('myAccount')}
-                title={t('myAccount')}
-                className="hidden items-center gap-2 pl-1 md:flex"
-              >
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E8F4F3] text-xs font-bold text-[#0F5E59]">
-                  {initials(user?.name, role)}
-                </span>
-                <span className="hidden text-sm font-semibold text-[#16212B] md:block">{role}</span>
-              </Link>
-              <button
-                type="button"
-                onClick={doLogout}
-                title={t('signOut')}
-                aria-label={t('signOut')}
-                className="flex h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-muted hover:bg-[#F5F7F8] hover:text-[#16212B]"
-              >
-                <LogOut size={17} />
-                <span className="hidden 2xl:inline">{t('signOut')}</span>
-              </button>
+              <AvatarMenu onSignOut={signOut.requestSignOut} />
             </div>
           </div>
 
@@ -411,12 +394,13 @@ export function AppShell({ children }) {
                 <button
                   type="button"
                   onClick={() => setLang(lang === 'en' ? 'kn' : lang === 'kn' ? 'hi' : 'en')}
-                  aria-label="Toggle language"
+                  aria-label={t('toggleLanguage')}
                   className="flex h-12 min-w-[48px] items-center justify-center rounded-lg px-2 text-xs font-bold text-white hover:bg-white/10"
                 >
                   {lang === 'en' ? 'EN' : lang === 'kn' ? 'KN' : 'HI'}
                 </button>
                 <NotificationBell light />
+                <AvatarMenu light onSignOut={signOut.requestSignOut} />
               </div>
             </div>
             <div className="flex items-center gap-2 border-b border-[#E1E6EA] bg-white px-3 py-2">
@@ -427,8 +411,8 @@ export function AppShell({ children }) {
                   type="search"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Search tasks..."
-                  aria-label="Search tasks"
+                  placeholder={txt('Search tasks...')}
+                  aria-label={t('searchTasks')}
                   className="h-11 w-full min-w-0 rounded-lg border border-[#D4DCE2] bg-[#F8FAFB] pl-8 pr-2 text-sm text-[#16212B] placeholder:text-[#5F6B76]"
                 />
               </form>
@@ -439,12 +423,12 @@ export function AppShell({ children }) {
         <main className="w-full max-w-full flex-1 px-4 pb-[84px] pt-5 sm:px-6 md:px-8 md:pb-12 md:pt-6">{children}
           <DemoPanel />
           <p className="mt-6 text-center text-[11px] leading-snug text-muted">
-            {SAMPLE_DATA_LABEL ? DEMO_DISCLAIMER : 'KarmaSetu · independent workflow tool · not a government portal'}
+            {t('disclaimer')}
           </p>
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E1E6EA] bg-white md:hidden" aria-label="Mobile tabs">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E1E6EA] bg-white md:hidden" aria-label={txt('Mobile tabs')}>
         <div className="grid h-[60px] w-full grid-cols-5">
           {tabs.map((tab) => {
             const active = isItemActive(tab.path);
@@ -479,7 +463,7 @@ export function AppShell({ children }) {
               <p className="text-base font-bold text-[#16212B]">{user?.name}</p>
               <p className="text-xs text-muted">{role} · {user?.username}</p>
             </div>
-            <button type="button" onClick={() => setMenuOpen(false)} aria-label="Close menu" className="flex h-10 w-10 items-center justify-center rounded-lg text-muted hover:bg-[#F5F7F8]">
+            <button type="button" onClick={() => setMenuOpen(false)} aria-label={t('closeMenu')} className="flex h-10 w-10 items-center justify-center rounded-lg text-muted hover:bg-[#F5F7F8]">
               <X size={20} />
             </button>
           </div>
@@ -501,6 +485,10 @@ export function AppShell({ children }) {
                 </Link>
               );
             })}
+            <Link to="/account" onClick={() => setMenuOpen(false)} className="flex min-h-[48px] items-center gap-3 rounded-lg px-3 text-sm font-semibold text-[#16212B] hover:bg-[#F5F7F8]">
+              <User size={19} className="shrink-0" />
+              <span>{t('profile')}</span>
+            </Link>
             <Link to="/notifications" onClick={() => setMenuOpen(false)} className="flex min-h-[48px] items-center gap-3 rounded-lg px-3 text-sm font-semibold text-[#16212B] hover:bg-[#F5F7F8]">
               <Bell size={19} className="shrink-0" />
               <span>{t('notifications')}</span>
@@ -514,12 +502,13 @@ export function AppShell({ children }) {
               {lang === 'en' ? 'ಕನ್ನಡ' : lang === 'kn' ? 'हिंदी' : 'English'}
             </button>
           </div>
-          <p className="mt-4 text-center text-[11px] leading-snug text-muted">{DEMO_DISCLAIMER}</p>
-          <button type="button" onClick={doLogout} className="btn-outline mt-3 w-full text-[#B3261E]">
+          <p className="mt-4 text-center text-[11px] leading-snug text-muted">{t('disclaimer')}</p>
+          <button type="button" onClick={signOut.requestSignOut} className="btn-outline mt-3 w-full text-[#B3261E]">
             <LogOut size={17} /> {t('signOut')}
           </button>
         </div>
       </Modal>
+      {signOut.warning}
     </div>
   );
 }

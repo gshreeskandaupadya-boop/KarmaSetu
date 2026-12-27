@@ -69,7 +69,18 @@ const getReportSummary = asyncHandler(async (req, res) => {
     if (req.user.role !== 'Admin' && !schemeIds(req.user).map(String).includes(String(req.query.schemeId))) return fail(res, 403, 'You are not assigned to this scheme');
     filter.scheme = String(req.query.schemeId);
   }
-  if (req.query.village) filter['jurisdiction.gramPanchayat'] = String(req.query.village).slice(0, 120);
+  if (req.query.village) {
+    const village = String(req.query.village).slice(0, 120);
+    const ownVillage = req.user.jurisdiction?.gramPanchayat;
+    if (req.user.role !== 'Admin' && ownVillage && ownVillage !== village) {
+      return fail(res, 403, 'You are not assigned to this village');
+    }
+    // A query parameter must narrow, never replace, the scope predicate.
+    filter.$and = [
+      ...(filter.$and || []),
+      { 'jurisdiction.gramPanchayat': village },
+    ];
+  }
   if (req.query.status) {
     if (!Task.TASK_STATUS.includes(String(req.query.status))) return fail(res, 422, 'Unknown task status filter');
     filter.status = String(req.query.status);

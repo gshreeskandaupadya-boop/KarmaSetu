@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const User = require('../models/User');
 const Session = require('../models/Session');
 const { fail } = require('../utils/response');
+const { migrateReportingLines } = require('../services/reportingMigration');
 
 const SESSION_COOKIE = 'karmasetu_session';
 
@@ -47,7 +48,7 @@ async function authenticate(req, res, next) {
       return fail(res, 401, err.name === 'TokenExpiredError' ? 'Session expired, please log in again' : 'Invalid token');
     }
 
-    const user = await User.findById(decoded.sub).populate('schemes', 'code name');
+    let user = await User.findById(decoded.sub).populate('schemes', 'code name');
     if (!user || !user.isActive) {
       if (cookieAuth) res.setHeader('Set-Cookie', clearedSessionCookie());
       return fail(res, 401, 'Account not found or inactive');
@@ -59,6 +60,21 @@ async function authenticate(req, res, next) {
     }
 
     req.user = user;
+    if (user.role !== 'Admin') {
+      // Production servers normally backfill this at startup. Tests and other
+      // embedding applications construct `app` directly, so perform the same
+      // deterministic backfill here when a legacy account has no manager
+      // reference. Invalid existing chains are left untouched and fail closed.
+      // The migration never grants access by itself: it only attaches an
+      // existing active manager, and all scope checks remain fail-closed.
+      if (!user.reportsTo) await migrateReportingLines(User, { missingOnly: true });
+      user = await User.findById(decoded.sub).populate('schemes', 'code name');
+      // A read-only snapshot lets synchronous scope helpers enforce the
+      // reporting chain consistently across all task/issue controllers. Do
+      // not fall back to a broad jurisdiction scan if this read fails: the
+      // outer error handler will fail the request closed instead.
+      req.user.scopeUsers = await User.find({}).select('name role reportsTo reportsToName reportsToRole employeeId schemes jurisdiction isActive').lean();
+    }
     req.tokenId = decoded.jti;
     req.authViaCookie = Boolean((req.headers.cookie || '').split(';').some((part) => part.trim().startsWith(`${SESSION_COOKIE}=`)));
     return next();

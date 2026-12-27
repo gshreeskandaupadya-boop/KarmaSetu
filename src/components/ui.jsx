@@ -14,6 +14,7 @@ import { STEPPER_LABELS, STAGE_LABELS } from '../services/shared/constants';
 import { formatSla, formatDateTime, initials } from '../services/shared/format';
 import { evidenceService } from '../services/evidenceService';
 import { useLang } from '../contexts/LangContext';
+import { txt } from '../i18nPages';
 
 const TONE_CLASSES = {
   primary: 'bg-[#E8F4F3] text-[#0F5E59]',
@@ -128,7 +129,7 @@ export function StageStepper({ stage = 'assigned', verificationPassed = false, c
         </div>
       </div>
 
-      <ol className="hidden w-full items-start md:flex" aria-label="Workflow stages">
+      <ol className="hidden w-full items-start md:flex" aria-label={txt('Workflow stages')}>
         {STEPPER_LABELS.map((label, i) => {
           const done = st.allDone || (st.verifiedRing ? i <= 5 : i <= st.doneThrough);
           const current = !done && i === st.current || (st.verifiedRing && i === 5);
@@ -256,7 +257,7 @@ export function ConfirmDialog({
           <h3 className="text-lg font-bold text-[#16212B]">{title}</h3>
           <button
             type="button"
-            aria-label="Close dialog"
+            aria-label={t('closeDialog')}
             disabled={loading}
             onClick={onClose}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-[#F5F7F8]"
@@ -298,7 +299,7 @@ export function Lightbox({ items = [], index = -1, onClose, onChangeIndex }) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Photo viewer"
+        aria-label={t('photoViewer')}
         className="relative flex max-h-[94dvh] w-full max-w-[920px] flex-col items-center"
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -307,7 +308,7 @@ export function Lightbox({ items = [], index = -1, onClose, onChangeIndex }) {
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close preview"
+            aria-label={txt('Close preview')}
             className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg bg-white/15 px-3 py-2 text-sm font-semibold text-white hover:bg-white/25"
           >
             <X size={18} />
@@ -318,7 +319,7 @@ export function Lightbox({ items = [], index = -1, onClose, onChangeIndex }) {
           {items.length > 1 && (
             <button
               type="button"
-              aria-label="Previous photo"
+              aria-label={t('previousPhoto')}
               onClick={() => onChangeIndex?.((index - 1 + items.length) % items.length)}
               className="mr-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30"
             >
@@ -332,12 +333,12 @@ export function Lightbox({ items = [], index = -1, onClose, onChangeIndex }) {
               className="max-h-[76dvh] max-w-full rounded-lg object-contain"
             />
           ) : (
-            <div className="flex h-48 w-full max-w-md items-center justify-center rounded-lg bg-white/10 text-white">No photo data</div>
+            <div className="flex h-48 w-full max-w-md items-center justify-center rounded-lg bg-white/10 text-white">{t('noPhotoData')}</div>
           )}
           {items.length > 1 && (
             <button
               type="button"
-              aria-label="Next photo"
+              aria-label={t('nextPhoto')}
               onClick={() => onChangeIndex?.((index + 1) % items.length)}
               className="ml-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30"
             >
@@ -436,7 +437,7 @@ export function EvidenceCard({
                   onClick={onRemove}
                   className="min-h-[32px] rounded-md px-2 text-xs font-semibold text-[#B3261E] hover:bg-[#FBE7E6]"
                 >
-                  Remove
+                  {txt('Remove')}
                 </button>
               )}
             </div>
@@ -481,8 +482,9 @@ export function EvidenceGallery({ items = [], columns = 2, captionFor, compact =
 }
 
 export function Timeline({ items = [], maxHeight, dense = false }) {
+  const { t } = useLang();
   const list = Array.isArray(items) ? items : [];
-  if (!list.length) return <p className="text-xs text-muted">No history yet.</p>;
+  if (!list.length) return <p className="text-xs text-muted">{t('noHistory')}</p>;
   return (
     <ol className={`relative ${dense ? 'space-y-3' : 'space-y-4'}`} style={maxHeight ? { maxHeight, overflowY: 'auto' } : undefined}>
       {list.map((item, idx) => {
@@ -520,7 +522,7 @@ export function Timeline({ items = [], maxHeight, dense = false }) {
 export function Skeleton({ lines = 3, className = '', cards = 0 }) {
   if (cards > 0) {
     return (
-      <div className={`grid grid-cols-2 gap-3 lg:grid-cols-4 ${className}`} aria-busy="true" aria-label="Loading">
+      <div className={`grid grid-cols-2 gap-3 lg:grid-cols-4 ${className}`} aria-busy="true" aria-label={txt('Loading')}>
         {Array.from({ length: cards }).map((_, i) => (
           <div key={i} className="card h-24 animate-pulse bg-[#EEF1F3] p-4" />
         ))}
@@ -528,7 +530,7 @@ export function Skeleton({ lines = 3, className = '', cards = 0 }) {
     );
   }
   return (
-    <div className={`space-y-3 ${className}`} aria-busy="true" aria-label="Loading">
+    <div className={`space-y-3 ${className}`} aria-busy="true" aria-label={txt('Loading')}>
       {Array.from({ length: lines }).map((_, i) => (
         <div key={i} className="h-16 w-full animate-pulse rounded-xl bg-[#E9EEF1]" />
       ))}
@@ -565,7 +567,7 @@ export function ErrorState({ message = 'Could not load data.', title, onRetry, r
           <div className="min-w-0">
             {title && <p className="text-sm font-bold text-[#16212B]">{title}</p>}
             <p className="text-sm text-[#B3261E] break-words">{text}</p>
-            <p className="mt-0.5 text-xs text-muted">Your entered details are kept on this screen.</p>
+            <p className="mt-0.5 text-xs text-muted">{txt('Your entered details are kept on this screen.')}</p>
           </div>
         </div>
         {onRetry && (
@@ -584,7 +586,7 @@ export function ForbiddenView({ onHome, message }) {
     <div className="flex min-h-[60vh] items-center justify-center px-4 py-10">
       <div className="card w-full max-w-md p-8 text-center">
         <p className="text-4xl font-extrabold text-[#0F5E59]">403</p>
-        <h1 className="mt-2 text-xl font-bold text-[#16212B]">Access restricted</h1>
+        <h1 className="mt-2 text-xl font-bold text-[#16212B]">{t('accessRestricted')}</h1>
         <p className="mt-2 text-sm text-muted">{message || 'You do not have permission to view this page with your current role.'}</p>
         {onHome && (
           <button type="button" className="btn-primary mt-6 w-full" onClick={onHome}>

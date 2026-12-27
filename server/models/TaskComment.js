@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { translationPlugin } = require('../services/translationService');
 
 const { Schema } = mongoose;
 
@@ -13,5 +14,8 @@ const taskCommentSchema = new Schema(
 );
 
 taskCommentSchema.index({ task: 1, createdAt: 1 });
+
+// Translation middleware adds per-field original/EN/KN/HI metadata.
+taskCommentSchema.plugin(translationPlugin);
 
 module.exports = mongoose.model('TaskComment', taskCommentSchema);

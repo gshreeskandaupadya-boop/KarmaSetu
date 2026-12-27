@@ -4,12 +4,13 @@
  * Asserts on every screen and open modal/sheet:
  *  - document.documentElement.scrollWidth <= window.innerWidth (no horizontal page overflow;
  *    global overflow-x:hidden was intentionally NOT used to mask overflow)
- *  - Exact disclaimer `College project demo · sample data · not a government portal` is visibly rendered
+ *  - The disclaimer in the active language is visibly rendered
  *  - Zero pageerror and zero console.error events, zero HTTP >=400 responses
  *  - Modals and Confirm/Action sheets behave as bottom sheets on <768px and centered dialogs on >=768px
  *  - Wrong-role visits show role-appropriate shell (Worker always in WorkerShell) + 403 Access restricted view
  */
 import assert from 'node:assert/strict';
+import { translate } from '../src/i18n.js';
 import {
   launchBrowser,
   withTestServer,
@@ -51,10 +52,13 @@ const ROLE_ROUTES = {
 
 const failures = [];
 let checksRun = 0;
+const DISCLAIMERS = Object.fromEntries(
+  ['en', 'kn', 'hi'].map((lang) => [lang, translate(lang, 'disclaimer')]),
+);
 
 async function inspectScreen(page, label, bucket, vp) {
   checksRun += 1;
-  const info = await page.evaluate(() => {
+  const info = await page.evaluate((disclaimers) => {
     const vw = window.innerWidth;
     const overflow = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - vw;
     const culprits = [];
@@ -70,13 +74,15 @@ async function inspectScreen(page, label, bucket, vp) {
         if (culprits.length >= 6) break;
       }
     }
+    const lang = document.documentElement.lang || 'en';
+    const expected = disclaimers[lang] || disclaimers.en;
     const disc = Array.from(document.querySelectorAll('div, p')).some((el) => {
-      if (el.textContent.trim() !== 'College project demo · sample data · not a government portal') return false;
+      if (el.textContent.trim() !== expected) return false;
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0 && window.getComputedStyle(el).visibility !== 'hidden';
     });
     return { overflow, disc, culprits };
-  });
+  }, DISCLAIMERS);
 
   const errs = bucket.splice(0, bucket.length);
   if (info.overflow > 1 || !info.disc || errs.length) {
@@ -150,8 +156,12 @@ await withTestServer({ kind: 'dev', port: Number(process.env.RESPONSIVE_PORT || 
           await page.waitForTimeout(200);
           await inspectScreen(page, `${vp.label} [login]`, errs, vp);
 
-          // Use quick-login button once per viewport/role to exercise it too:
-          await page.getByRole('button', { name: role, exact: true }).click();
+          // Demo quick-login buttons are intentionally disabled by default.
+          // Exercise the real credential flow instead of changing that policy.
+          const demoUsername = { Admin: 'admin.demo', Officer: 'officer1.demo', Supervisor: 'supervisor1.demo', Worker: 'worker1.demo' }[role];
+          await page.locator('#login-username').fill(demoUsername);
+          await page.locator('#login-password').fill(DEMO_PASSWORD);
+          await page.getByRole('button', { name: 'Sign in', exact: true }).click();
           await page.waitForURL((u) => !u.pathname.endsWith('/login'), { timeout: 20000 });
           await page.waitForTimeout(400);
 

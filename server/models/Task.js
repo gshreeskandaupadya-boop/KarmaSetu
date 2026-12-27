@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const mongoose = require('mongoose');
+const { translationPlugin } = require('../services/translationService');
 
 const { Schema } = mongoose;
 const Counter = require('./Counter');
@@ -129,5 +130,8 @@ taskSchema.pre('validate', async function assignTaskCode() {
 taskSchema.statics.TASK_STATUS = TASK_STATUS;
 taskSchema.statics.PRIORITIES = PRIORITIES;
 taskSchema.statics.TASK_CODE_BASE = TASK_CODE_BASE;
+
+
+taskSchema.plugin(translationPlugin);
 
 module.exports = mongoose.model('Task', taskSchema);

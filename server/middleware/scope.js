@@ -1,15 +1,10 @@
-/**
- * Jurisdiction + scheme scoping.
- *
- * Admin sees everything. Everyone else is limited to:
- *   - schemes explicitly assigned on their user record (empty list grants
- *     no scheme access; privileges are never inferred from missing config), and
- *   - their own district / block / gramPanchayat.
- *
- * The helpers return plain Mongo filters so every list endpoint is scoped
- * consistently and no controller re-implements the rules.
- */
+const { canViewTask: canViewTaskHierarchy, visibleUsers } = require('../utils/hierarchy');
 
+/**
+ * Jurisdiction + scheme scoping. Admin sees everything. Other roles retain
+ * their explicit scheme and jurisdiction grants; reporting-chain checks are
+ * an additional restriction, never a replacement for those grants.
+ */
 function schemeIds(user) {
   return (user.schemes || []).map((s) => (s._id ? s._id : s));
 }
@@ -18,37 +13,21 @@ function isAdmin(user) {
   return user.role === 'Admin';
 }
 
-/**
- * Scope for documents that carry `scheme` + `jurisdiction`.
- * Supervisor is additionally restricted to their assigned tasks by the
- * caller, because that rule is task-specific.
- */
 function scopeFilter(user) {
+  if (!user || user.isActive === false) return { _id: { $in: [] } };
   if (isAdmin(user)) return {};
-
-  const filter = {};
-  const ids = schemeIds(user);
-  filter.scheme = { $in: ids };
-
+  const filter = { scheme: { $in: schemeIds(user) } };
   const jurisdiction = {};
   if (user.jurisdiction?.district) jurisdiction['jurisdiction.district'] = user.jurisdiction.district;
   if (user.jurisdiction?.block) jurisdiction['jurisdiction.block'] = user.jurisdiction.block;
-  if (user.jurisdiction?.gramPanchayat) {
-    jurisdiction['jurisdiction.gramPanchayat'] = user.jurisdiction.gramPanchayat;
-  }
+  if (user.jurisdiction?.gramPanchayat) jurisdiction['jurisdiction.gramPanchayat'] = user.jurisdiction.gramPanchayat;
+  // Missing jurisdiction is a denied grant, not an unscoped query.
+  if (!Object.keys(jurisdiction).length) return { ...filter, _id: { $in: [] } };
   return { ...filter, ...jurisdiction };
 }
 
-/** Supervisor: only tasks assigned to them; Officer: scheme + jurisdiction. */
-function taskScopeFilter(user) {
-  if (isAdmin(user)) return {};
-  if (user.role === 'Supervisor' || user.role === 'Worker') {
-    return { ...scopeFilter(user), assignedTo: user._id };
-  }
-  return scopeFilter(user);
-}
-
 function sameJurisdiction(user, jurisdiction = {}) {
+  if (!user || user.isActive === false) return false;
   if (isAdmin(user)) return true;
   const own = user.jurisdiction || {};
   const checks = [
@@ -60,20 +39,32 @@ function sameJurisdiction(user, jurisdiction = {}) {
   return checks.every(([, mine, theirs]) => !mine || (Boolean(theirs) && String(mine) === String(theirs)));
 }
 
-function canAccessTask(user, task) {
-  if (!user || !task) return false;
-  if (isAdmin(user)) return true;
-
-  const ids = schemeIds(user).map(String);
-  const taskScheme = String(task.scheme?._id || task.scheme || '');
-  if (!taskScheme || !ids.includes(taskScheme)) return false;
-
-  if (user.role === 'Supervisor' || user.role === 'Worker') {
-    const assignee = String(task.assignedTo?._id || task.assignedTo || '');
-    return assignee === String(user._id) && sameJurisdiction(user, task.jurisdiction || {});
+/**
+ * Build the common list filter. When a reporting snapshot is present (the
+ * normal authenticated-server path), only tasks assigned to the caller or
+ * their visible direct team are returned. An empty snapshot deliberately
+ * returns no team tasks rather than falling back to a broad jurisdiction scan.
+ */
+function taskScopeFilter(user, users) {
+  if (!user || user.isActive === false) return { _id: { $in: [] } };
+  if (isAdmin(user)) return {};
+  const snapshot = users === undefined ? user.scopeUsers : users;
+  // A list query must not become broader when a snapshot is absent. Keep the
+  // scheme/jurisdiction predicates, but make the result impossible to match.
+  const visible = Array.isArray(snapshot) ? visibleUsers(user, snapshot) : [];
+  if (!visible.length) return { ...scopeFilter(user), _id: { $in: [] } };
+  if (user.role === 'Worker') return { ...scopeFilter(user), assignedTo: user._id || user.id };
+  if (user.role === 'Supervisor' || user.role === 'Officer') {
+    const ids = visible.map((member) => member._id || member.id).filter(Boolean);
+    return { ...scopeFilter(user), assignedTo: { $in: ids } };
   }
+  return { ...scopeFilter(user), _id: { $in: [] } };
+}
 
-  return sameJurisdiction(user, task.jurisdiction || {});
+function canAccessTask(user, task, users) {
+  if (!user || !task || user.isActive === false) return false;
+  const snapshot = users === undefined ? user.scopeUsers : users;
+  return canViewTaskHierarchy(user, task, Array.isArray(snapshot) ? snapshot : []);
 }
 
 module.exports = { scopeFilter, taskScopeFilter, sameJurisdiction, canAccessTask, schemeIds, isAdmin };

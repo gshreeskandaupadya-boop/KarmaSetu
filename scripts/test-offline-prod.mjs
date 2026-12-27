@@ -2,7 +2,7 @@
  * Production build + Service Worker offline verification (`npm run test:offline`).
  *
  * 1. Builds production bundle (`vite build`) so public/sw.js (registered only in PROD) is active.
- * 2. Starts `vite preview` (production server) and signs in as worker.demo.
+ * 2. Starts `vite preview` (production server) and signs in as worker1.demo.
  * 3. Waits for navigator.serviceWorker.ready and an active controller, verifies precached shell & assets in Cache Storage.
  * 4. Turns REAL browser offline mode on (`context.setOffline(true)`).
  * 5. Reloads /worker (cold navigation while offline), opens task detail /worker/tasks/KS-1042 and /notifications offline.
@@ -80,14 +80,14 @@ await withTestServer({ kind: 'preview', port: Number(process.env.OFFLINE_PORT ||
   page.on('requestfailed', (r) => requestFailures.push(`${r.url()} — ${r.failure()?.errorText || 'unknown'}`));
 
   try {
-    console.log('\n▶ 1. Production app loads in mock mode and worker.demo signs in');
+    console.log('\n▶ 1. Production app loads in mock mode and worker1.demo signs in');
     await page.goto(`${baseUrl}/login`, { waitUntil: 'load' });
     await page.getByRole('button', { name: 'Worker', exact: true }).waitFor({ state: 'visible', timeout: 20000 });
     await page.getByRole('button', { name: 'Worker', exact: true }).click();
     await page.waitForURL('**/worker', { timeout: 25000 });
     await page.getByText('KS-1042').first().waitFor({ state: 'visible', timeout: 15000 });
-    assert.ok(!page.url().endsWith('/login'), 'Should sign in with demo quick-login (no mustChangePassword for worker.demo)');
-    console.log('  ✓ worker.demo signed in and landed on /worker (seed account without forced password reset)');
+    assert.ok(!page.url().endsWith('/login'), 'Should sign in with demo quick-login (no mustChangePassword for worker1.demo)');
+    console.log('  ✓ worker1.demo signed in and landed on /worker (seed account without forced password reset)');
 
     console.log('\n▶ 2. Wait for production service worker ready + controller + cache priming');
     await page.evaluate(async () => {
