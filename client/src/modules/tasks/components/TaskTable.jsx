@@ -57,6 +57,7 @@ export default function TaskTable({ tasks, basePath, showAssignee = true, emptyM
                 </td>
                 <td>
                   <StatusBadge value={task.status} />
+                  {task.currentStage?.label && <p className="mt-1 text-[11px] text-slate-500">Stage: {task.currentStage.label}</p>}
                 </td>
                 <td>
                   <span className="text-xs text-slate-600">{formatDay(task.deadline)}</span>

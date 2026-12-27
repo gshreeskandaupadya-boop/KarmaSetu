@@ -1,5 +1,9 @@
+const mongoose = require('mongoose');
 const Task = require('../models/Task');
 const Evidence = require('../models/Evidence');
+const Issue = require('../models/Issue');
+const CorrectiveAction = require('../models/CorrectiveAction');
+const { closeConditions } = require('../services/taskClosure');
 const User = require('../models/User');
 const Scheme = require('../models/Scheme');
 const WorkflowDefinition = require('../models/WorkflowDefinition');
@@ -7,6 +11,7 @@ const TaskComment = require('../models/TaskComment');
 const { ok, created, fail, asyncHandler } = require('../utils/response');
 const { logAudit } = require('../utils/audit');
 const { taskScopeFilter, canAccessTask, sameJurisdiction, schemeIds } = require('../middleware/scope');
+const { startTaskWork, assignTask, findTaskByRef } = require('../services/taskLifecycle');
 const { resolveTransition } = require('../services/workflowEngine');
 const { notifyUser } = require('../services/notificationService');
 
@@ -46,9 +51,14 @@ const createTask = asyncHandler(async (req, res) => {
   if (!worksite || worksite.lng === undefined || worksite.lng === null || worksite.lng === '') {
     errors.push({ field: 'worksite.lng', message: 'Worksite longitude is required' });
   }
+  if (schemeId && !mongoose.isValidObjectId(schemeId)) errors.push({ field: 'scheme', message: 'Select a scheme from the list' });
   if (!assignedTo) errors.push({ field: 'assignedTo', message: 'Assignee is required' });
+  else if (!mongoose.isValidObjectId(assignedTo)) errors.push({ field: 'assignedTo', message: 'Select a supervisor or worker from the list' });
   if (priority && !PRIORITIES.includes(priority)) {
     errors.push({ field: 'priority', message: `Priority must be one of ${PRIORITIES.join(', ')}` });
+  }
+  if (deadline !== undefined && deadline !== null && deadline !== '' && Number.isNaN(new Date(deadline).getTime())) {
+    errors.push({ field: 'deadline', message: 'Deadline must be a valid date' });
   }
   if (errors.length) return fail(res, 422, 'Please correct the highlighted fields', errors);
 
@@ -139,10 +149,77 @@ const createTask = asyncHandler(async (req, res) => {
   return created(res, full, 'Task created');
 });
 
+/** Escape user text so it is matched literally inside a regular expression. */
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Text search for the task list. Matches the title (contains, case-insensitive)
+ * or an exact stored external reference (NMMS, e-Shram, MIS; case-insensitive).
+ * Returns null when there is no search text. The result is meant to be combined
+ * with the caller's scope filter via $and, never merged over it.
+ */
+function buildTaskTextFilter(q) {
+  const text = String(q ?? '').trim().slice(0, 100);
+  if (!text) return null;
+  const exact = new RegExp(`^${escapeRegex(text)}$`, 'i');
+  return {
+    $or: [
+      { title: { $regex: escapeRegex(text), $options: 'i' } },
+      { 'externalRefs.nmmsRef': exact },
+      { 'externalRefs.eShramRef': exact },
+      { 'externalRefs.misRef': exact },
+    ],
+  };
+}
+
+// Tasks without a deadline sort after every dated task when ordering by deadline (urgency).
+const FAR_FUTURE = new Date('9999-12-31T00:00:00.000Z');
+const TASK_POPULATE_PATHS = [
+  { path: 'scheme', select: 'code name' },
+  { path: 'assignedTo', select: 'name role jurisdiction' },
+  { path: 'assignedBy', select: 'name role' },
+  { path: 'assignmentHistory.assignedTo', select: 'name role' },
+  { path: 'assignmentHistory.assignedBy', select: 'name role' },
+];
+
+function toObjectId(value) {
+  return value instanceof mongoose.Types.ObjectId ? value : new mongoose.Types.ObjectId(String(value));
+}
+
+/** Deadline-ordered page with undated tasks last. Aggregation does not cast filters, so IDs are cast here. */
+async function findTasksByDeadline(filter, direction, page, limit) {
+  const match = { ...filter };
+  for (const key of ['scheme', 'assignedTo']) {
+    if (match[key] === undefined) continue;
+    // Scope filters use { $in: [...] }; query filters use a single ID string.
+    const value = match[key];
+    if (value && typeof value === 'object' && Array.isArray(value.$in)) {
+      match[key] = { ...value, $in: value.$in.map(toObjectId) };
+    } else {
+      match[key] = toObjectId(value);
+    }
+  }
+  const rows = await Task.aggregate([
+    { $match: match },
+    { $addFields: { _sortDeadline: { $ifNull: ['$deadline', FAR_FUTURE] } } },
+    { $sort: { _sortDeadline: direction, _id: direction } },
+    { $skip: (page - 1) * limit },
+    { $limit: limit },
+    { $project: { _sortDeadline: 0 } },
+  ]);
+  return Task.populate(rows, TASK_POPULATE_PATHS);
+}
+
 /** GET /api/tasks — scoped, searchable and paginated task list. */
 const listTasks = asyncHandler(async (req, res) => {
   const { scheme, status, priority, q, assignedTo, sortBy, sortOrder } = req.query;
-  const filter = taskScopeFilter(req.user);
+  const filter = req.user.role === 'Supervisor'
+    ? scopeFilter(req.user)
+    : taskScopeFilter(req.user);
+  if (scheme && !mongoose.isValidObjectId(scheme)) return fail(res, 422, 'Unknown scheme filter');
+  if (assignedTo && !mongoose.isValidObjectId(assignedTo)) return fail(res, 422, 'Unknown assignee filter');
   if (scheme) {
     const allowed = schemeIds(req.user).map(String);
     if (req.user.role !== 'Admin' && !allowed.includes(String(scheme))) return fail(res, 403, 'You are not assigned to this scheme');
@@ -157,14 +234,17 @@ const listTasks = asyncHandler(async (req, res) => {
     filter.priority = priority;
   }
   if (assignedTo && ['Admin', 'Officer'].includes(req.user.role)) filter.assignedTo = assignedTo;
-  if (q) filter.title = { $regex: String(q).trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+  const textFilter = buildTaskTextFilter(q);
+  if (textFilter) filter.$and = [...(filter.$and || []), textFilter];
   const page = Math.min(Math.max(Number.parseInt(req.query.page, 10) || 1, 1), 100000);
   const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 100);
   const allowedSorts = ['createdAt', 'deadline', 'priority', 'title'];
   const field = allowedSorts.includes(sortBy) ? sortBy : 'createdAt';
   const direction = sortOrder === 'asc' ? 1 : -1;
   const [tasks, total] = await Promise.all([
-    populateTask(Task.find(filter).sort({ [field]: direction, _id: direction }).skip((page - 1) * limit).limit(limit)).lean(),
+    field === 'deadline'
+      ? findTasksByDeadline(filter, direction, page, limit)
+      : populateTask(Task.find(filter).sort({ [field]: direction, _id: direction }).skip((page - 1) * limit).limit(limit)).lean(),
     Task.countDocuments(filter),
   ]);
   return ok(res, { items: tasks, pagination: { page, limit, total, pages: Math.ceil(total / limit) } }, 'Tasks');
@@ -172,7 +252,9 @@ const listTasks = asyncHandler(async (req, res) => {
 
 /** GET /api/tasks/:id — detail + evidence, scoped by role/jurisdiction. */
 const getTask = asyncHandler(async (req, res) => {
-  const task = await populateTask(Task.findById(req.params.id)).lean();
+  const found = await findTaskByRef(req.params.id);
+  if (!found) return fail(res, 404, 'Task not found');
+  const task = await populateTask(Task.findById(found._id)).lean();
   if (!task) return fail(res, 404, 'Task not found');
   if (!canAccessTask(req.user, task)) return fail(res, 403, 'This task is outside your scope');
 
@@ -185,7 +267,24 @@ const getTask = asyncHandler(async (req, res) => {
     ? await WorkflowDefinition.findOne({ _id: task.workflow, version: task.workflowVersion }).populate('scheme', 'code name').lean()
     : null;
 
-  return ok(res, { task, evidence, comments, workflow }, 'Task detail');
+  // Contract §4 bundle: issues, grievances, corrective actions, escalations and the closing checklist.
+  const issues = await Issue.find({ task: task._id }).sort({ createdAt: 1 }).lean();
+  const correctiveActions = issues.length
+    ? await CorrectiveAction.find({ issue: { $in: issues.map((issue) => issue._id) } }).sort({ createdAt: 1 }).lean()
+    : [];
+  const closing = await closeConditions(task);
+
+  return ok(res, {
+    task,
+    evidence,
+    comments,
+    workflow,
+    issues,
+    grievances: issues.filter((issue) => issue.type === 'grievance'),
+    correctiveActions,
+    escalations: issues.filter((issue) => issue.escalatedAt),
+    closing,
+  }, 'Task detail');
 });
 
 /** PATCH /api/tasks/:id — edit permitted task details or reassign before work starts. */
@@ -309,6 +408,9 @@ const advanceTask = asyncHandler(async (req, res) => {
     const workflow = task.workflow ? await WorkflowDefinition.findById(task.workflow).lean() : null;
     if (!workflow || Number(workflow.version) !== Number(task.workflowVersion)) return fail(res, 409, 'The task workflow version is unavailable');
     const { stage } = await resolveTransition(task, { to: to.trim(), role: req.user.role, note });
+    // Closing has its own rules (open issues, verified corrections, a remark). It must
+    // go through POST /tasks/:id/close, which checks them, never through a stage advance.
+    if (stage.key === 'complete') return fail(res, 409, 'Close the task with POST /tasks/:id/close, which checks the closure conditions');
     const previousStage = task.currentStage?.key || '';
     task.currentStage = { key: stage.key, label: stage.label };
     if (stage.key === 'complete') task.status = 'closed';
@@ -328,27 +430,41 @@ const updateStatus = asyncHandler(async (req, res) => {
   if (status !== 'in_progress') {
     return fail(res, 422, 'Task state changes must follow the active workflow; this endpoint only starts assigned work');
   }
-  const task = await Task.findById(req.params.id);
+  const task = await findTaskByRef(req.params.id);
   if (!task) return fail(res, 404, 'Task not found');
   if (!canAccessTask(req.user, task)) return fail(res, 403, 'This task is outside your scope');
-  if (['Supervisor', 'Worker'].includes(req.user.role) && String(task.assignedTo) !== String(req.user._id)) {
-    return fail(res, 403, 'Only the assigned supervisor can start this task');
-  }
-  if (task.status !== 'assigned') return fail(res, 422, 'Only an assigned task can be started');
-
   try {
-    const workflow = task.workflow ? await WorkflowDefinition.findById(task.workflow).lean() : null;
-    if (!workflow || workflow.version !== task.workflowVersion) return fail(res, 409, 'The task workflow version is unavailable');
-    const firstStage = workflow.stages.find((stage) => stage.key === task.currentStage?.key);
-    const nextStage = workflow.stages.slice().sort((a, b) => a.order - b.order).find((stage) => stage.order > (firstStage?.order ?? -1));
-    if (!nextStage) return fail(res, 422, 'No start-work transition is configured');
-    const { stage } = await resolveTransition(task, { to: nextStage.key, role: req.user.role, note });
-    const previous = task.status;
-    task.status = 'in_progress';
-    task.currentStage = { key: stage.key, label: stage.label };
-    task.statusHistory.push({ status: 'in_progress', stageKey: stage.key, by: req.user._id, note: String(note).slice(0, 300) || 'Work started' });
-    await task.save();
-    await logAudit('task.status.update', 'Task', task._id, { from: previous, to: task.status, stage: stage.key }, req.user);
+    await startTaskWork(task, req.user, note);
+    const full = await populateTask(Task.findById(task._id));
+    return ok(res, full, 'Task started');
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    throw err;
+  }
+});
+
+/** POST /api/tasks/:id/assign — contract §3 (`:ref` is the task code). Officer or Admin. */
+const assignTaskByRef = asyncHandler(async (req, res) => {
+  const task = await findTaskByRef(req.params.id);
+  if (!task) return fail(res, 404, 'Task not found');
+  if (!canAccessTask(req.user, task)) return fail(res, 403, 'This task is outside your scope');
+  try {
+    await assignTask(task, req.user, req.body?.workerId, req.body?.note);
+    const full = await populateTask(Task.findById(task._id));
+    return ok(res, full, 'Task assigned');
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    throw err;
+  }
+});
+
+/** POST /api/tasks/:id/start — contract §3 (`:ref` is the task code). Assigned user only. */
+const startTaskByRef = asyncHandler(async (req, res) => {
+  const task = await findTaskByRef(req.params.id);
+  if (!task) return fail(res, 404, 'Task not found');
+  if (!canAccessTask(req.user, task)) return fail(res, 403, 'This task is outside your scope');
+  try {
+    await startTaskWork(task, req.user, req.body?.note || '');
     const full = await populateTask(Task.findById(task._id));
     return ok(res, full, 'Task started');
   } catch (err) {
@@ -360,13 +476,12 @@ const updateStatus = asyncHandler(async (req, res) => {
 /** GET /api/tasks/meta/options — form support: schemes + assignable supervisors. */
 const getFormOptions = asyncHandler(async (req, res) => {
   const schemeFilter = { isActive: true };
-  if (req.user.role !== 'Admin') {
-    const ids = schemeIds(req.user);
-    schemeFilter._id = { $in: ids };
-  }
+  const visibleSchemeIds = req.user.role === 'Admin' ? null : schemeIds(req.user).map(String);
+  if (visibleSchemeIds) schemeFilter._id = { $in: visibleSchemeIds };
 
   const userFilter = { isActive: true, role: { $in: ['Supervisor', 'Worker'] } };
-  if (req.user.role !== 'Admin') {
+  if (visibleSchemeIds) {
+    userFilter.schemes = { $in: visibleSchemeIds };
     const own = req.user.jurisdiction || {};
     if (own.district) userFilter['jurisdiction.district'] = own.district;
     if (own.block) userFilter['jurisdiction.block'] = own.block;
@@ -387,7 +502,7 @@ const getFormOptions = asyncHandler(async (req, res) => {
         name: u.name,
         role: u.role,
         jurisdiction: u.jurisdiction || {},
-        schemeIds: (u.schemes || []).map(String),
+        schemeIds: (u.schemes || []).map(String).filter((id) => !visibleSchemeIds || visibleSchemeIds.includes(id)),
       })),
     },
     'Form options'
@@ -408,4 +523,4 @@ const addTaskComment = asyncHandler(async (req, res) => {
   return created(res, populated, 'Comment added');
 });
 
-module.exports = { createTask, listTasks, getTask, updateTask, advanceTask, updateStatus, getFormOptions, addTaskComment };
+module.exports = { createTask, listTasks, getTask, updateTask, advanceTask, updateStatus, assignTaskByRef, startTaskByRef, getFormOptions, addTaskComment, buildTaskTextFilter };

@@ -26,6 +26,7 @@ export default function EvidenceUpload() {
   const [loadError, setLoadError] = useState('');
   const [offlineMode, setOfflineMode] = useState(!navigator.onLine);
   const [queuedCount, setQueuedCount] = useState(0);
+  const [failedCount, setFailedCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
 
   const [file, setFile] = useState(null);
@@ -40,14 +41,23 @@ export default function EvidenceUpload() {
 
   const rules = workflow?.evidenceRequirements || { photo: true, geoTag: true, timestamp: true, remarks: false };
 
+  const refreshQueueCounts = () => getQueuedEvidence()
+    .then((rows) => {
+      const mine = rows.filter((entry) => entry.taskId === id);
+      setQueuedCount(mine.length);
+      setFailedCount(mine.filter((entry) => entry.status === 'failed' || entry.status === 'conflict').length);
+    })
+    .catch(() => {});
+
   const syncQueue = async () => {
     if (!navigator.onLine || syncing) return;
     setSyncing(true);
     try {
       const result = await syncQueuedEvidence();
-      const remaining = (await getQueuedEvidence()).filter((entry) => entry.taskId === id);
-      setQueuedCount(remaining.length);
+      await refreshQueueCounts();
       if (result.synced) success(`${result.synced} locally queued item(s) synchronized`);
+      if (result.failed) toastError(`${result.failed} item(s) failed to upload. Retry when the connection is back.`);
+      if (result.conflicts) toastError(`${result.conflicts} item(s) were refused by the server and kept for review.`);
     } catch (err) { toastError(err.message || 'Could not synchronize queued evidence'); }
     finally { setSyncing(false); }
   };
@@ -56,10 +66,9 @@ export default function EvidenceUpload() {
     const update = () => setOfflineMode(!navigator.onLine);
     window.addEventListener('online', update);
     window.addEventListener('offline', update);
-    const refreshQueue = () => getQueuedEvidence().then((rows) => setQueuedCount(rows.filter((entry) => entry.taskId === id).length)).catch(() => {});
-    refreshQueue();
-    window.addEventListener('karmasetu:offline-sync-complete', refreshQueue);
-    return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); window.removeEventListener('karmasetu:offline-sync-complete', refreshQueue); };
+    refreshQueueCounts();
+    window.addEventListener('karmasetu:offline-sync-complete', refreshQueueCounts);
+    return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); window.removeEventListener('karmasetu:offline-sync-complete', refreshQueueCounts); };
   }, [id]);
 
   useEffect(() => {
@@ -189,7 +198,7 @@ export default function EvidenceUpload() {
     if (!navigator.onLine || offlineMode) {
       try {
         const queued = await queueEvidence({ taskId: id, photo: file || null, lat: coords.lat, lng: coords.lng, capturedAt, remarks: remarks.trim(), geoSource });
-        setQueuedCount((count) => count + 1);
+        await refreshQueueCounts();
         success('Saved on this device only; not yet accepted by the server');
         setFieldErrors({});
         setSubmitting(false);
@@ -202,16 +211,16 @@ export default function EvidenceUpload() {
       }
     }
     try {
+      // Contract POST /tasks/:ref/evidence: photos, remark, location (JSON), phase.
       const formData = new FormData();
       if (file) formData.append('photo', file);
-      formData.append('taskId', id);
-      formData.append('lat', coords.lat);
-      formData.append('lng', coords.lng);
+      formData.append('remark', remarks.trim());
+      formData.append('location', JSON.stringify({ lat: Number(coords.lat), lng: Number(coords.lng) }));
+      formData.append('phase', 'initial');
       formData.append('capturedAt', capturedAt);
-      formData.append('remarks', remarks.trim());
       formData.append('geoSource', geoSource);
 
-      await api.post('/evidence', formData, {
+      await api.post(`/tasks/${id}/evidence`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 30000,
       });
@@ -219,12 +228,13 @@ export default function EvidenceUpload() {
       success('Evidence submitted — the officer can now review it');
       navigate(`${basePath}/${id}`);
     } catch (err) {
-      if (!navigator.onLine && file) {
+      const networkLoss = !navigator.onLine || !err.status || err.status === 503;
+      if (networkLoss) {
         try {
           await queueEvidence({ taskId: id, photo: file, lat: coords.lat, lng: coords.lng, capturedAt, remarks: remarks.trim(), geoSource });
-          setQueuedCount((count) => count + 1);
+          await refreshQueueCounts();
           setOfflineMode(true);
-          success('Connection lost. Evidence saved locally; it has not reached the server yet.');
+          success('Upload failed on the connection. Evidence saved locally; it has not reached the server yet.');
           return;
         } catch (queueError) { toastError(queueError.message); }
       }
@@ -302,7 +312,7 @@ export default function EvidenceUpload() {
         {' · '}max {limits.maxMb} MB
       </div>
 
-      {(offlineMode || queuedCount > 0) && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"><div><strong>{offlineMode ? 'Offline capture mode' : 'Pending synchronization'}</strong><p className="text-xs">{queuedCount} item(s) stored on this device. Locally queued evidence is not server-accepted until sync succeeds.</p></div>{navigator.onLine && queuedCount > 0 && <button type="button" className="btn-secondary" disabled={syncing} onClick={syncQueue}>{syncing ? 'Syncing…' : 'Synchronize now'}</button>}</div>}
+      {(offlineMode || queuedCount > 0) && <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"><div><strong>{failedCount > 0 ? 'Upload failed, saved on this device' : offlineMode ? 'Offline capture mode' : 'Pending synchronization'}</strong><p className="text-xs">{queuedCount} item(s) stored on this device{failedCount > 0 ? `, ${failedCount} need a retry` : ''}. Locally queued evidence is not server-accepted until sync succeeds.</p></div>{queuedCount > 0 && <button type="button" className="btn-secondary min-h-[48px]" disabled={syncing || !navigator.onLine} onClick={syncQueue}>{syncing ? 'Syncing…' : failedCount > 0 ? 'Retry upload' : 'Synchronize now'}</button>}</div>}
 
       <form className="mt-5 space-y-5" onSubmit={handleSubmit} noValidate>
         <section className="card">
@@ -429,9 +439,9 @@ export default function EvidenceUpload() {
           <button
             type="submit"
             className="btn-primary"
-            disabled={submitting || alreadySubmitted || notStarted || queuedCount > 0}
+            disabled={submitting || alreadySubmitted || notStarted}
           >
-            {queuedCount > 0 ? 'Evidence queued on this device' : submitting ? 'Submitting evidence…' : 'Submit evidence'}
+            {submitting ? 'Submitting evidence…' : 'Submit evidence'}
           </button>
           <Link to={`/supervisor/${id}`} className="btn-secondary">
             Cancel

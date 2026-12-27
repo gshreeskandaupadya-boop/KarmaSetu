@@ -1,0 +1,5 @@
+{
+  "name": "KarmaSetu",
+  "description": "Role-based digital workflow and accountability app for village development works: work order to verified closure with SHA-256 audit history (mock-first frontend demo).",
+  "requestFramePermissions": []
+}

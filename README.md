@@ -1,73 +1,71 @@
 # KarmaSetu
 
-**A configurable cross-scheme digital workflow and accountability layer for rural development programmes.** KarmaSetu is designed to sit above existing authoritative government systems; it does not replace them or claim live connections to NMMS, e-Shram, or scheme MIS. External IDs are stored as references only.
+KarmaSetu is a role-based digital workflow and accountability app for village development works: work order → field evidence → supervisor review → correction loop → verified closure → read-only closure record with tamper-evident SHA-256 audit history.
 
-> This repository contains an integrated implementation increment based on the approved audit/plan. It is **not yet final-acceptance verified**: MongoDB is unavailable in the current sandbox, so database-backed lifecycle, API authorization, offline browser, and full E2E tests remain blocked. Do not treat unexecuted features as verified.
+> College project demo · sample data · not a government portal
 
-## Stack
+## Quick start (mock mode — no MongoDB or backend server needed)
 
-- Client: React 18, Vite, Tailwind CSS, React Router, Axios.
-- API: Node.js, Express, Mongoose, MongoDB, JWT, bcrypt, Multer.
-- File capture: local development storage behind authenticated API access; no public evidence directory serving.
-- Offline capture: IndexedDB task cache/evidence queue; local queue is distinct from server acceptance.
-- Testing: Node built-in test runner for unit and MongoDB-backed integration tests. Browser E2E/offline automation remains absent.
-
-## Quick start
-
-Prerequisites: Node.js 20+, npm, and MongoDB. For the repeatable demo, use the separate `karmasetu_demo` database and synthetic fixtures only. The seeder requires a database name ending in `_demo`, a 12–128 character `DEMO_PASSWORD`, and an entirely empty database; it refuses any non-empty database and never clears data/audit history.
+**Requirements:** Node.js 20.19+ and npm.
 
 ```bash
-npm run install:all
-cp .env.demo.example .env
-# Replace JWT_SECRET, RATE_LIMIT_HMAC_SECRET, and DEMO_PASSWORD with unique local-only values.
-npm run seed
+npm install
 npm run dev
 ```
 
-Client defaults to `http://localhost:5173`; API defaults to `http://localhost:5000/api`. `.env` is ignored by Git. Never commit secrets or uploaded evidence. The seed contains Admin, Officer, Supervisor, and Worker accounts, synthetic workflow records, issues, and a pending corrective action. All demo accounts use the local `DEMO_PASSWORD`.
+Open **http://localhost:5173**. By default `VITE_API_MODE=mock` (in `.env`), so all APIs run locally in the browser using IndexedDB, seeded with realistic tasks (`KS-1042` in progress, `KS-1043`/`KS-1040` awaiting review, `KS-1031` in correction, `KS-1054` in verification with `CA-75`, `KS-1028`/`KS-1029` closed, `GR-101` grievance, etc.).
 
-Quality gates:
+### One-click demo accounts
+
+Click **Admin**, **Officer**, **Supervisor** or **Worker** on the login page (mock mode only), or type credentials with password `Demo@12345`:
+
+| Quick-login | Username | Role & landing page | Demo identity |
+| --- | --- | --- | --- |
+| Admin | `admin.demo` | Admin → `/admin/overview` | Arjun Deshmukh |
+| Officer | `officer.demo` | Officer → `/officer` | Priya Sharma |
+| Supervisor | `supervisor.demo` | Supervisor → `/supervisor` | Ravi Kumar (3 villages) |
+| Worker | `worker.demo` | Worker → `/worker` | Meena Devi (Rampur) |
+
+Also seeded: `worker.suresh` (locked), `worker.anil` (deactivated), `worker.kavita`, `worker.ram` and `supervisor.vikram` (`Demo@12345`).
+
+## Role overview
+
+- **Admin:** Overview KPIs and audit status, **Users & roles** (create user → one-time temporary password banner shown once, Edit, Unlock for locked accounts, Activate/Deactivate), **Schemes** (VB-G RAM G primary; JJM and SBM-G clearly labelled simulated), **Workflow builder** (Validate → Save draft → Publish new immutable version while running tasks keep their pinned workflow version), **Reports**, **Audit** (SHA-256 chain verify). Admin cannot perform Supervisor/Officer task-stage actions.
+- **Officer:** Dashboard, task list with debounced URL search (`/tasks?q=...`), create & assign tasks with open-task counts per worker and read-only workflow SLA/evidence rules, issues vs. grievances tabs, close tasks only when checklist conditions are green, read-only **Closure record** (`✓ Task closed after verified correction`) with CSV/PDF export, reports and audit.
+- **Supervisor:** Review queue and task detail (`not submittable until review`), review workflow (3 review checks, approve to verification; reject requires reason ≥3 chars, category/severity, assignee, hours deadline → creates `ISS-...` issue and `CA-...` corrective action and starts `correction` countdown), verify corrections with before/after rejected vs new photo comparison and 3 checks (`Defect fixed`, `Required evidence present`, `No other open issue`) — self-verification blocked, field team overview.
+- **Worker:** Mobile-first shell (`WorkerShell`) with `To do / Correction / Done` tabs, Start work, photo evidence rules (JPG/PNG only, ≤5 MB checked before resize, minimum photo count, required remark/device-reported location — never labelled GPS-verified, sample photos watermarked `Sample photo`), offline queue, correction screen (Rejected reason banner, Time left, Do this instruction, Add new evidence, `I cannot do this` grievance path) and Issues/Grievances in personal scope.
+- **Offline & DemoPanel:** The mock-backed pill `Demo tools` provides `Go offline` / `Go online`, `Advance 24h` (clock advance + SLA escalation), `Force next upload to fail` (one `Network lost` failure, `Retry` → `Synced` with no duplicate evidence on retry — idempotency keys) and `Reset demo data`. In **production** builds (`npm run build` + `npm run preview`), `public/sw.js` is registered (never in dev) and caches the built shell and assets so reloads and deep links work offline.
+
+## HTTP mode vs. mock mode
+
+- `VITE_API_MODE=mock` (default): `src/services/*Service.js` delegate to `src/services/mock/*` (IndexedDB, SHA-256 audit chain, mock sessions, offline queue, SLA monitor).
+- `VITE_API_MODE=http`: `*Service.js` delegate to `src/services/http/adapters.js` via `httpClient.js` (Axios with JWT Bearer token, `VITE_API_URL` base, e.g. `http://localhost:5000/api`). See **[API_CONTRACT.md](API_CONTRACT.md)** for every endpoint, method, body and error status.
+
+The legacy Express + MongoDB backend (`server/`) and earlier React client (`client/`) and reference material (`docs/`) are kept untouched in the repository. They have their own setup in `docs/PROJECT_MASTER_DOCUMENT.md`; the root `package.json` scripts below belong to the root Vite application.
+
+## Build, preview and tests
 
 ```bash
-npm --prefix server run check
-npm --prefix server test
-npm --prefix client run build
+npm run build          # vite build -> dist/
+npm run preview        # serves dist/ on http://localhost:4173 (binds 0.0.0.0; service worker active)
 ```
 
-The seeder creates synthetic demo records only on an empty database ending `_demo` and requires a local `DEMO_PASSWORD` (12–128 characters). It provisions Admin, Officer, Supervisor, and Worker accounts; never reuse the local demo password outside this isolated environment. See `docs/deployment.md`.
+Automated browser tests use `playwright-core` (no test runner needed). Each test script starts its own temporary Vite dev or preview server on a free fixed port unless `BASE_URL` is already set:
 
-## Current integrated capabilities
+```bash
+npm run test:e2e          # scripts/test-e2e.mjs — full lifecycle on a NEW task code (never closing seed KS-1042)
+npm run test:responsive   # scripts/test-responsive.mjs — 1280x800, 390x844, 768x1024 overflow/disclaimer/sheet checks
+npm run test:offline      # scripts/test-offline-prod.mjs — builds prod, tests SW offline shell, photo queue & reconnect
+npm run smoke:services    # scripts/smoke-services.mjs — service-level mock smoke suite (expects dev server on :5173)
+```
 
-- Live-user JWT/session authentication; logout, password change, Admin password reset and account activation controls.
-- Role, scheme and jurisdiction scope enforcement at query/resource access level, with an Admin-managed server-enforced resource/action permission matrix as an additional configurable layer.
-- Per-scheme versioned workflows with explicit task/issue transitions and pinned versions.
-- Task create/assign/start, task comments, filtering/pagination, cross-scheme reference storage.
-- Evidence JPG/PNG upload (5 MiB), signature header check, geolocation/manual disclosure, private authenticated preview/download.
-- Evidence validation/rejection, issue/grievance registration, configured escalation, corrective actions/evidence, verification-gated closure.
-- SHA-256 sequence/hash-link audit writer/verifier, in-app notifications, role-scoped database dashboards, CSV/PDF exports.
-- Worker portal and IndexedDB offline-tolerant evidence queue.
+Browser executable resolution for `test:e2e`, `test:responsive` and `test:offline`:
+- Set `CHROMIUM_PATH=/path/to/chromium` to point at an installed Chromium/Chrome binary, or install Playwright Chromium (`npx playwright-core install chromium`). If `/tmp/ks-browser/chromium` (sandbox bundle) is present, it is used automatically.
 
-This feature list describes implemented code, **not a claim that all features have passed integration or independent verification**. Specific gaps/status are tracked in `docs/reports/requirements-traceability-matrix.md` and `docs/reports/01-implementation-increment-report.md`.
+## Repository layout (root Vite app)
 
-## Documentation
-
-- `docs/api-reference.md` — API endpoints, roles, payloads and limitations.
-- `docs/architecture/architecture-and-phase-plan.md` and `docs/architecture/diagrams.md` — architecture and Mermaid ER/use-case/activity/sequence diagrams.
-- `docs/deployment.md` — installation, environment and production readiness checklist.
-- `docs/user-manual.md` — role workflows.
-- `docs/manual-test-checklist.md` — manual test plan (not a claim of execution).
-- `docs/reports/requirements-traceability-matrix.md` — requirement and test mapping.
-- `docs/security-audit.md`, `docs/performance-audit.md` — honest findings and unrun gates.
-- `docs/demo-script.md` — demonstration walkthrough.
-
-## Important limitations
-
-- MongoDB/API integration tests were not run in this sandbox; all 18 DB-backed tests are skipped without `KARMASETU_TEST_MONGO_URI`. Browser/E2E tests have not run. The permission matrix integration test is also unverified.
-- Audit append serialization is process-local; login-failure throttling uses MongoDB-backed buckets. Production multi-instance deployment still requires audit sequencing/transaction review and independent hash-head anchoring.
-- The browser holds a bearer token in localStorage; XSS risk and cookie/CSRF alternatives require security review.
-- Email delivery, external government integrations, production object storage, and an official policy engine are not configured or claimed.
-- Password reset by email, complete edit/reassignment flows, all worker issue-reporting UI, comprehensive admin settings, a complete accessibility/browser audit, and E2E regression suite remain outstanding.
-
-## Contribution and branches
-
-Work on the current Arena-managed feature branch. The session environment saves changes automatically; do not push or merge without owner direction. Keep credentials, PII, and evidence out of Git.
+- `src/App.jsx`, `src/main.jsx` — providers, router guards and role redirects; production-only SW registration.
+- `src/layouts/` — `AppShell.jsx` (Admin/Officer/Supervisor sidebar + mobile bottom nav), `WorkerShell.jsx` (mobile-first Worker shell).
+- `src/pages/`, `src/components/`, `src/contexts/` — screens, shared UI (`Modal` bottom-sheet below 768px, `ConfirmDialog`, `EvidenceGallery`, `StageStepper`, `Timeline`, `ForbiddenView` 403), and Toast/Lang/Data/Auth contexts.
+- `src/services/` — `*Service.js` facades switching on `IS_MOCK`, `mock/` IndexedDB engine, `http/adapters.js` REST adapter, `shared/` formatters, rules and PDF/CSV builders.
+- `src/i18n.js` — English and Hindi (`HI`) strings; `public/sw.js` — offline app-shell caching.

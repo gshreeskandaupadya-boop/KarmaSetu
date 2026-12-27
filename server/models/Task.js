@@ -1,6 +1,11 @@
+const crypto = require('node:crypto');
 const mongoose = require('mongoose');
 
 const { Schema } = mongoose;
+const Counter = require('./Counter');
+
+/** Human task reference used by the contract (`:ref`), e.g. KS-1042. */
+const TASK_CODE_BASE = 1000;
 
 /**
  * Task lifecycle statuses. The first three preserve Phase I behaviour;
@@ -23,6 +28,7 @@ const worksiteSchema = new Schema(
 
 const taskSchema = new Schema(
   {
+    code: { type: String, trim: true, unique: true, sparse: true, index: true },
     title: { type: String, required: true, trim: true },
     description: { type: String, trim: true, default: '' },
     scheme: { type: Schema.Types.ObjectId, ref: 'Scheme', required: true, index: true },
@@ -51,11 +57,29 @@ const taskSchema = new Schema(
     // Later workflow edits never retroactively change in-flight tasks (M3).
     workflow: { type: Schema.Types.ObjectId, ref: 'WorkflowDefinition' },
     workflowVersion: { type: Number, default: 1 },
+    // Unguessable per-task token for the public QR status page
+    // (/track/:token). View-only; exposes no personal data. Sparse so any
+    // pre-existing rows simply have no public link until backfilled.
+    publicToken: {
+      type: String,
+      trim: true,
+      unique: true,
+      sparse: true,
+      index: true,
+      default: () => crypto.randomBytes(18).toString('hex'),
+    },
     // Simulated cross-scheme references only — no live NMMS / e-Shram calls.
     externalRefs: {
       nmmsRef: { type: String, trim: true, default: '' },
       eShramRef: { type: String, trim: true, default: '' },
       misRef: { type: String, trim: true, default: '' },
+    },
+    // Set by review approval or by a verified correction; required before closure.
+    verificationPassed: { type: Boolean, default: false },
+    closure: {
+      remark: { type: String, trim: true, maxlength: 1000, default: '' },
+      closedAt: { type: Date, default: null },
+      closedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     },
     assignmentHistory: {
       type: [
@@ -97,7 +121,13 @@ taskSchema.index({ 'externalRefs.nmmsRef': 1 });
 taskSchema.index({ 'externalRefs.eShramRef': 1 });
 taskSchema.index({ 'externalRefs.misRef': 1 });
 
+// Assign the next KS-#### code atomically when a task is first saved.
+taskSchema.pre('validate', async function assignTaskCode() {
+  if (this.isNew && !this.code) this.code = `KS-${TASK_CODE_BASE + (await Counter.next('task-code'))}`;
+});
+
 taskSchema.statics.TASK_STATUS = TASK_STATUS;
 taskSchema.statics.PRIORITIES = PRIORITIES;
+taskSchema.statics.TASK_CODE_BASE = TASK_CODE_BASE;
 
 module.exports = mongoose.model('Task', taskSchema);

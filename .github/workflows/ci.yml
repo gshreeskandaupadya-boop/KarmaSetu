@@ -32,6 +32,10 @@ jobs:
             server/package-lock.json
             client/package-lock.json
       - run: npm ci
+      - name: Build root Vite app
+        run: npm run build
+      - name: Root unit tests (account rules & Vercel config)
+        run: npm run test:account-rules && npm run test:config
       - run: npm --prefix server ci
       - run: npm --prefix client ci
       - run: npm --prefix server run check
@@ -79,6 +83,8 @@ jobs:
           path: server-test.log
           if-no-files-found: ignore
       - run: npm --prefix client run build
+      - name: Client unit tests (offline sync)
+        run: npm --prefix client run test:unit
       - name: Run permission matrix browser tests
         run: |
           set +e

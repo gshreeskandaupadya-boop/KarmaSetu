@@ -12,18 +12,18 @@ const DEFAULT_GRANTS = {
   Admin: Object.fromEntries(RESOURCES.map((resource) => [resource, ACTIONS])),
   Officer: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read'],
-    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
-    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
+    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update', 'create'], reports: ['read'],
+    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'], correctiveActions: ['read'], audit: ['read'],
   },
   Supervisor: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
-    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
-    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'],
+    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update', 'create'], reports: ['read'],
+    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'], correctiveActions: ['read'],
   },
   Worker: {
     auth: ['read', 'create', 'update'], dashboard: ['read'], evidence: ['read', 'create'],
-    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update'], reports: ['read'],
-    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read']
+    issues: ['read', 'create'], me: ['read', 'update', 'create'], notifications: ['read', 'update', 'create'], reports: ['read'],
+    schemes: ['read'], tasks: ['read', 'create', 'update'], users: ['read', 'update'], workflows: ['read'], correctiveActions: ['read'],
   },
 };
 
@@ -44,7 +44,10 @@ function defaultMatrix() {
 // /villages is the allowed-village list used by task and user forms, so it
 // follows the schemes grant (read for every role) and needs no new matrix entry.
 // /photos serves evidence photos, so it follows the evidence grant (scope is checked per photo).
-const RESOURCE_ALIASES = { villages: 'schemes', photos: 'evidence' };
+// /grievances are issues of type grievance, so they follow the issues grant.
+// drafts are private to each user (same grant as the profile page); sync queue follows evidence submission;
+// demo tools are Admin tooling, governed by the Admin-only permissions resource (present in every stored matrix).
+const RESOURCE_ALIASES = { villages: 'schemes', photos: 'evidence', grievances: 'issues', escalations: 'issues', 'corrective-actions': 'correctiveActions', drafts: 'me', sync: 'evidence', demo: 'permissions' };
 
 function permissionTarget(pathname, method) {
   const segments = String(pathname || '').split('/').filter(Boolean);

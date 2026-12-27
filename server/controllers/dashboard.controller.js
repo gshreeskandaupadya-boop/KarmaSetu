@@ -43,7 +43,11 @@ const summary = asyncHandler(async (req, res) => {
     issueCounts,
     byScheme,
   };
-  if (req.user.role === 'Admin') result.totalUsers = await User.countDocuments({ isActive: true });
+  result.totals.openTasks = Math.max(0, totalTasks - (taskCounts.closed || 0) - (taskCounts.validated || 0));
+  if (req.user.role === 'Admin') {
+    result.totalUsers = await User.countDocuments({ isActive: true });
+    result.totalSchemes = schemes.length;
+  }
   return ok(res, result, 'Dashboard summary');
 });
 

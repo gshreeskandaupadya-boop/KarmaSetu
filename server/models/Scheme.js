@@ -6,7 +6,7 @@ const SCHEME_CODES = ['VBGRAMG', 'JJM', 'SBMG'];
 
 const schemeSchema = new Schema(
   {
-    code: { type: String, enum: SCHEME_CODES, required: true, unique: true, index: true },
+    code: { type: String, required: true, unique: true, index: true, uppercase: true, trim: true, match: /^[A-Z0-9_-]{2,20}$/ },
     name: { type: String, required: true, trim: true },
     description: { type: String, trim: true, default: '' },
     isActive: { type: Boolean, default: true },

@@ -2,8 +2,15 @@ import WorkflowAdmin from './pages/WorkflowAdmin';
 import UserAdmin from './pages/UserAdmin';
 import SchemeAdmin from './pages/SchemeAdmin';
 import PermissionMatrixAdmin from './pages/PermissionMatrixAdmin';
+import Dashboard from '../audit/pages/Dashboard';
 
 const routes = [
+  {
+    path: '/admin/dashboard',
+    element: <Dashboard />,
+    roles: ['Admin'],
+    nav: { label: 'Dashboard' },
+  },
   {
     path: '/admin/schemes',
     element: <SchemeAdmin />,

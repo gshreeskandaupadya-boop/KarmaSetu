@@ -11,10 +11,11 @@ const { isLocked } = require('../config/lockout');
  */
 
 const ACCOUNT_LANGUAGES = ['en', 'kn', 'hi'];
-const SELF_SERVICE_FIELDS = ['phone', 'language'];
+const SELF_SERVICE_FIELDS = ['name', 'email', 'phone', 'photo', 'avatarUrl', 'language'];
 const ADMIN_ONLY_FIELDS = [
-  'role', 'villages', 'scope', 'scopeLabel', 'name', 'username', 'employeeId',
-  'isActive', 'status', 'statusLabel', 'mustChangePassword', 'id',
+  'role', 'villages', 'scope', 'scopeLabel', 'username', 'employeeId',
+  'isActive', 'status', 'statusLabel', 'mustChangePassword',
+  'reportsTo', 'reportsToName', 'reportsToRole', 'id',
 ];
 
 function normalizePhone(raw) {
@@ -34,6 +35,22 @@ function validateAccountPatch(patch = {}) {
   const clean = {};
   const fieldErrors = {};
 
+  if ('name' in input) {
+    const val = String(input.name || '').trim();
+    if (val.length < 2) {
+      fieldErrors.name = 'Full name must be at least 2 characters';
+    } else {
+      clean.name = val;
+    }
+  }
+  if ('email' in input) {
+    const val = String(input.email || '').trim().toLowerCase();
+    if (val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+      fieldErrors.email = 'Enter a valid email address';
+    } else {
+      clean.email = val;
+    }
+  }
   if ('phone' in input) {
     const normalized = normalizePhone(input.phone);
     if (normalized === null) {
@@ -41,6 +58,11 @@ function validateAccountPatch(patch = {}) {
     } else {
       clean.phone = normalized;
     }
+  }
+  if ('photo' in input || 'avatarUrl' in input) {
+    const photoVal = String(input.photo || input.avatarUrl || '').trim();
+    clean.photo = photoVal;
+    clean.avatarUrl = photoVal;
   }
   if ('language' in input) {
     if (!ACCOUNT_LANGUAGES.includes(input.language)) {
@@ -56,7 +78,7 @@ function validateAccountPatch(patch = {}) {
   for (const key of unknown) fieldErrors[key] = `Unknown account field: ${key}`;
 
   if (!privileged.length && !Object.keys(clean).length && !Object.keys(fieldErrors).length) {
-    fieldErrors.form = 'Nothing to update — change your phone number or language.';
+    fieldErrors.form = 'Nothing to update — change your name, email, phone, photo or language.';
   }
 
   return { clean, fieldErrors, privileged };
@@ -110,20 +132,25 @@ function accountShape(user = {}) {
   const { status, statusLabel } = accountStatus(user);
   return {
     id: String(user._id || user.id || ''),
-    name: user.name,
+    name: user.name || '',
     username: user.employeeId || user.email,
     employeeId: user.employeeId || '',
-    email: user.email,
+    email: user.email || '',
+    photo: user.photo || user.avatarUrl || '',
+    avatarUrl: user.avatarUrl || user.photo || '',
     role: user.role,
     villages: Array.isArray(user.villages) ? [...user.villages] : [],
     scopeLabel: scopeLabelFor(user),
     jurisdiction: user.jurisdiction || {},
+    reportsTo: user.reportsTo || '',
+    reportsToName: user.reportsToName || '',
+    reportsToRole: user.reportsToRole || '',
     phone: user.phone || '',
     language: ACCOUNT_LANGUAGES.includes(user.language) ? user.language : 'en',
     isActive: user.isActive !== false,
     status,
     statusLabel,
-    mustChangePassword: false,
+    mustChangePassword: Boolean(user.mustChangePassword),
     openTaskCount: 0,
     lastLoginAt: user.lastLoginAt || null,
     createdAt: user.createdAt || null,

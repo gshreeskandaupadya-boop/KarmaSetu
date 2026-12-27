@@ -3,7 +3,7 @@ const Scheme = require('../models/Scheme');
 const Task = require('../models/Task');
 const Issue = require('../models/Issue');
 const WorkflowDefinition = require('../models/WorkflowDefinition');
-const { ok, fail, asyncHandler } = require('../utils/response');
+const { ok, created, fail, asyncHandler } = require('../utils/response');
 const { logAudit } = require('../utils/audit');
 
 /**
@@ -80,4 +80,31 @@ const updateScheme = asyncHandler(async (req, res) => {
   return ok(res, scheme, 'Scheme updated');
 });
 
-module.exports = { listSchemes, listAllSchemes, updateScheme };
+const getSchemeByIdOrCode = asyncHandler(async (req, res) => {
+  const key = String(req.params.idOrCode || '').trim();
+  const query = mongoose.isValidObjectId(key)
+    ? { _id: key }
+    : { code: key.toUpperCase() };
+  const scheme = await Scheme.findOne(query).select('code name description isActive createdAt updatedAt').lean();
+  if (!scheme) return fail(res, 404, 'Scheme not found');
+  if (req.user.role !== 'Admin') {
+    const allowed = (req.user.schemes || []).map((s) => String(s._id || s));
+    if (!allowed.includes(String(scheme._id))) return fail(res, 403, 'You are not assigned to this scheme');
+  }
+  return ok(res, scheme, 'Scheme');
+});
+
+const createScheme = asyncHandler(async (req, res) => {
+  const code = String(req.body?.code || '').trim().toUpperCase();
+  const name = String(req.body?.name || '').trim();
+  const description = String(req.body?.description || '').trim();
+  if (!code || !/^[A-Z0-9_-]{2,20}$/.test(code)) return fail(res, 422, 'Scheme code must be 2–20 uppercase letters, digits, _ or -');
+  if (!name || name.length > 160) return fail(res, 422, 'Scheme name must contain 1–160 characters');
+  if (description.length > 1000) return fail(res, 422, 'Scheme description cannot exceed 1000 characters');
+  if (await Scheme.exists({ code })) return fail(res, 409, 'A scheme with this code already exists');
+  const scheme = await Scheme.create({ code, name, description, isActive: true });
+  await logAudit('scheme.create', 'Scheme', scheme._id, { code, name }, req.user);
+  return created(res, scheme, 'Scheme created');
+});
+
+module.exports = { listSchemes, listAllSchemes, getSchemeByIdOrCode, createScheme, updateScheme };

@@ -13,11 +13,27 @@ const stageSchema = new Schema({
 
 const evidenceRequirementsSchema = new Schema({
   photo: { type: Boolean, default: true },
+  // Builder-managed minimum photo count. When absent, `photo` decides (1 or 0).
+  minPhotos: { type: Number, min: 0, max: 10 },
   geoTag: { type: Boolean, default: true },
   timestamp: { type: Boolean, default: true },
   remarks: { type: Boolean, default: false },
   maxPhotoMb: { type: Number, default: 5, min: 1, max: 5 },
+  allowedFormats: { type: [String], default: undefined },
   allowedMimeTypes: { type: [String], default: ['image/jpeg', 'image/png'] },
+}, { _id: false });
+
+// Workflow builder configuration (contract §3). Stored with each published version so the
+// builder screen can show what is live. The task state machine still uses `stages`/`transitions`.
+const builderStageSchema = new Schema({
+  key: { type: String, required: true, trim: true },
+  label: { type: String, required: true, trim: true, maxlength: 100 },
+  slaHours: { type: Number, required: true, min: 0, max: 2000 },
+}, { _id: false });
+
+const builderSchema = new Schema({
+  stages: { type: [builderStageSchema], default: [] },
+  reviewChecklist: { type: [String], default: [] },
 }, { _id: false });
 
 const escalationRuleSchema = new Schema({
@@ -53,6 +69,7 @@ const workflowDefinitionSchema = new Schema({
   issueTransitions: { type: [issueTransitionSchema], default: [] },
   evidenceRequirements: { type: evidenceRequirementsSchema, default: () => ({}) },
   escalationRules: { type: [escalationRuleSchema], default: [] },
+  builder: { type: builderSchema, default: null },
   isActive: { type: Boolean, default: true, index: true },
   activatedAt: { type: Date, default: Date.now },
   deactivatedAt: { type: Date, default: null },

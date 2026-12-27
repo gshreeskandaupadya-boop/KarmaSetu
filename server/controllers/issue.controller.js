@@ -10,13 +10,29 @@ const { canAccessTask, taskScopeFilter, sameJurisdiction, schemeIds } = require(
 const { logAudit } = require('../utils/audit');
 const { notifyUser, notifyRoleInScope } = require('../services/notificationService');
 const { resolveNextTransition, resolveIssueTransition } = require('../services/workflowEngine');
+const { issueReference, correctiveActionCode } = require('../services/referenceCodes');
 
 function scopedTaskQuery(user) {
   return taskScopeFilter(user);
 }
 
-async function loadScopedIssue(id, user) {
-  const issue = await Issue.findById(id);
+/** Issue by contract reference (ISS-…, GR-…, or the legacy KS-…) or by record id. */
+async function findIssueByRef(ref) {
+  const value = String(ref || '').trim();
+  if (/^[a-f\d]{24}$/i.test(value)) return Issue.findById(value);
+  if (!value || value.length > 64) return null;
+  return Issue.findOne({ referenceNumber: value });
+}
+
+function parseFutureDeadline(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime()) || date.getTime() <= Date.now()) return null;
+  return date;
+}
+
+async function loadScopedIssue(ref, user) {
+  const issue = await findIssueByRef(ref);
   if (!issue) return { error: [404, 'Issue not found'] };
   const task = await Task.findById(issue.task);
   if (!task) return { error: [404, 'Issue task not found'] };
@@ -58,7 +74,9 @@ const listIssues = asyncHandler(async (req, res) => {
     if (!Issue.ISSUE_SEVERITIES.includes(req.query.severity)) return fail(res, 422, 'Unknown issue severity');
     filter.severity = req.query.severity;
   }
-  if (req.query.type) {
+  if (req.query.type === 'issue') {
+    filter.type = { $ne: 'grievance' };
+  } else if (req.query.type) {
     if (!Issue.ISSUE_TYPES.includes(req.query.type)) return fail(res, 422, 'Unknown issue category');
     filter.type = req.query.type;
   }
@@ -92,7 +110,18 @@ const getIssue = asyncHandler(async (req, res) => {
     CorrectiveAction.find({ issue: found.issue._id }).populate('assignedTo', 'name role').sort({ createdAt: -1 }).lean(),
     Issue.findById(found.issue._id).populate('routedTo', 'name role').populate('raisedBy', 'name role').lean(),
   ]);
-  return ok(res, { issue, task, correctiveActions: actions }, 'Issue detail');
+  const latest = actions[0] || null;
+  const [beforeEvidence, afterEvidence] = await Promise.all([
+    Evidence.findOne({ task: found.task._id, purpose: 'original' }).sort({ createdAt: 1 }).lean(),
+    latest?.evidence ? Evidence.findById(latest.evidence).lean() : null,
+  ]);
+  const comments = (issue.timeline || [])
+    .filter((entry) => String(entry.note || '').startsWith('Comment: '))
+    .map((entry) => ({ at: entry.at || null, by: entry.by || null, text: String(entry.note).slice('Comment: '.length) }));
+  return ok(res, {
+    issue, task, correctiveActions: actions, correctiveAction: latest, beforeEvidence, afterEvidence, comments,
+    canManage: ['Officer', 'Admin'].includes(req.user.role),
+  }, 'Issue detail');
 });
 
 const getIssueAssignees = asyncHandler(async (req, res) => {
@@ -109,7 +138,7 @@ const getIssueAssignees = asyncHandler(async (req, res) => {
   return ok(res, eligible, 'Eligible issue assignees');
 });
 
-const assignIssue = asyncHandler(async (req, res) => {
+async function applyIssueAssignment(req, res, { deadline = null, note = '' } = {}) {
   const found = await loadScopedIssue(req.params.id, req.user);
   if (found.error) return fail(res, ...found.error);
   if (!['Officer', 'Admin'].includes(req.user.role)) return fail(res, 403, 'Only an officer or administrator may assign issues');
@@ -122,7 +151,9 @@ const assignIssue = asyncHandler(async (req, res) => {
   if (String(previousRecipient || '') === String(recipient._id)) return fail(res, 409, 'Issue is already assigned to this user');
   found.issue.routedTo = recipient._id;
   found.issue.routedToRole = recipient.role;
-  found.issue.timeline.push({ status: found.issue.status, by: req.user._id, note: `Assigned to ${recipient.name}` });
+  if (deadline) found.issue.slaDueAt = deadline;
+  const assignNote = `Assigned to ${recipient.name}${deadline ? ` (due ${deadline.toISOString()})` : ''}${note ? `: ${note}` : ''}`;
+  found.issue.timeline.push({ status: found.issue.status, by: req.user._id, note: assignNote.slice(0, 1000) });
   await found.issue.save();
   await logAudit('issue.assign', 'Issue', found.issue._id, { from: previousRecipient ? String(previousRecipient) : '', to: String(recipient._id), role: recipient.role }, req.user);
   const assignmentKey = `issue-assignment:${found.issue._id}:${found.issue.updatedAt?.getTime() || Date.now()}`;
@@ -131,14 +162,28 @@ const assignIssue = asyncHandler(async (req, res) => {
     await notifyUser(previousRecipient, { type: 'issue', title: 'Issue reassigned', message: found.issue.referenceNumber || found.issue.description, entityType: 'Issue', entityId: found.issue._id, link: `/issues/${found.issue._id}`, dedupeKey: `${assignmentKey}:previous` });
   }
   return ok(res, { issue: found.issue, assignee: { _id: recipient._id, name: recipient.name, role: recipient.role } }, 'Issue assigned');
+}
+
+const assignIssue = asyncHandler((req, res) => applyIssueAssignment(req, res));
+
+/** POST /api/issues/:ref/reassign — assignee and a required future deadline (sets the issue SLA due date). */
+const reassignIssue = asyncHandler(async (req, res) => {
+  const deadline = parseFutureDeadline(req.body?.deadlineAt);
+  if (!deadline) return fail(res, 422, 'deadlineAt must be a valid future ISO timestamp');
+  const note = String(req.body?.note || '').trim().slice(0, 500);
+  return applyIssueAssignment(req, res, { deadline, note });
 });
 
 const createIssue = asyncHandler(async (req, res) => {
-  const { taskId, evidenceId, type = 'other', severity = 'medium', description, grievance = false } = req.body || {};
+  // Contract shape: { taskId, reason, category?, severity? }. The older { description, type } shape is still accepted.
+  const { taskId, evidenceId, grievance = false } = req.body || {};
+  const type = req.body?.category || req.body?.type || 'other';
+  const severity = req.body?.severity || 'medium';
+  const description = req.body?.reason ?? req.body?.description;
   if (!mongoose.isValidObjectId(taskId)) return fail(res, 422, 'A valid taskId is required');
   if (!Issue.ISSUE_TYPES.includes(grievance ? 'grievance' : type)) return fail(res, 422, 'Unknown issue category');
   if (!Issue.ISSUE_SEVERITIES.includes(severity)) return fail(res, 422, 'Unknown severity');
-  if (!String(description || '').trim()) return fail(res, 422, 'Description is required');
+  if (!String(description || '').trim()) return fail(res, 422, 'Reason is required');
   const task = await Task.findById(taskId);
   if (!task) return fail(res, 404, 'Task not found');
   if (!canAccessTask(req.user, task)) return fail(res, 403, 'This task is outside your scope');
@@ -149,7 +194,7 @@ const createIssue = asyncHandler(async (req, res) => {
   try { resolveIssueTransition(workflow, { from: 'new', to: 'open', role: req.user.role }); }
   catch (err) { if (err.status) return fail(res, err.status, err.message); throw err; }
   const rule = workflow.escalationRules?.find((item) => item.severity === severity);
-  const referenceNumber = `KS-${new Date().getUTCFullYear()}-${new mongoose.Types.ObjectId().toString().slice(-8).toUpperCase()}`;
+  const referenceNumber = await issueReference({ grievance: Boolean(grievance) });
   const issue = await Issue.create({
     task: task._id, workflow: workflow._id, workflowVersion: workflow.version, raisedBy: req.user._id, referenceNumber,
     type: grievance ? 'grievance' : type, severity,
@@ -247,7 +292,7 @@ async function createIssueRecord({ body, user }) {
   if (!workflow || Number(workflow.version) !== Number(task.workflowVersion)) throw Object.assign(new Error('The task workflow version is unavailable'), { status: 409 });
   resolveIssueTransition(workflow, { from: 'new', to: 'open', role: user.role });
   const rule = workflow.escalationRules?.find((item) => item.severity === body.severity);
-  const issue = await Issue.create({ task: task._id, workflow: workflow._id, workflowVersion: workflow.version, raisedBy: user._id, referenceNumber: `KS-${new Date().getUTCFullYear()}-${new mongoose.Types.ObjectId().toString().slice(-8).toUpperCase()}`, type: body.type, severity: body.severity, description: body.description, status: 'open', routedToRole: rule?.toRole || '', slaDueAt: rule ? new Date(Date.now() + Number(rule.afterHours) * 3600000) : undefined, timeline: [{ status: 'open', by: user._id, note: 'Created from evidence rejection' }] });
+  const issue = await Issue.create({ task: task._id, workflow: workflow._id, workflowVersion: workflow.version, raisedBy: user._id, referenceNumber: await issueReference({ grievance: body.type === 'grievance' }), type: body.type, severity: body.severity, description: body.description, status: 'open', routedToRole: rule?.toRole || '', slaDueAt: rule ? new Date(Date.now() + Number(rule.afterHours) * 3600000) : undefined, timeline: [{ status: 'open', by: user._id, note: 'Created from evidence rejection' }] });
   await logAudit('issue.create', 'Issue', issue._id, { task: String(task._id), type: issue.type, severity: issue.severity, evidence: String(body.evidenceId) }, user);
   return issue;
 }
@@ -294,7 +339,7 @@ const createCorrectiveAction = asyncHandler(async (req, res) => {
   if (deadline && Number.isNaN(deadline.getTime())) return fail(res, 422, 'Invalid corrective-action deadline');
   try { await transitionIssue(found.issue, found.task, 'corrective_action', req.user, 'Corrective action assigned'); }
   catch (err) { if (err.status) return fail(res, err.status, err.message); throw err; }
-  const action = await CorrectiveAction.create({ issue: found.issue._id, assignedTo: assignee._id, assignedBy: req.user._id, description: String(req.body.description).trim().slice(0, 2000), deadline, history: [{ status: 'pending', by: req.user._id, note: 'Corrective action assigned' }] });
+  const action = await CorrectiveAction.create({ code: await correctiveActionCode(), issue: found.issue._id, assignedTo: assignee._id, assignedBy: req.user._id, description: String(req.body.description).trim().slice(0, 2000), deadline, history: [{ status: 'assigned', by: req.user._id, note: 'Corrective action assigned' }] });
   await found.issue.save();
   await logAudit('corrective_action.assign', 'CorrectiveAction', action._id, { issue: String(found.issue._id), assignedTo: String(assignee._id) }, req.user);
   await notifyUser(assignee._id, { type: 'corrective_action', title: 'Corrective action assigned', message: action.description, entityType: 'Issue', entityId: found.issue._id, link: `/issues/${found.issue._id}`, dedupeKey: `corrective-action:${action._id}` });
@@ -305,7 +350,7 @@ const submitCorrectiveAction = asyncHandler(async (req, res) => {
   const action = await CorrectiveAction.findById(req.params.actionId);
   if (!action) return fail(res, 404, 'Corrective action not found');
   if (String(action.assignedTo) !== String(req.user._id) && req.user.role !== 'Admin') return fail(res, 403, 'Only the assigned user may submit progress');
-  if (!['pending', 'rejected'].includes(action.status)) return fail(res, 409, 'Corrective action is not accepting a submission');
+  if (!['assigned', 'rejected'].includes(action.status)) return fail(res, 409, 'Corrective action is not accepting a submission');
   const found = await loadScopedIssue(action.issue, req.user);
   if (found.error) return fail(res, ...found.error);
   action.progressNote = String(req.body?.progressNote || '').trim().slice(0, 2000);
@@ -317,7 +362,7 @@ const submitCorrectiveAction = asyncHandler(async (req, res) => {
   catch (err) { if (err.status) return fail(res, err.status, err.message); throw err; }
   const submittedAt = new Date();
   const updatedAction = await CorrectiveAction.findOneAndUpdate(
-    { _id: action._id, status: { $in: ['pending', 'rejected'] } },
+    { _id: action._id, status: { $in: ['assigned', 'rejected'] } },
     { $set: { status: 'submitted', progressNote: action.progressNote, evidence: action.evidence, submittedAt }, $push: { history: { status: 'submitted', by: req.user._id, note: action.progressNote, at: submittedAt } } },
     { new: true, runValidators: true }
   );
@@ -385,4 +430,118 @@ const getIssueSummary = asyncHandler(async (req, res) => {
   return ok(res, rows, 'Issue summary');
 });
 
-module.exports = { listIssues, getIssue, getIssueSummary, getIssueAssignees, assignIssue, createIssue, decideEvidence, flagEvidenceDiscrepancy, escalateIssue, createCorrectiveAction, submitCorrectiveAction, verifyCorrectiveAction };
+/**
+ * POST /api/issues/:id/comments — append a discussion comment to the issue
+ * timeline (status unchanged). The frontend comment box maps to this; the
+ * timeline entry keeps the current status so history stays coherent.
+ */
+const addIssueComment = asyncHandler(async (req, res) => {
+  const found = await loadScopedIssue(req.params.id, req.user);
+  if (found.error) return fail(res, ...found.error);
+  const text = String(req.body?.text || req.body?.comment || req.body?.note || '').trim();
+  if (!text || text.length > 2000) return fail(res, 422, 'Comment must contain 1–2000 characters');
+  found.issue.timeline.push({ status: found.issue.status, by: req.user._id, note: `Comment: ${text}` });
+  await found.issue.save();
+  await logAudit('issue.comment', 'Issue', found.issue._id, { task: String(found.task._id) }, req.user);
+  const recipients = new Set([String(found.issue.raisedBy || ''), String(found.issue.routedTo || ''), String(found.task.assignedTo || '')]);
+  recipients.delete('');
+  recipients.delete(String(req.user._id));
+  await Promise.all([...recipients].map((uid) => notifyUser(uid, {
+    type: 'issue', title: 'New comment on issue', message: text.slice(0, 180),
+    entityType: 'Issue', entityId: found.issue._id, link: `/issues/${found.issue._id}`,
+    dedupeKey: `issue-comment:${found.issue._id}:${found.issue.updatedAt?.getTime() || Date.now()}`,
+  })));
+  const populated = await Issue.findById(found.issue._id).populate('routedTo', 'name role').populate('raisedBy', 'name role').lean();
+  return created(res, populated, 'Comment added');
+});
+
+/**
+ * POST /api/issues/:id/resolve — close an issue once its corrective actions
+ * are verified (or when it never needed one, e.g. grievances). From the
+ * `verification` state this uses the configured workflow edge; simpler
+ * states close directly. Officer/Admin only; always audit-logged.
+ */
+const resolveIssue = asyncHandler(async (req, res) => {
+  const found = await loadScopedIssue(req.params.id, req.user);
+  if (found.error) return fail(res, ...found.error);
+  if (!['Officer', 'Admin'].includes(req.user.role)) return fail(res, 403, 'Only an officer or administrator may resolve an issue');
+  if (found.issue.status === 'closed') return fail(res, 409, 'Issue is already closed');
+  // Grievances are resolved directly by an officer; work defects need their corrective actions verified first.
+  const openActions = found.issue.type === 'grievance' ? 0 : await CorrectiveAction.countDocuments({ issue: found.issue._id, status: { $nin: ['verified'] } });
+  if (openActions) return res.status(422).json({ success: false, code: 'CA_NOT_VERIFIED', message: 'Linked corrective actions must be verified before the issue can be resolved' });
+  const note = String(req.body?.note || '').trim().slice(0, 1000);
+  if (found.issue.status === 'verification') {
+    try { await transitionIssue(found.issue, found.task, 'closed', req.user, note); }
+    catch (err) { if (err.status) return fail(res, err.status, err.message); throw err; }
+  } else {
+    found.issue.status = 'closed';
+    found.issue.timeline.push({ status: 'closed', by: req.user._id, note: note || 'Issue resolved' });
+  }
+  found.issue.closedAt = new Date();
+  found.issue.closedBy = req.user._id;
+  found.issue.verificationNote = note;
+  await found.issue.save();
+  await logAudit('issue.resolve', 'Issue', found.issue._id, { task: String(found.task._id), note }, req.user);
+  await notifyUser(found.issue.raisedBy, {
+    type: 'closure', title: 'Issue resolved', message: found.issue.referenceNumber || found.issue.description,
+    entityType: 'Issue', entityId: found.issue._id, link: `/issues/${found.issue._id}`,
+    dedupeKey: `issue-resolved:${found.issue._id}`,
+  });
+  const populated = await Issue.findById(found.issue._id).populate('routedTo', 'name role').populate('raisedBy', 'name role').lean();
+  return ok(res, populated, 'Issue resolved');
+});
+
+/** GET /api/issues/corrective-actions — scoped list across visible tasks. */
+const listCorrectiveActions = asyncHandler(async (req, res) => {
+  const taskIds = await Task.find(scopedTaskQuery(req.user)).distinct('_id');
+  const issueIds = taskIds.length ? await Issue.find({ task: { $in: taskIds } }).distinct('_id') : [];
+  const filter = { issue: { $in: issueIds } };
+  if (req.query.status) {
+    if (!CorrectiveAction.ACTION_STATUS.includes(req.query.status)) return fail(res, 422, 'Unknown corrective action status');
+    filter.status = req.query.status;
+  }
+  const issueFilter = req.query.issue || req.query.issueId;
+  if (issueFilter) {
+    if (!mongoose.isValidObjectId(issueFilter)) return fail(res, 422, 'Invalid issue id');
+    // Out-of-scope issues simply yield no rows (no existence leak).
+    if (!issueIds.map(String).includes(String(issueFilter))) return ok(res, [], 'Corrective actions');
+    filter.issue = issueFilter;
+  }
+  if (req.query.assignedTo && mongoose.isValidObjectId(req.query.assignedTo)) filter.assignedTo = req.query.assignedTo;
+  const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 100, 1), 200);
+  const rows = await CorrectiveAction.find(filter)
+    .populate('assignedTo', 'name role')
+    .populate('assignedBy', 'name role')
+    .populate('verifiedBy', 'name role')
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .lean();
+  return ok(res, rows, 'Corrective actions');
+});
+
+/** GET /api/issues/corrective-actions/:actionId — one scoped action. */
+const getCorrectiveAction = asyncHandler(async (req, res) => {
+  const ref = String(req.params.ref || req.params.actionId || '').trim();
+  const query = /^[a-f\d]{24}$/i.test(ref) ? { _id: ref } : { code: ref };
+  const action = await CorrectiveAction.findOne(query)
+    .populate('assignedTo', 'name role')
+    .populate('assignedBy', 'name role')
+    .populate('verifiedBy', 'name role')
+    .lean();
+  if (!action) return fail(res, 404, 'Corrective action not found');
+  const found = await loadScopedIssue(action.issue, req.user);
+  if (found.error) return fail(res, ...found.error);
+  return ok(res, action, 'Corrective action');
+});
+
+/** POST /api/grievances — { taskId, category?, reason }. Routes into the issue flow as a grievance (GR-…). */
+const createGrievance = asyncHandler(async (req, res, next) => {
+  const { taskId, category = '', reason = '' } = req.body || {};
+  const text = String(reason || '').trim();
+  if (text.length < 3) return fail(res, 422, 'A grievance reason of at least 3 characters is required');
+  const label = String(category || '').trim().slice(0, 80);
+  req.body = { taskId, type: 'grievance', grievance: true, severity: 'medium', description: label ? `${label}: ${text}` : text };
+  return createIssue(req, res, next);
+});
+
+module.exports = { loadScopedIssue, listIssues, getIssue, getIssueSummary, getIssueAssignees, assignIssue, reassignIssue, createGrievance, createIssue, decideEvidence, flagEvidenceDiscrepancy, escalateIssue, createCorrectiveAction, submitCorrectiveAction, verifyCorrectiveAction, addIssueComment, resolveIssue, listCorrectiveActions, getCorrectiveAction };

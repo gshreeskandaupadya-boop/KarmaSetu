@@ -13,7 +13,7 @@ const ROLE_QUERY = { supervisor: 'Supervisor', officer: 'Officer', admin: 'Admin
 const publicShape = (user, includeEmail = false, visibleSchemeIds = null) => {
   const userSchemeIds = (user.schemes || []).map((item) => String(item._id || item));
   const schemeList = visibleSchemeIds ? userSchemeIds.filter((id) => visibleSchemeIds.includes(id)) : userSchemeIds;
-  return { id: user._id, name: user.name, ...(includeEmail ? { email: user.email } : {}), role: user.role, jurisdiction: user.jurisdiction || {}, schemeIds: schemeList, isActive: user.isActive };
+  return { id: user._id, name: user.name, ...(includeEmail ? { email: user.email } : {}), role: user.role, jurisdiction: user.jurisdiction || {}, schemeIds: schemeList, isActive: user.isActive, mustChangePassword: Boolean(user.mustChangePassword), locked: isLocked(user), lockedUntil: user.lockedUntil || null };
 };
 
 const listUsers = asyncHandler(async (req, res) => {
@@ -39,7 +39,7 @@ const listUsers = asyncHandler(async (req, res) => {
   const page = Math.min(Math.max(Number.parseInt(req.query.page, 10) || 1, 1), 100000);
   const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 200);
   const [users, total] = await Promise.all([
-    User.find(filter).select('name email role jurisdiction schemes isActive createdAt').populate('schemes', 'code name').sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+    User.find(filter).select('name email role jurisdiction schemes isActive createdAt lockedUntil').populate('schemes', 'code name').sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
     User.countDocuments(filter),
   ]);
   const visibleSchemeIds = req.user.role === 'Admin' ? null : schemeIds(req.user).map(String);
@@ -85,7 +85,7 @@ const createUser = asyncHandler(async (req, res) => {
     normalizedJurisdiction[field] = value.trim();
   }
   if (role !== 'Admin' && !normalizedJurisdiction.district) return fail(res, 422, 'District jurisdiction is required for non-administrator accounts');
-  const doc = await User.create({ name: name.trim(), email: normalizedEmail, passwordHash: await bcrypt.hash(password, 12), role, schemes: activeSchemes.map((item) => item._id), jurisdiction: role === 'Admin' ? {} : normalizedJurisdiction, isActive: true });
+  const doc = await User.create({ name: name.trim(), email: normalizedEmail, passwordHash: await bcrypt.hash(password, 12), role, schemes: activeSchemes.map((item) => item._id), jurisdiction: role === 'Admin' ? {} : normalizedJurisdiction, isActive: true, mustChangePassword: true });
   // Audit a plain-data projection. A Mongoose nested subdocument carries
   // parent/document references and is not safe to recurse as a JSON payload.
   await logAudit('user.create', 'User', doc._id, { role, schemes: activeSchemes.map((item) => String(item._id)), jurisdiction: role === 'Admin' ? {} : normalizedJurisdiction }, req.user);
@@ -224,6 +224,7 @@ const resetUserPassword = asyncHandler(async (req, res) => {
   const user = await User.findById(req.params.id);
   if (!user) return fail(res, 404, 'User not found');
   user.passwordHash = await bcrypt.hash(password, 12);
+  user.mustChangePassword = true;
   await user.save();
   await Session.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
   await logAudit('user.password.reset_by_admin', 'User', user._id, {}, req.user);

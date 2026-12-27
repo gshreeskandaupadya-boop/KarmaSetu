@@ -42,6 +42,7 @@ const userSchema = new Schema(
     phone: { type: String, trim: true, maxlength: 20, default: '' },
     language: { type: String, enum: ['en', 'kn', 'hi'], default: 'en' },
     isActive: { type: Boolean, default: true },
+    mustChangePassword: { type: Boolean, default: false },
     // Per-account sign-in lockout (config/lockout.js). Reset on success and on unlock.
     failedLoginCount: { type: Number, default: 0, min: 0 },
     lockedUntil: { type: Date, default: null },
@@ -64,6 +65,7 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
     schemes: this.schemes,
     jurisdiction: this.jurisdiction,
     isActive: this.isActive,
+    mustChangePassword: Boolean(this.mustChangePassword),
   };
 };
 

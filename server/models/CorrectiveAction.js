@@ -2,7 +2,9 @@ const mongoose = require('mongoose');
 
 const { Schema } = mongoose;
 
-const ACTION_STATUS = ['pending', 'submitted', 'verified', 'rejected'];
+// `assigned` = work outstanding (contract §4 vocabulary); `rejected` = returned after
+// the old issue-level verification; `submitted` = evidence attached, awaiting verification.
+const ACTION_STATUS = ['assigned', 'submitted', 'verified', 'rejected'];
 
 /**
  * Corrective action (Module 8). One issue may have several actions over
@@ -12,11 +14,13 @@ const ACTION_STATUS = ['pending', 'submitted', 'verified', 'rejected'];
 const correctiveActionSchema = new Schema(
   {
     issue: { type: Schema.Types.ObjectId, ref: 'Issue', required: true, index: true },
+    // Contract reference CA-#### (services/referenceCodes.js). Unset on records created before this field.
+    code: { type: String, trim: true },
     assignedTo: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     assignedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     description: { type: String, required: true, trim: true },
     deadline: { type: Date, default: null },
-    status: { type: String, enum: ACTION_STATUS, default: 'pending', index: true },
+    status: { type: String, enum: ACTION_STATUS, default: 'assigned', index: true },
     progressNote: { type: String, trim: true, default: '' },
     evidence: { type: Schema.Types.ObjectId, ref: 'Evidence', default: null },
     submittedAt: { type: Date, default: null },
@@ -43,6 +47,7 @@ const correctiveActionSchema = new Schema(
 
 correctiveActionSchema.index({ issue: 1, createdAt: -1 });
 correctiveActionSchema.index({ assignedTo: 1, status: 1 });
+correctiveActionSchema.index({ code: 1 }, { unique: true, sparse: true });
 
 correctiveActionSchema.statics.ACTION_STATUS = ACTION_STATUS;
 

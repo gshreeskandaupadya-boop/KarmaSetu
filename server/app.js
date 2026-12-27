@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
+const mongoose = require('mongoose');
 const { isAllowedCorsOrigin } = require('./config/corsPolicy');
 
 const app = express();
@@ -29,16 +30,47 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.disable('x-powered-by');
 app.use((req, res, next) => {
-  res.set({
+  const headers = {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self)',
     'Cross-Origin-Resource-Policy': 'same-site',
-  });
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'",
+  };
+  if (process.env.NODE_ENV === 'production') {
+    headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+  }
+  res.set(headers);
   next();
 });
 app.use(require('./middleware/csrf').protectCookieRequests);
+
+// Lightweight per-IP general API rate limiter (zero external dependencies).
+const apiRateBuckets = new Map();
+const API_RATE_WINDOW_MS = 60_000;
+const API_RATE_MAX = Number(process.env.API_RATE_LIMIT_MAX || 300);
+app.use('/api', (req, res, next) => {
+  if (req.path === '/health') return next();
+  const now = Date.now();
+  const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
+  let bucket = apiRateBuckets.get(ip);
+  if (!bucket || now - bucket.start >= API_RATE_WINDOW_MS) {
+    bucket = { start: now, count: 0 };
+    apiRateBuckets.set(ip, bucket);
+    if (apiRateBuckets.size > 5000) {
+      for (const [k, v] of apiRateBuckets) {
+        if (now - v.start >= API_RATE_WINDOW_MS) apiRateBuckets.delete(k);
+      }
+    }
+  }
+  bucket.count += 1;
+  if (bucket.count > API_RATE_MAX) {
+    res.set('Retry-After', String(Math.ceil((API_RATE_WINDOW_MS - (now - bucket.start)) / 1000)));
+    return res.status(429).json({ success: false, message: 'Too many requests. Please slow down and try again.' });
+  }
+  return next();
+});
 
 /* -------------------------------------------------------------------------- */
 /* Uploads: photos are kept in GridFS and served only through the authenticated, scope-checked API. */
@@ -75,8 +107,23 @@ fs.readdirSync(routesDir)
     mounted.push(`/api${basePath}`);
   });
 
-app.get('/api/health', (req, res) => {
-  res.json({ success: true, message: 'KarmaSetu API is running', data: { mounted } });
+app.get('/api/health', async (req, res) => {
+  const readyState = mongoose.connection.readyState;
+  let dbStatus = readyState === 1 ? 'connected' : readyState === 2 ? 'connecting' : 'disconnected';
+  if (readyState === 1 && mongoose.connection.db) {
+    try {
+      await mongoose.connection.db.admin().ping();
+    } catch {
+      dbStatus = 'unreachable';
+    }
+  }
+  const healthy = dbStatus === 'connected';
+  const statusCode = healthy ? 200 : 503;
+  return res.status(statusCode).json({
+    success: healthy,
+    message: healthy ? 'KarmaSetu API is running' : 'Database unavailable',
+    data: { db: dbStatus, mounted },
+  });
 });
 
 /* -------------------------------------------------------------------------- */

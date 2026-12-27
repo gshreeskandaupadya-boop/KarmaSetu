@@ -30,13 +30,16 @@ export default function Navbar({ navItems = [] }) {
 
   if (!user) return null;
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    // Complete the server revocation attempt and local/offline cleanup before
+    // leaving the authenticated route. logout() always clears client state,
+    // even if the session has already expired or the server is unavailable.
+    await logout();
     navigate('/login', { replace: true });
   };
 
   const linkClass = ({ isActive }) =>
-    `rounded-lg px-3 py-2 text-sm font-medium transition ${
+    `shrink-0 rounded-lg px-3 py-2 text-sm font-medium transition ${
       isActive ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
     }`;
 
@@ -55,7 +58,7 @@ export default function Navbar({ navItems = [] }) {
           </span>
         </Link>
 
-        <nav className="ml-4 hidden flex-1 items-center gap-1 lg:flex" aria-label="Main navigation">
+        <nav className="ml-4 hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto xl:flex" aria-label="Main navigation">
           {navItems.map((item) => (
             <NavLink key={item.path} to={item.path} className={linkClass} end>
               {item.label}
@@ -83,7 +86,7 @@ export default function Navbar({ navItems = [] }) {
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
-            className="btn-secondary px-3 lg:hidden"
+            className="btn-secondary px-3 xl:hidden"
             aria-expanded={open}
             aria-label="Toggle navigation"
           >
@@ -93,7 +96,7 @@ export default function Navbar({ navItems = [] }) {
       </div>
 
       {open && (
-        <div className="border-t border-slate-100 bg-white px-4 py-3 lg:hidden">
+        <div className="border-t border-slate-100 bg-white px-4 py-3 xl:hidden">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
             {user.name} · {user.role}
           </p>

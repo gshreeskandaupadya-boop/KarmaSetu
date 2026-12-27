@@ -225,10 +225,10 @@ test('API requires authentication and rejects invalid bearer tokens', { skip: !c
 test('every mounted protected endpoint enforces authentication, route roles, and its persisted resource permission', { skip: !canRun }, async () => {
   const PermissionMatrix = require('../../models/PermissionMatrix');
   const routes = inventoryRoutes().filter((route) => !(route.method === 'POST' && route.routePath === '/api/auth/login'));
-  // 88 protected method-route pairs (89 mounted, minus the public login route).
+  // 119 protected method-route pairs (120 mounted, minus the public login route). Module 9 added GET /demo/state, POST /demo/offline, POST /demo/advance-time, POST /demo/fail-next-upload and POST /demo/reset (Admin only; 404 when demo tools are disabled). Module 8 added PUT /drafts/:key, GET /drafts/:key, POST /drafts/:key/discard, GET /sync/queue, POST /sync/queue, POST /sync/queue/:id/retry and POST /sync/queue/sync. Module 7 added GET /workflows/builder, POST /workflows/drafts, PUT /workflows/draft, POST /workflows/validate and POST /workflows/publish. Module 3 added GET /corrective-actions, GET /corrective-actions/:ref, POST /grievances and POST /issues/:ref/reassign; module 4 added GET /escalations and POST /escalations/:id/resolve; module 6 added GET /audit/verify, GET /tasks/:id/audit, GET /reports/summary, GET /reports/admin-overview, GET /reports/export.csv, GET /reports/export.pdf, POST /notifications/:id/read and POST /notifications/read-all.
   // Includes POST /api/tasks/:id/assign, /start, /review/*, /verification/*, /evidence, /evidence/validate, /evidence-rules, /close, /closure-record*, and GET /api/photos/:photoId.
   // Update this count and the authorization report when mounted endpoints change.
-  assert.equal(routes.length, 88, 'update the authorization report and this executable inventory when mounted endpoints change');
+  assert.equal(routes.length, 119, 'update the authorization report and this executable inventory when mounted endpoints change');
   const previous = await PermissionMatrix.findById(PermissionMatrix.GLOBAL_ID).lean();
   const tokens = { Admin: adminToken, Officer: officerToken, Supervisor: supervisorToken, Worker: token };
   const allowAll = defaultMatrix();
@@ -727,7 +727,7 @@ test('Worker can report an issue for own assignment but cannot use another task 
     taskId: String(task._id), type: 'quality', severity: 'medium', description: 'Observed quality discrepancy in test fixture',
   });
   assert.equal(ownIssue.status, 201, ownIssue.text);
-  assert.match(ownIssue.body.data.referenceNumber, /^KS-\d{4}-[A-F0-9]{8}$/);
+  assert.match(ownIssue.body.data.referenceNumber, /^ISS-\d+$/, 'new work issues get an ISS- contract reference');
 
   const foreign = await Task.findOne({ assignedTo: otherWorker._id }).lean();
   const denied = await request(app).post('/api/issues').set('Authorization', `Bearer ${token}`).send({
@@ -783,7 +783,7 @@ test('SLA and escalation exports include only records in the worker task scope',
   }
 });
 
-test('task PDF exports retain the caller task scope and audit reads/exports are Admin-only', { skip: !canRun }, async () => {
+test('task PDF exports retain the caller task scope; audit chain and exports are Admin-only, the audit list is Admin and scoped Officer', { skip: !canRun }, async () => {
   const taskPdf = await request(app).get('/api/reports/tasks.pdf').set('Authorization', `Bearer ${token}`);
   assert.equal(taskPdf.status, 200, taskPdf.text);
   assert.match(taskPdf.headers['content-type'], /application\/pdf/);
@@ -791,12 +791,19 @@ test('task PDF exports retain the caller task scope and audit reads/exports are 
   assert.match(taskPdfText, /Own task/);
   assert.doesNotMatch(taskPdfText, /Other task|Cross-scheme assigned fixture/);
 
+  // Contract §7: officers may read the audit list (scoped in the controller), but never the chain check or audit exports.
   for (const roleToken of [officerToken, supervisorToken, token]) {
-    for (const path of ['/api/audit', '/api/audit/chain', '/api/reports/audit.csv', '/api/reports/audit.pdf']) {
+    for (const path of ['/api/audit/chain', '/api/audit/verify', '/api/reports/audit.csv', '/api/reports/audit.pdf']) {
       const denied = await request(app).get(path).set('Authorization', `Bearer ${roleToken}`);
       assert.equal(denied.status, 403, `${path}: ${denied.text}`);
     }
   }
+  for (const roleToken of [supervisorToken, token]) {
+    const denied = await request(app).get('/api/audit').set('Authorization', `Bearer ${roleToken}`);
+    assert.equal(denied.status, 403, `/api/audit: ${denied.text}`);
+  }
+  const officerAudit = await request(app).get('/api/audit').set('Authorization', `Bearer ${officerToken}`);
+  assert.equal(officerAudit.status, 200, officerAudit.text);
   const auditList = await request(app).get('/api/audit').set('Authorization', `Bearer ${adminToken}`);
   assert.equal(auditList.status, 200, auditList.text);
   assert.ok(Array.isArray(auditList.body.data.entries));
@@ -1056,7 +1063,8 @@ test('route and resource permissions allow only declared role actions across all
 
     const expectedAdminControl = role === 'Admin' ? 200 : 403;
     assert.equal((await get('/api/permissions', roleToken)).status, expectedAdminControl, `${role} permission admin`);
-    assert.equal((await get('/api/audit', roleToken)).status, expectedAdminControl, `${role} audit admin`);
+    const expectedAudit = role === 'Admin' || role === 'Officer' ? 200 : 403;
+    assert.equal((await get('/api/audit', roleToken)).status, expectedAudit, `${role} audit list (officer is scoped)`);
     assert.equal((await get('/api/schemes/admin', roleToken)).status, expectedAdminControl, `${role} full scheme catalogue`);
     assert.equal((await get('/api/users', roleToken)).status, role === 'Worker' ? 403 : 200, `${role} user listing`);
 

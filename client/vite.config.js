@@ -27,6 +27,13 @@ const productionCsp = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+// frame-ancestors is ignored by CSP meta elements; retain it in response
+// headers but omit it from the build-time meta policy.
+const productionCspMetaPolicy = productionCsp
+  .split(';')
+  .filter((directive) => !directive.trim().startsWith('frame-ancestors'))
+  .join('; ');
+
 function productionCspMeta(command) {
   return {
     name: 'karmasetu-production-csp',
@@ -34,7 +41,7 @@ function productionCspMeta(command) {
       ? {
           order: 'post',
           handler(html) {
-            return html.replace('</head>', `  <meta http-equiv="Content-Security-Policy" content="${productionCsp}" />\n  </head>`);
+            return html.replace('</head>', `  <meta http-equiv="Content-Security-Policy" content="${productionCspMetaPolicy}" />\n  </head>`);
           },
         }
       : undefined,

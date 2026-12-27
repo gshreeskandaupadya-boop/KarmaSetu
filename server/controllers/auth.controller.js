@@ -9,6 +9,7 @@ const { recordSuccessfulLogin } = require('../middleware/loginRateLimit');
 const { LOCKOUT, isLocked } = require('../config/lockout');
 
 const LOCKED_MESSAGE = 'This account is locked after too many failed sign-in attempts. Ask an administrator to unlock it.';
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('karmasetu-timing-pad-not-a-real-password', 12);
 
 /** Atomically counts one failed password attempt and locks the account at the threshold. */
 async function recordFailedLogin(user, now) {
@@ -37,7 +38,8 @@ function normalizeLoginEmail(value) {
 }
 
 const loginRules = [
-  body('email').customSanitizer(normalizeLoginEmail).isEmail().withMessage('A valid email is required'),
+  body('email').optional({ values: 'falsy' }).customSanitizer(normalizeLoginEmail).isString().isLength({ min: 1, max: 254 }).withMessage('A valid email or username is required'),
+  body('username').optional({ values: 'falsy' }).customSanitizer(normalizeLoginEmail).isString().isLength({ min: 1, max: 254 }).withMessage('A valid email or username is required'),
   body('password').isString().isLength({ min: 1 }).withMessage('Password is required'),
 ];
 
@@ -47,13 +49,23 @@ const login = asyncHandler(async (req, res) => {
     return fail(res, 422, 'Validation failed', errors.array().map((e) => ({ field: e.path, message: e.msg })));
   }
 
-  const { email, password } = req.body;
-  const user = await User.findOne({ email: String(email).toLowerCase() })
+  const rawIdentifier = normalizeLoginEmail(req.body.email || req.body.username || '');
+  if (!rawIdentifier) {
+    return fail(res, 422, 'Validation failed', [{ field: 'email', message: 'A valid email or username is required' }]);
+  }
+  const { password } = req.body;
+  const query = rawIdentifier.includes('@')
+    ? { email: rawIdentifier }
+    : { $or: [{ employeeId: rawIdentifier }, { email: `${rawIdentifier}@karmasetu.dev` }, { email: `${rawIdentifier}@karmasetu.local` }] };
+  const user = await User.findOne(query)
     .select('+passwordHash')
     .populate('schemes', 'code name');
 
-  // Same message for unknown email and wrong password (no account enumeration).
-  if (!user || !user.isActive) return fail(res, 401, 'Invalid email or password');
+  // Same message and bcrypt work for unknown account and wrong password (no enumeration/timing leak).
+  if (!user || !user.isActive) {
+    await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+    return fail(res, 401, 'Invalid email or password');
+  }
 
   const now = new Date();
   // An expired lock starts a fresh count of failed attempts.
@@ -62,7 +74,16 @@ const login = asyncHandler(async (req, res) => {
     user.failedLoginCount = 0;
     user.lockedUntil = null;
   }
-  if (isLocked(user, now)) return fail(res, 423, LOCKED_MESSAGE);
+  if (isLocked(user, now)) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((new Date(user.lockedUntil).getTime() - now.getTime()) / 1000));
+    res.setHeader('Retry-After', String(retryAfterSeconds));
+    return res.status(423).json({
+      success: false,
+      code: 'LOGIN_LOCKED',
+      message: LOCKED_MESSAGE,
+      details: { locked: true, retryAfterSeconds },
+    });
+  }
 
   const matches = await bcrypt.compare(password, user.passwordHash);
   if (!matches) {
@@ -111,6 +132,7 @@ const changePassword = asyncHandler(async (req, res) => {
   if (!user || !(await bcrypt.compare(req.body.currentPassword, user.passwordHash))) return fail(res, 401, 'Current password is incorrect');
   if (req.body.currentPassword === req.body.newPassword) return fail(res, 422, 'New password must differ from the current password');
   user.passwordHash = await bcrypt.hash(req.body.newPassword, 12);
+  user.mustChangePassword = false;
   await user.save();
   await Session.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
   res.setHeader('Cache-Control', 'no-store');

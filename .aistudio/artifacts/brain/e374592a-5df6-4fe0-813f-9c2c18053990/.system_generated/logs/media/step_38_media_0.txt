@@ -1,0 +1,202 @@
+I'll audit only: no edits, commits, pushes or merges. First I'll check the branch against `main` and find the reference documents.
+
+The branch matches `main` at `ca002a8`. Next I'll check where the contract and prompt files are, and whether they are tracked.
+
+The reference documents are at the repository root and are tracked. The problem statement is only in `reference-materials/` as a `.docx`. Now I'll size the code before reading it.
+
+The code is about 48,000 lines across 302 tracked files, excluding lock files, binaries and report archives. Reading every line in one session is not realistic, so I'll read the requirement documents in full, then the high-risk paths in detail, and say clearly what I skipped. First, the requirement documents.
+
+Next, the problem statement and the project prompt. The `.docx` needs text extraction.
+
+The problem statement is long, so I have the core. Two source documents are referenced in the prompt but are not in the repo: `MERGE_GUIDE.md` and the presentation guidelines. I'll confirm that below. Now the contract.
+
+The contract is detailed, so I can now check the server against it. First I'll list every route the server mounts, then diff that against the contract.
+
+The server mounts route files automatically, so the route list has to come from the files. Next I'll run the builds and tests as the audit requires, without changing any source. The root and server dependencies are already installed from earlier, so I'll run the commands directly.
+
+The server suite now shows 15 failing tests, which is a change from the 0-failure run last session. I'll check the failures and re-run the build with a reliable exit code.
+
+Most failures are `Cannot find module 'mongoose'`. That points to the sandbox's `server/node_modules`, not the code. I'll confirm that and check whether the other failures have the same cause.
+
+`server/node_modules` is missing in this sandbox, so most failures are environmental. Installing dependencies is setup, not a code change, and the README says to do it first. I'll install and re-run the suite to get real results.
+
+With dependencies installed, the server suite gives 223 tests: 82 pass, 0 fail, 141 skipped. The skips are DB-gated tests that need MongoDB. Next, the root build with a reliable exit code, and the root Node tests.
+
+The root build exited 1 with `ERR_MODULE_NOT_FOUND`, which is likely the same missing-dependencies problem. I'll confirm and install the root dependencies before judging the build.
+
+With dependencies installed, the root build passes and the 7 root Node tests pass. The Vercel test that failed earlier was only the missing `vite` module. Next, I'll compare the server's real routes against the contract.
+
+The route list shows many routes that are not in the contract. Next I'll check the specific items the completion prompt named: the evidence upload fields, the offline and fail-next-upload gates, the photo storage, and the legacy routes.
+
+`POST /tasks/:id/evidence` accepts one file in a field named `photo`. The contract says `photos` (an array) plus `location`. Next I'll check what the frontend adapter actually calls for worker uploads, and then the evidence controller.
+
+The adapter calls several legacy routes, such as `PATCH /tasks/:ref/status` and `/issues/evidence/:id/decision`, that the contract does not list. I'll collect every URL the HTTP adapter uses so I can compare them one by one.
+
+The adapter uses several legacy or non-contract routes in place of the contract routes for review, verification and close. I'll confirm which contract task routes the frontend calls at all, since the list above only covers literal `url:` strings.
+
+`closeTask` in the HTTP adapter computes the close checklist in the browser and then steps through the stages. I'll read that code and the server's `advance` handler to see whether the server enforces the close rules.
+
+The server's `advance` rejects the final stage with a 409 and tells the caller to use `POST /tasks/:id/close`. The adapter never calls that route. I need the actual stage keys to know whether the adapter's loop reaches that rejection.
+
+The seeded workflows use stage keys (`assignment`, `evidence`, `validation`, `verification`, `closure`, `complete`) that differ from the contract's seven stages. The frontend uses a third set of task status values. I'll record this as a mismatch and move on to the security, permission and data-leak checks.
+
+The photo store uses GridFS, as the completion prompt requires. There is no general API rate limiter and no `helmet`. Next I'll check the photo and evidence access paths for scope checks, since those are data-leak risks.
+
+Photo access checks task scope, which is correct. Next I'll read the scope rules and the evidence file and list handlers, because they decide what a worker or supervisor can see.
+
+The scope rules say a supervisor can only access tasks where `assignedTo` is that supervisor. A worker's task is also assigned to the worker. I need to check whether supervisors can review worker tasks at all, so I'll read the review controller's access check.
+
+Reviewer scope is by scheme and jurisdiction, so a supervisor can review a task they are not assigned to. The task list, though, uses `taskScopeFilter`, which restricts supervisors to tasks assigned to them. I'll check which filter `GET /tasks` applies.
+
+This confirms it. In HTTP mode, `GET /tasks` shows a supervisor only tasks assigned to that supervisor, so the review queue cannot list worker tasks, even though the review endpoints accept them. Next I'll check the user-management guards: deactivation session revocation, the admin password reset, unlock and anonymize.
+
+The `createUser` code I just read takes `email` and `password`, but the contract defines `POST /users` with `username`, `villages` and `temporaryPassword`. I need to find which function the route actually uses.
+
+`POST /users` is `createUser`, which takes `email`, `password` and `schemes`, not the contract's `username`, `villages` and `temporaryPassword`. I'll read the full function and the adapter's mapping to see whether the two sides agree.
+
+This is a confirmed frontend/backend mismatch. The server needs `email`, an initial password and a scheme ID list, and it never returns a temporary password. The contract promises `username`, `villages` and a generated temporary password. I'll check the password-reset and status handlers, and whether the user model has the `mustChangePassword` flag at all.
+
+Deactivation revokes sessions, which is correct. But I can't find `mustChangePassword` in the server code at all, and the contract says the login flow depends on it. I'll search the whole repo to confirm.
+
+The server never sets `mustChangePassword` to true. `server/utils/account.js:126` returns a constant `false`. So in HTTP mode, a password the admin sets is never forced to change, and the Admin screen's "mustChangePassword is on" text is false there. Next I'll check the login handler: which identifier it accepts, how lockout works, and what it returns on failure.
+
+Login uses `email`. The contract and the UI use `username` (for example `admin.demo`), and a locked account returns 423, not the contract's 401 with `LOGIN_LOCKED`. I'll check the validators and what the adapter sends.
+
+The HTTP login is broken for the documented flow. The server validates `email` with `isEmail()`, while the adapter sends `username` (the seeded accounts are `admin.demo` and similar, with no `@`). So login cannot succeed for any seeded account in HTTP mode. Next I'll check the account-lockout rule and the CI and deployment configuration.
+
+The main CI workflow builds and browser-tests `client/`. I need to confirm that the root Vite app, which the README says is canonical, is never built or tested in CI. I'll read the rest of both workflows.
+
+The branch workflow runs the server suite with MongoDB on `arena/**` pushes, and `ci.yml` covers only `client/`. Next I'll check the deployment and demo-gating points: `vercel.json`, the root `.env.demo.example`, the sign-in buttons, and whether the production build defaults to mock mode.
+
+`config.js` defaults `VITE_API_MODE` to `mock`. If the Vercel project does not set that variable, the production build runs on the built-in mock with demo accounts. I'll check the sign-in buttons and the demo panel gating in the root app.
+
+This is confirmed. The root app's demo panel and its "Sign in as" buttons depend only on `authService.isMockMode()`. Nothing checks `import.meta.env.PROD`, so a production build that runs in mock mode shows the sample passwords and the demo tools. Next I'll check pagination and the remaining list endpoints.
+
+Audit and notifications are paginated. Users, workflows, schemes and villages look unpaginated. The audit verify route also takes a `limit` that defaults to 10,000, so I need to check whether a "verified" result can cover only part of the chain.
+
+The chain check is capped. `GET /audit/verify` verifies at most 10,000 rows by default and 50,000 at most, but the response message is "Audit chain verified" either way. The `checked` count reports the true coverage. Next I'll check whether an Officer can read a user outside their scope through `GET /users/:id`.
+
+The Officer's view of a single user is scope-checked. Next: villages and schemes. The completion prompt says they must not be hardcoded and must be manageable from the app. I'll check the village config and the scheme routes.
+
+Villages are hardcoded in `server/config/villages.js`, and there is no admin route to manage them. The contract's `GET /schemes/:idOrCode` also does not exist on the server, and schemes have no create route. Next I'll check the SLA monitor: whether it catches up after the server sleeps, and whether it avoids duplicate escalations.
+
+The overdue-task query stops at 500 rows and has no sort. Dedupe keys stop repeat notifications, so tasks past the first 500 may never be notified. I'll check the issue query, the timer setup, and the rest of the file.
+
+The SLA loop runs every 60 seconds on `clockNow()`. I'll check whether `clockNow()` in production can apply the demo time offset, since "advance time" is a demo tool.
+
+The offline and fail-next-upload gates in `middleware/demoGates.js` do not check `demoToolsEnabled()`. Only the `/demo` routes are gated. So if the database has demo state (`offline: true` or an offset), evidence uploads and the SLA clock are affected even with `NODE_ENV=production`. Next I'll check the server-side idempotency that the offline "no duplicates" requirement depends on.
+
+The server has no idempotency key at all, so a retry after a lost response can store the same evidence twice in HTTP mode. I'll check the duplicate-submission handling and the body fields that the contract route `submitTaskEvidence` reads.
+
+The contract route normalises the body, but the upload middleware is `singlePhoto('photo')`. I need to see whether `singlePhoto` accepts a `photos` field, and what the normaliser does with `location`.
+
+This corrects my earlier concern: `singlePhoto` is `evidencePhotos`, which accepts both `photo` and `photos`, and the contract route reads `location`. So the server side of the contract upload exists. What is missing is the client switch. The worker still posts to legacy `/evidence`. Next I'll run the client gates that CI runs (install, build, unit tests and audit), then scan the repo for committed secrets and check the deployment docs.
+
+The client build, its 16 unit tests and its audit all pass. The secret scan found nothing, and `.env` is ignored. `DEPLOY.md` does not exist. Next I'll check the security headers in the NGINX and Docker configs, and the Docker image's user.
+
+A few things need checking. The API service in `docker-compose.yml` runs with `NODE_ENV: development`, and the `Demo@12345` string may be in the production bundle. I'll confirm both, along with the `.dockerignore` and the mongo port exposure.
+
+This is a serious finding. `docker-compose.yml` contains literal JWT and HMAC secrets and a demo password, and the API service runs with `NODE_ENV: development`. The default production bundle also contains `Demo@12345` and `admin.demo`. To check the HTTP-mode Docker build as well, I'll build into a temp directory so `dist/` is untouched. I'll also check whether the server image excludes `.env`.
+
+The HTTP-mode build also contains `Demo@12345` and `admin.demo`, so the Docker and Vercel production builds ship the sample passwords. Next I'll scan the code for TODO markers and placeholders, and check the server Dockerfile.
+
+The Docker server image runs as root, and the other `console.log` calls do not leak secrets. Next I'll check the Worker screens the completion prompt lists as unfinished: per-entry Retry, the per-task queued badge, and the offline sync.
+
+The sync queue page does have a per-entry Retry for failed items, which is more than my earlier notes said. I'll check whether the task list shows a per-task queued badge.
+
+No per-task queued badge exists in the Worker task list. Next: the adapter sends both issues and grievances to `POST /issues` (lines 1306 and 1319). The contract says grievances go to `POST /grievances`, so I'll read that code.
+
+The adapter's `raiseGrievance` posts to `/issues` with `type: 'grievance'`, not to the contract's `POST /grievances`. I need to check whether `createIssue` gives grievances a `GR-` reference and the same rules as the dedicated route.
+
+Grievances work through the legacy `/issues` path, and `createGrievance` reuses `createIssue`. That is a Low-severity duplication, not a failure. The bigger question is the review path. The adapter's `approveReview` and `rejectReview` call `/issues/evidence/:id/decision`, and that route only allows `Officer` and `Admin`. I'll check whether the Supervisor screen uses those adapter methods.
+
+This is a confirmed critical break. The Supervisor screen calls `approveReview` and `rejectReview`, which go to `/issues/evidence/:id/decision`. That route only allows `Officer` and `Admin`. So a supervisor gets 403 on the core review step in HTTP mode. Next I'll check the legacy verification route the adapter uses, for role and self-verification rules.
+
+Verification has the same problem. `verifyCorrection` posts to a route that allows only `Officer` and `Admin`, but the contract says a supervisor verifies. I'll confirm which role the verify screen is routed to.
+
+The verification screen is routed to Supervisor, Officer and Worker, but the endpoint it calls allows only Officer and Admin. So a supervisor gets 403 there, and a worker can open a screen they cannot use. Last, I'll check whether the frontend handles the server's 423 lock response. The contract expects a 401 with `LOGIN_LOCKED` and a countdown.
+
+This is confirmed. `AuthPages` looks for `LOGIN_LOCKED` or `details.locked`, but the server sends only a 423 with a message. So the HTTP lockout countdown never appears. Cookie-based auth also needs CSRF protection, so I'll check that the frontend and the server agree on the header.
+
+The frontend sends a bearer token from `localStorage` when one exists, and the server also accepts the HttpOnly cookie. The cookie path has an Origin check. One more exposure to check: `/api/public/tasks/:token` is the one route without authentication, so I'll see what it returns.
+
+The public endpoint selects `statusHistory`, which may include the actor ID and notes. The comment says no internal references are exposed, so I need to see whether it maps `statusHistory` out of the response.
+
+The public endpoint maps out notes and actor IDs, so it is not a leak. Before writing the table, I'll check three remaining claims: the Admin form's payload fields, whether `main`'s `.env.example` still says the API reads the root `.env` (which my unmerged change would have fixed), and whether the login page sends `username`.
+
+The Admin form sends `username`, `villages` and `scope`, and the server requires `email` and an initial password. So Admin user creation fails in HTTP mode. The UI also builds village lists from a `VILLAGES` constant. I'll check where that constant is defined, then compile the report.
+
+# KarmaSetu audit: `main` at `ca002a8`
+
+I made no changes to tracked files. `git status` is clean. I installed dependencies (`node_modules`) and built `dist/` and `/tmp` output, which are ignored. The branch note says `arena/40b93bc4-y-is-this-project`, and it matches `main` at `ca002a8`.
+
+**Method.** I read the requirement documents in full and the high-risk server and frontend paths line by line. I did not run the HTTP mode end to end because there is no MongoDB or browser in this sandbox. "Confirmed" below means the code clearly proves it, or I reproduced it with a build or test. "Suspected" means the code points to it but the impact depends on data or deployment.
+
+**Reference documents checked.** `API_CONTRACT.md`, `KarmaSetu_build_prompt.md`, `KarmaSetu_completion_prompt.md` and `reference-materials/Prompt for the project.txt` are all present. The problem statement is only a `.docx`; I read part of it. Missing from the repo: `MERGE_GUIDE.md` and the Phase 1 presentation guidelines, both named in the prompt.
+
+## Findings (sorted by severity)
+
+| # | Severity | Area | File:line | Problem | How to reproduce | Confirmed or Suspected |
+|---|---|---|---|---|---|---|
+| 1 | Critical | Auth / HTTP | `src/services/http/adapters.js:221`; `server/controllers/auth.controller.js:39-42,50` | The login page sends `username`. The server validates `email` with `isEmail()` and looks up by email. Every seeded account (`admin.demo`, etc.) has no `@`, so no account can sign in over HTTP. | Set `VITE_API_MODE=http`, run the API against a `_demo` database, sign in as `admin.demo` / `Demo@12345`. Expect 422 "A valid email is required". | Confirmed |
+| 2 | Critical | Review / HTTP | `src/services/http/adapters.js:735,762`; `server/routes/issue.routes.js:17`; `src/pages/SupervisorPages.jsx:218,385` | Supervisor approve and reject call the legacy `POST /issues/evidence/:id/decision`, which allows only `Officer` and `Admin`. The contract routes `POST /tasks/:id/review/approve|reject` exist (`task.routes.js:42-43`) but the UI never calls them. | HTTP mode, sign in as `supervisor.demo`, open a submitted task, click Approve. Expect 403. | Confirmed |
+| 3 | Critical | Verification / HTTP | `src/services/http/adapters.js:858,877`; `server/routes/issue.routes.js:21`; `src/App.jsx:164-168` | Correction verify posts to `/issues/corrective-actions/:id/verify`, which allows only `Officer` and `Admin`. A supervisor who verifies gets 403. The contract route `POST /tasks/:ref/verification/verify` is not used. | HTTP mode, sign in as `supervisor.demo`, verify a corrective action. Expect 403. | Confirmed |
+| 4 | Critical | Closure / HTTP | `src/services/http/adapters.js:886-925`; `server/controllers/task.controller.js:403,411`; `src/pages/OfficerPages.jsx:83` | `closeTask` never calls `POST /tasks/:id/close`. It loops `PATCH /advance`, and the server refuses the final `complete` stage with 409 and tells the caller to use `/close`. A task cannot reach `closed` in HTTP mode. | HTTP mode, officer closes a verified task. Expect 409 from `/advance`. | Confirmed |
+| 5 | Critical | User management / HTTP | `src/pages/AdminPages.jsx:249,272`; `server/controllers/user.controller.js:63-66` | The Admin form sends `{name, username, role, villages, scope}`. The server requires `email` and an initial `password`, and it expects scheme ObjectIds. It never returns a temporary password. Admin user creation fails with 422 in HTTP mode. | HTTP mode, Admin creates a Worker. Expect 422 "Name, email, and an initial password are required". | Confirmed |
+| 6 | Critical | Demo / deployment | `src/pages/AuthPages.jsx:216-219,226`; `src/components/DemoPanel.jsx:14`; `src/config.js:2`; `dist/assets/*.js` | The demo password and account names are in every production bundle, including the HTTP-mode build. The quick sign-in buttons and the demo panel depend only on `isMockMode()`, with no `PROD` or `DEMO_TOOLS` check. `VITE_API_MODE` defaults to `mock`, so a deploy without that variable runs on browser-local data with visible demo passwords. | `grep -l "Demo@12345" dist/assets/*.js` finds it. The HTTP build (`VITE_API_MODE=http npx vite build --outDir /tmp/x`) also finds it. | Confirmed |
+| 7 | Critical | Secrets / deployment | `docker-compose.yml:35-43` (api), `:76-83` (seed) | Literal `JWT_SECRET`, `RATE_LIMIT_HMAC_SECRET` and `DEMO_PASSWORD` are committed. They are not caught by the placeholder check (`server/config/security.js`), so the API accepts them. Anyone with the repo can forge tokens for a deployment that uses this file. | `git grep -n "karmasetu-local-demo-secret"` | Confirmed |
+| 8 | High | Auth | `server/utils/account.js:126`; `server/models/User.js` (no field); `server/controllers/user.controller.js:218-231`; `src/pages/AdminPages.jsx:464` | Forced password change is missing. `mustChangePassword` is a constant `false` on the server, and the User model has no such field. Admin reset does not force a change, but the UI says "mustChangePassword is on". | Admin creates or resets a user, then signs in as that user. No forced change happens. | Confirmed |
+| 9 | High | Supervisor scope | `server/controllers/task.controller.js:218`; `server/middleware/scope.js:37-43`; `src/services/http/adapters.js:658` | `GET /tasks` filters supervisors to `assignedTo = self`. The review endpoints accept any in-scope task (`taskReview.js:44-47`), so a supervisor's queue shows only tasks assigned to them, not worker tasks awaiting review. | Assign a task to `worker.demo`, submit evidence, then sign in as `supervisor.demo`. The queue is empty even though review is allowed. | Confirmed |
+| 10 | High | Lockout | `server/controllers/auth.controller.js:65`; `src/pages/AuthPages.jsx:98-99`; `API_CONTRACT.md` (Error conventions) | The server returns 423 with a plain message. The contract requires 401 with `LOGIN_LOCKED` and `details.retryAfterSeconds`. The login page looks for `LOGIN_LOCKED` or `details.locked`, so the countdown never shows in HTTP mode. | Fail login 5 times, then sign in again. The lock message appears without a countdown. | Confirmed |
+| 11 | High | Offline sync | `server/controllers/evidence.controller.js:85-97`; `src/services/http/adapters.js:1212` | No server-side idempotency key exists (`grep -rn idempotency server` returns nothing). If a response is lost, a Retry can store the same evidence twice. The "no duplicates" rule is enforced only in the mock. | HTTP mode: upload with the network dropped after the server saves, then Retry. A second evidence row is created. | Confirmed (absence). Duplication itself is Suspected until run. |
+| 12 | High | Worker evidence | `src/services/http/adapters.js:1212`; `server/routes/evidence.routes.js:19` | Worker upload still posts to legacy `POST /evidence`. The contract route `POST /tasks/:ref/evidence` (with `photos`, `location`, `phase`) exists in `task.routes.js:56` but is unused. This is a completion-prompt item. | `grep -n "url: '/evidence'" src/services/http/adapters.js` | Confirmed |
+| 13 | High | Demo gates | `server/middleware/demoGates.js:14-27`; `server/services/demoState.js:36-38` | Only `/demo` routes check `demoToolsEnabled()`. `offlineGate`, `failNextUploadGate` and `clockNow()` apply stored demo state in any environment, so a production database that holds demo state fails uploads or shifts the SLA clock. | Set `NODE_ENV=production`, write `offline: true` into `demostates`, then upload evidence. Expect 503 "Network lost". | Confirmed (code). Impact needs demo state in the database. |
+| 14 | High | CI | `.github/workflows/ci.yml` (only `npm --prefix client run build` and `test:e2e`); `server-tests-branch.yml` | CI never builds or tests the root Vite app, which README calls canonical (`npm run build`, `test:e2e`, `test:responsive`). Its browser tests never run in CI. | Read the workflows. No step runs root `npm run build` or root `scripts/*.mjs`. | Confirmed |
+| 15 | High | Villages | `server/config/villages.js:8`; `server/controllers/village.controller.js:8`; `src/services/shared/constants.js:3`; `src/pages/AdminPages.jsx:254,257` | Villages are hardcoded in server config and in the UI. No Admin route manages them. Completion says no hardcoded villages and that Admin manages them from the app. | `GET /api/villages` returns the constant list. No POST route exists in `server/routes/village.routes.js`. | Confirmed |
+| 16 | High | Schemes | `server/routes/scheme.routes.js:8-10`; `API_CONTRACT.md` §3 | No scheme create, no delete, and no `GET /schemes/:idOrCode`. The contract lists `GET /schemes/:idOrCode`, but the server has only `GET /`, `GET /admin` and `PATCH /:id`. | `curl /api/schemes/sch-jjm` returns 404. | Confirmed |
+| 17 | High | Deployment | `server/app.js` (`app.get('/api/health')`) | `/api/health` does not ping the database. It returns the list of mounted routes. Completion requires the DB check. | Stop MongoDB, call `/api/health`. It still returns success. | Confirmed |
+| 18 | High | Docs | Repo root (no `DEPLOY.md`); `docs/deployment.md` exists | The required `DEPLOY.md` (Atlas, Render, Vercel, first admin, rollback) is missing. | `ls DEPLOY.md` fails. | Confirmed |
+| 19 | High | Security headers / rate limiting | `server/package.json` (no `express-rate-limit` or `helmet`); `server/app.js`; `nginx.conf:8-15` | Only login and the public tracking route are rate-limited. No general API rate limit, no CSP, no HSTS. | Send 500 requests to `/api/tasks` in a minute. None are throttled. Check `nginx.conf` for CSP or HSTS. | Confirmed |
+| 20 | High | Tests | `server/test/integration/e2e-workflow.test.js` vs `src/services/http/adapters.js:735,886` | The e2e journey calls the contract routes (`review/approve`, `close`). The UI calls legacy routes (rows 2–4), so the journey that proves the workflow does not test what the UI does. | Compare the e2e route calls with the adapter URLs. | Confirmed |
+| 21 | High | Deployment | `docker-compose.yml:36,77` | The API service runs with `NODE_ENV: development`, so demo routes are live, and it is published on port 8080 with the committed secrets from row 7. | `docker compose config` shows `NODE_ENV: development`. | Confirmed |
+| 22 | High | Model | `server/seed/workflows.data.js:19-24`; `src/services/http/adapters.js:28` (`SERVER_TASK_STATUSES`); `API_CONTRACT.md` §4 | Three state models disagree. The contract has seven stages (`assigned` through `closed`). The seeded workflows use six different keys (`assignment`, `evidence`, `validation`, `verification`, `closure`, `complete`). The UI uses five status values. Publish or validate may reject seeded workflows. | Call `POST /api/workflows/validate` with a seeded definition. | Suspected (not run) |
+| 23 | Medium | Contract drift | `server/routes/task.routes.js` (`PATCH /:id`, `/:id/status`, `/:id/advance`, `/:id/comments`, `/:id/assign`); `issue.routes.js` (`/:id/escalate`, `/:id/assign`, `/evidence/:id/decision|flag`, `/corrective-actions/:id/evidence|submit|verify`); `user.routes.js:27,30`; `workflow.routes.js` (`POST /`, `/:id/versions`, `/:id/activate|deactivate`); `evidence.routes.js` (`/file/:id`, `/task/:taskId`, `/requirements/:scheme`); `dashboard.routes.js`; `me.routes.js` (`/export`); `audit.routes.js` (`/chain`, `/anchors`); `permissionMatrix.routes.js` | Legacy and extra routes have no row in the contract, which completion says to add or remove. The UI still calls many of them (rows 2–4, 12, 16). The contract also lacks an admin password reset (`PATCH /users/:id/password`) and user anonymize. | Compare `server/routes/*.js` with `API_CONTRACT.md`. | Confirmed |
+| 24 | Medium | Config docs | `.env.example:2` (on `main`); `server/app.js:1`; `server/server.js:1` | The example file says the API reads the repo-root `.env`. The code loads `server/.env`. A local setup following the example would miss `JWT_SECRET`. My unmerged fix is on a branch that was blocked, so `main` still has the wrong text. | `grep -n "repo-root" .env.example` | Confirmed |
+| 25 | Medium | Login throttle | `server/middleware/loginRateLimit.js:6` (`MAX_FAILURES = 8`, per IP per 15 min) | One NAT or village IP can lock out every user behind it, separate from the per-account lock. | Eight failed logins from one IP, then a valid login from another account on the same IP. | Suspected |
+| 26 | Medium | SLA | `server/services/slaMonitor.js` (`Task.find(...).limit(500)`, no sort) | Overdue tasks beyond the first 500 are never reached, because dedupe keys stop reprocessing of the first 500. | More than 500 overdue tasks, then run `processOverdue`. Tasks past 500 get no notification. | Suspected (needs more than 500 overdue tasks) |
+| 27 | Medium | Audit | `server/controllers/audit.controller.js:92-94`; `server/services/auditChain.js:85-88` | `GET /audit/verify` checks at most 10,000 rows by default (50,000 max). It still returns "Audit chain verified" for a partial check, and the UI shows the same message. | A chain of more than 10,000 entries, then verify. The `checked` count is less than the total. | Confirmed |
+| 28 | Medium | Pagination | `server/controllers/user.controller.js:19-47` (`listUsers`); workflow, scheme and village list handlers | Users, workflows, schemes and villages return unbounded lists. Completion requires pagination on every list. | Create more than 100 users, then `GET /api/users`. All are returned. | Confirmed |
+| 29 | Medium | Verify page | `src/App.jsx:164-168`; `server/routes/issue.routes.js:21` | The verification screen is routed to Worker. The endpoint allows only Officer and Admin, so a worker sees a screen that cannot work. | Sign in as `worker.demo` and open `/verify/KS-1031`. | Confirmed |
+| 30 | Medium | Worker UI | `src/pages/WorkerPages.jsx` (task list; queue at 828-934) | No per-task queued or pending badge in the Worker task list. Queue items show status only on the Sync page. | Queue an upload offline, then view the task list. No per-task badge. | Confirmed (absence) |
+| 31 | Medium | Tests | `server/test` (run output: `# skipped 141`) | 141 of 223 server tests are skipped without MongoDB. Completion requires zero skipped. CI runs them, but the result is not confirmed here. | `cd server && npm test` (no MongoDB) | Confirmed |
+| 32 | Low | Auth | `server/controllers/auth.controller.js:56` | An unknown email returns before any bcrypt work, while a wrong password takes bcrypt time. Response timing reveals whether an account exists. | Time login with an unknown email against one with a wrong password. | Confirmed (code). Practical risk is low. |
+| 33 | Low | Contract drift | `API_CONTRACT.md` §1; `src/services/http/adapters.js:221-225` | Login returns no `token` (the server sets only a cookie), though the contract says `{user, token}`. The adapter tolerates this. | Read the login response. | Confirmed |
+| 34 | Low | Contract drift | `server/routes/notification.routes.js` (both PATCH and POST); `src/services/http/adapters.js:1625-1630` | The contract says POST for read and read-all. The adapter uses PATCH. The server accepts both, so routes are duplicated. | Read the routes and adapter. | Confirmed |
+| 35 | Low | Grievances | `src/services/http/adapters.js:1319`; `server/controllers/issue.controller.js:538-545` | The UI posts grievances to `/issues`, not `/grievances`. Two entry points apply different validation (the grievance route enforces a 3-character minimum). | Compare the two handlers. | Confirmed |
+| 36 | Low | Container | `server/Dockerfile` | The API image has no `USER` line, so it runs as root. | Read the Dockerfile. | Confirmed |
+| 37 | Low | Authorisation | `server/routes/user.routes.js:23` | `GET /users` is open to Supervisor. Results are scoped, but a supervisor can see the scoped worker directory. The contract says user management is Admin only. | Sign in as `supervisor.demo`, call `GET /api/users`. | Suspected (depends on intent) |
+| 38 | Low | Repo | Repo root | `MERGE_GUIDE.md` and the Phase 1 presentation guidelines, both named in the prompt, are not in the repo. | `ls` the root. | Confirmed |
+
+**Counts:** Critical 7, High 15, Medium 9, Low 7. Total 38.
+
+## Build and test results
+
+- Root `npx vite build`: **passes** (after `npm ci`).
+- Root `node --test scripts/*.test.mjs`: **7 of 7 pass**.
+- Server `npm run check` (syntax): **passes**.
+- Server `npm test`: **223 tests, 82 pass, 0 fail, 141 skipped** (DB-gated, no MongoDB here).
+- Client `npm run build`: **passes**. `npm run test:unit`: **16 of 16 pass**.
+- `npm audit --omit=dev` at root and in `server/`, and `npm audit` in `client/`: **0 vulnerabilities** each.
+- Secret scan (`git grep` for real-looking keys and `mongodb+srv`): nothing found in source, but row 7 is a committed secret.
+- Not run: browser tests (no Chrome), `smoke:services` (needs a dev server), any MongoDB-backed test.
+
+## What I could not check, and why
+
+- **Live HTTP journey.** No MongoDB or dev server to run the full workflow. Rows 1–5 and 9–11 rest on code reading, not a run.
+- **Browser layout at 390 px and 1280 px.** No browser in the sandbox, so I could not check layout, horizontal scroll, touch targets or console errors.
+- **Mock mode.** `smoke:services` needs a running dev server. I did not run it.
+- **Not read line by line:** the root `src/` screens (except AuthPages, DemoPanel, AdminPages form, Supervisor and Worker sync sections), the mock layer (`src/services/mock/`), most of `server/services/` (`taskReview.js` and `taskClosure.js` only partly), `server/seed/`, `server/scripts/`, `client/src/` beyond its tests, `scripts/*.mjs` (only the config test), `.github/workflows/ci.yml` beyond the job steps, the test file contents (I read names and counts), the `docs/` folder beyond grep hits, `PROGRESS.md` and README claims beyond the spots above, the Hindi strings and the account page UI.
+- **Workflows not traced end to end:** the Worker offline queue in HTTP mode, the notification unread count, reports and CSV/PDF exports, closure PDF, workflow builder validate and publish, issue reassign and escalate in the UI, the permission matrix editor, and the demo routes' effect on the UI.
+- **Unverified claims:** all "Suspected" rows, and whether the 141 DB-gated tests pass on CI (the branch workflow runs them, but I did not read its log).
+
+I have stopped here, as requested.

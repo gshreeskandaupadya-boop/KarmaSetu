@@ -55,8 +55,16 @@ export default function TaskDetail({ basePath = '/officer/tasks', backTo = '/off
   const advanceLifecycle = async (destination) => {
     setBusy(true);
     try {
-      await api.patch(`/tasks/${id}/advance`, { to: destination.key });
-      success(destination.key === 'complete' ? 'Task closed' : `Task advanced to ${destination.label}`);
+      if (destination.key === 'complete') {
+        // Closing is checked by the server (open issues, verified corrections, remark).
+        const remark = window.prompt('Closing remark (at least 3 characters)', '');
+        if (remark === null) return;
+        await api.post(`/tasks/${id}/close`, { remark });
+        success('Task closed');
+      } else {
+        await api.patch(`/tasks/${id}/advance`, { to: destination.key });
+        success(`Task advanced to ${destination.label}`);
+      }
       await load();
     } catch (err) { toastError(err.message); }
     finally { setBusy(false); }
@@ -65,7 +73,7 @@ export default function TaskDetail({ basePath = '/officer/tasks', backTo = '/off
   const startWork = async () => {
     setBusy(true);
     try {
-      await api.patch(`/tasks/${id}/status`, { status: 'in_progress' });
+      await api.post(`/tasks/${id}/start`, {});
       success('Task moved to in progress');
       await load();
     } catch (err) {
@@ -180,6 +188,9 @@ export default function TaskDetail({ basePath = '/officer/tasks', backTo = '/off
                 )}
                 {['Supervisor', 'Worker'].includes(user?.role) && isAssignee && task.status !== 'closed' && (
                   <button type="button" className="btn-secondary" onClick={() => setIssueOpen((open) => !open)}>Report an issue</button>
+                )}
+                {user?.role === 'Supervisor' && task.status === 'evidence_submitted' && (
+                  <Link to={`${basePath}/${task._id}/review`} className="btn-primary">Review evidence</Link>
                 )}
                 {canUpload && (
                   <Link to={`${basePath}/${task._id}/evidence`} className="btn-primary">

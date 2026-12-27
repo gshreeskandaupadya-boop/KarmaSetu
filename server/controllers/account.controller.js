@@ -84,6 +84,7 @@ const changeMyPassword = asyncHandler(async (req, res) => {
   }
 
   user.passwordHash = await bcrypt.hash(String(req.body.newPassword), 12);
+  user.mustChangePassword = false;
   await user.save();
   // Keep the current session; revoke every other active session for safety.
   await Session.updateMany(

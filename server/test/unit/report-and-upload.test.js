@@ -28,16 +28,11 @@ test('report columns are defined for tasks, issues, SLA, escalations, and audit'
 });
 
 test('server file signature validation distinguishes genuine JPEG/PNG headers', async () => {
-  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'karmasetu-upload-test-'));
-  const jpgPath = path.join(dir, 'image.jpg');
-  const pngPath = path.join(dir, 'image.png');
-  const fakePath = path.join(dir, 'fake.jpg');
-  try {
-    await fs.promises.writeFile(jpgPath, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]));
-    await fs.promises.writeFile(pngPath, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-    await fs.promises.writeFile(fakePath, Buffer.from('not an image'));
-    assert.equal(await hasValidImageSignature({ path: jpgPath, mimetype: 'image/jpeg' }), true);
-    assert.equal(await hasValidImageSignature({ path: pngPath, mimetype: 'image/png' }), true);
-    assert.equal(await hasValidImageSignature({ path: fakePath, mimetype: 'image/jpeg' }), false);
-  } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
+  const jpg = { buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]), mimetype: 'image/jpeg' };
+  const png = { buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), mimetype: 'image/png' };
+  const fake = { buffer: Buffer.from('not an image'), mimetype: 'image/jpeg' };
+  assert.equal(await hasValidImageSignature(jpg), true);
+  assert.equal(await hasValidImageSignature(png), true);
+  assert.equal(await hasValidImageSignature(fake), false);
+  assert.equal(await hasValidImageSignature({ mimetype: 'image/jpeg' }), false, 'a missing buffer is never valid');
 });
