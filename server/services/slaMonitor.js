@@ -117,6 +117,14 @@ async function processOverdue(now = new Date()) {
     } catch (error) {
       console.error('[karmasetu] audit anchoring failed:', error.message);
     }
+    // Anchor the audit chain at most once a day (this process holds the
+    // monitor lease, so exactly one instance anchors).
+    try {
+      const anchor = await createAnchorIfStale();
+      if (anchor) console.log(`[karmasetu] audit chain anchored at sequence ${anchor.sequence}`);
+    } catch (error) {
+      console.error('[karmasetu] audit anchoring failed:', error.message);
+    }
     return result;
   } finally {
     if (heartbeat) clearInterval(heartbeat);

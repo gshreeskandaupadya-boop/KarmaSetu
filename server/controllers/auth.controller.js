@@ -66,6 +66,7 @@ const login = asyncHandler(async (req, res) => {
     await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
     return fail(res, 401, 'Invalid email or password');
   }
+  if (isLocked(user, now)) return fail(res, 423, LOCKED_MESSAGE);
 
   const now = new Date();
   // An expired lock starts a fresh count of failed attempts.
