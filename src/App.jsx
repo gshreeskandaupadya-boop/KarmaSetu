@@ -121,6 +121,8 @@ function AppRoutes() {
       <Route path="/privacy" element={<PrivacyPage />} />
 
       {/* Admin */}
+      <Route path="/admin" element={<Navigate to="/admin/overview" replace />} />
+      <Route path="/admin/dashboard" element={<Navigate to="/admin/overview" replace />} />
       <Route path="/admin/overview" element={<Guard roles={['Admin']}><AdminOverviewPage /></Guard>} />
       <Route path="/admin/users" element={<Guard roles={['Admin']}><UsersPage /></Guard>} />
       <Route path="/workflows" element={<Guard roles={['Admin']}><WorkflowBuilderPage /></Guard>} />
