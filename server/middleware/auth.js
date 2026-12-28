@@ -18,15 +18,13 @@ function signToken(user) {
 }
 
 function tokenFromRequest(req) {
-  const cookieHeader = req.headers.cookie || '';
-  const cookie = cookieHeader.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${SESSION_COOKIE}=`));
-  if (cookie) return cookie.slice(SESSION_COOKIE.length + 1);
-
-  // Keep Authorization bearer support for non-browser API clients and existing
-  // integrations. The browser client uses only the HttpOnly cookie.
   const header = req.headers.authorization || '';
   const [scheme, token] = header.split(' ');
-  return scheme === 'Bearer' && token ? token : null;
+  if (scheme === 'Bearer' && token) return token;
+
+  const cookieHeader = req.headers.cookie || '';
+  const cookie = cookieHeader.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${SESSION_COOKIE}=`));
+  return cookie ? cookie.slice(SESSION_COOKIE.length + 1) : null;
 }
 
 /** Verifies the HttpOnly browser cookie or an explicit API Bearer token. */
