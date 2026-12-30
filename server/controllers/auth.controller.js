@@ -104,7 +104,9 @@ const login = asyncHandler(async (req, res) => {
 
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Set-Cookie', sessionCookie(token));
-  return ok(res, { token, user: user.toSafeJSON() }, 'Logged in');
+  const response = { user: user.toSafeJSON() };
+  if (!req.get('origin')) response.token = token;
+  return ok(res, response, 'Logged in');
 });
 
 const me = asyncHandler(async (req, res) => {

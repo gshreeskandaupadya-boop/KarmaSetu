@@ -23,7 +23,7 @@ This is the REST contract implemented by the HTTP adapters in `src/services/http
 
 | Method & path | Body | Returns / notes |
 | --- | --- | --- |
-| `POST /auth/login` | `{ username, password }` (when passed an object, sent verbatim as body) | `{ user, token }`. `user.mustChangePassword === true` forces set-password flow. |
+| `POST /auth/login` | `{ username, password }` (when passed an object, sent verbatim as body) | Sets an HttpOnly session cookie and returns `{ user }` for browser requests with an `Origin` header; requests without `Origin` also receive a `token` for API clients. `user.mustChangePassword === true` forces set-password flow. |
 | `POST /auth/logout` | — | Clears server session. |
 | `GET /auth/me` | — | Current `publicUser` object. |
 | `POST /auth/change-password` | `{ currentPassword, newPassword }` (service `temporaryPassword` is sent as `currentPassword`) | `{ ok, user }`. Password must be ≥10 chars with letter, number and symbol and different from old password. |

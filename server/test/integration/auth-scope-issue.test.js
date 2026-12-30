@@ -312,6 +312,17 @@ test('browser login uses an HttpOnly cookie, rejects CSRF origins, and clears re
   assert.equal((await request(app).get('/api/auth/me').set('Cookie', cookie)).status, 401);
 });
 
+test('non-browser API login returns a token', { skip: !canRun }, async () => {
+  const response = await request(app).post('/api/auth/login')
+    .send({ email: worker.email, password: 'KarmaSetu-Integration-Password!' });
+  assert.equal(response.status, 200, response.text);
+  assert.equal(typeof response.body.data.token, 'string');
+
+  const logout = await request(app).post('/api/auth/logout')
+    .set('Authorization', 'Bearer ' + response.body.data.token);
+  assert.equal(logout.status, 200, logout.text);
+});
+
 test('unknown email and wrong password use the same authentication error', { skip: !canRun }, async () => {
   const unknown = await request(app).post('/api/auth/login').send({ email: 'unknown@example.test', password: 'wrong-password' });
   const wrongPassword = await request(app).post('/api/auth/login').send({ email: worker.email, password: 'wrong-password' });
